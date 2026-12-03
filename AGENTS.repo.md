@@ -7,13 +7,14 @@
 - **Soratree（ソラツリー）**: 人間と AI エージェントのための、軽量な Git Worktree オーケストレーター。ベアリポジトリ（`.bare`）とパーシャルクローン（`--filter=blob:none`）、スパースチェックアウト（Cone モード）で必要最小限のコンテキストだけを切り出し、複数エージェントの並行作業を 3 ペイン UI で一望できるようにする。
 - 当面は**スタンドアロンアプリ**として開発する。Web 版・クラウド版（リモート Worktree 連携）は将来の拡張とし、現時点では扱わない。
 - 名称・コンセプトの正は [doc/0.DTP/product-name-concept.md](doc/0.DTP/product-name-concept.md)。CLI コマンドは `soratree`、アプリ名は `Soratree`、メタデータ格納先は `.soratree/`。
-- **技術スタック（言語・フレームワーク・UI 基盤）は未確定**。決定は `swe2`（アーキテクチャ設計）で承認を得て行い、決定後に本章と 3 章を更新する。未確定の事項を推測で実装しない。
+- **技術スタック**: Node.js（TypeScript）の CLI ＋ローカル Web UI（React・Vite・Tailwind CSS）。CLI を優先し、UI は `soratree ui` が起動するローカル API サーバー経由でコアを使う。根拠と採らなかった案（Tauri 等）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 1.1。
+- 対象 OS は Windows・macOS・Linux。Windows ではシンボリックリンク・ジャンクションを作らない（掲示板へは文脈ファイルの絶対パスと CLI で到達する）。
 - 対象プロジェクトのディレクトリ構成（Soratree が管理する側）:
 
   ```text
   <project-root>/
   ├── .bare/          # ベアリポジトリ本体
-  ├── .shared-board/  # ローカル共有掲示板（Orphan ブランチ由来）
+  ├── .shared-board/  # ローカル共有掲示板（Git 管理外。Orphan ブランチとは別の手段）
   ├── .soratree/      # Soratree のメタデータ・設定
   └── worktrees/      # 各作業環境（wt-<種別>-<名前>/）
   ```
@@ -36,14 +37,16 @@
 
 - **シェル経由のファイル書き込み禁止（厳守）**: ファイル作成・編集・追記・置換、コミットメッセージ・PR/Issue 本文の作成は**必ずエディタ系ツールで行う**。ヒアドキュメント、`node -e`、Python/sed 文字列埋め込みでの書き換えを禁止する（コミット・PR/Issue は一時ファイルへ書いて `git commit -F` / `--body-file` で渡す）。
 - **Markdown 表整形**: `node agents-support-tools/md-table-align/align-tables.cjs <ファイル>` を使用。
-- ビルド・Lint・テストのコマンドは技術スタック確定後にここへ追記する（未定の間は存在を前提にしない）。
+- ビルド・検証のコマンド: `npm run build`、`npm run typecheck`、`npm test`（ビルドを含む。E2E 以外）、`npm run test:e2e`（`npm test` の後。Chromium の場所は `SORATREE_E2E_CHROMIUM` で指定可）。部分実行と出力先は [doc/4.test_spec/README.md](doc/4.test_spec/README.md)。
+- ソースの構成と依存の向き（`src/core` ← `src/cli`・`src/server`、`ui/` は API 経由）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 2 章を正とし、ファイルを足したら同章を更新する。
 - `agents-support-tools/` 等の補助スクリプトは CommonJS（`.cjs`）。
 
 ## 4. 版番号とリリース（`AGENTS.md` 1.9・`release` スキルの例外）
 
-- 製品の版番号は初期開発段階（`0.y.z`）。版管理ファイル（`package.json` 等）は技術スタック確定後に決め、本章へ追記する。
+- 製品の版番号は初期開発段階（`0.y.z`）。版管理ファイルは `package.json` の `version` とし、`README.md`・`README.en.md` の Version 表記を合わせる。`soratree --version` は `package.json` の版を表示する。
 - 当面は**スタンドアロン版の配布のみ**。GitHub Pages・Web デプロイ（`deploy.yml`）は導入しない。CI（`.github/workflows/ci.yml`）と Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）は導入済み。GitHub Release の自動作成（`release.yml`）は配布形態の確定後にユーザーの指示を受けて追加する。
-- `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`。`test` は技術スタック未確定のため中身がなく常に成功する。技術スタック確定後に実処理へ差し替える（`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない）。
+- `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`（Linux で型検査・`npm test`・E2E）。`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない。
+- `test-windows`（Windows で `npm test`）は必須チェックではない。`canary` から `main` へ昇格する前に、成功していることを確認する。
 
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 

@@ -1,34 +1,64 @@
 ---
 title: Soratree — Git Worktree Orchestrator for Humans and AI Agents
-description: A standalone app that builds lightweight Git worktrees with bare repositories, partial clones and sparse checkout, and shows humans and multiple AI agents working in parallel in a three-pane view.
+description: A standalone app that builds lightweight Git worktrees with bare repositories, partial clones and sparse checkout, and shows humans and multiple AI agents working in parallel through a CLI and a three-pane UI.
 tags: ["Soratree", "Git", "Worktree", "AI agents", "sparse checkout"]
 ---
 
 # Soratree
 
-- **Version**: `0.0.0` (pre-development)
+- **Version**: `0.1.0` (canary, pre-release)
 - **Language**: [日本語](README.md) | English
 
 > Lightweight Git worktrees for humans and AI agents.
 > Clear skies for multi-agent Git workflows.
 
-Soratree is a standalone app that combines a hollow, lightweight structure (`--bare`) with sparse checkout of only the directories you need, and puts worktrees from local to cloud into a single clear view.
+Soratree combines a hollow, lightweight structure (`--bare`) with sparse checkout of only the directories you need, in a CLI and a three-pane UI. See which worktree, which agent and which task at a glance.
 
-## Status
+<p align="center">
+  <img src="doc/images/readme/dashboard.png" alt="Soratree dashboard (worktree cards, remote work, inspector)" width="90%">
+</p>
 
-Only the repository scaffold exists so far. Implementation and specifications have not started, and the technology stack is undecided (see [AGENTS.repo.md](AGENTS.repo.md), section 1, in Japanese).
+## Features
 
-## Concept
+| Problem                     | How Soratree helps                                                               |
+| :-------------------------- | :------------------------------------------------------------------------------- |
+| Repository size and traffic | `soratree init` sets up a bare, partial clone (`--filter=blob:none`) in one step |
+| Agent token usage           | Sparse checkout per worktree, with file counts and estimated tokens shown before you apply |
+| Reconfiguring sparse checkout | Toggle folders in a tree and apply. Uncommitted changes that would fall outside are detected, with a stash option |
+| Visibility of parallel work | Assignee, task, status and note per worktree; agents report their own status from the CLI |
+| Asynchronous communication  | A local shared board (`.shared-board/`, not tracked by Git), an orphan-branch viewer, and remote work inferred from branch names |
 
-| Element                             | Role                                                                         |
-| :---------------------------------- | :--------------------------------------------------------------------------- |
-| Bare repository (`.bare`) + partial clone | A trunk with no blobs, supporting any number of worktrees              |
-| Sparse checkout (cone mode)         | Checks out only the needed directories to reduce context noise for agents    |
-| One worktree per task               | Humans and agents work in parallel without Git lock contention               |
-| `.shared-board` and orphan branches | Asynchronous sharing of context and hand-off notes between agents and humans |
-| Three-pane UI                       | See which worktree, which agent and which issue at a glance                  |
+**CLI first**: AI agents cannot click a GUI, so everything is available from the `soratree` CLI (with `--json`), and the UI is built on top of it.
 
-See [doc/0.DTP/product-name-concept.md](doc/0.DTP/product-name-concept.md) (in Japanese) for the naming and brand direction.
+## Requirements
+
+- Git 2.38 or later
+- Node.js 22 or later
+- Windows, macOS or Linux (no symbolic links or junctions are created on Windows)
+
+## Install
+
+```bash
+npm install -g github:prankster-freedom/soratree
+```
+
+## Quick start
+
+```bash
+soratree init https://github.com/<owner>/<repo>.git my-project
+```
+
+```bash
+cd my-project && soratree add wt-web --sparse apps/web,packages/types --assignee claude-code --task "#12"
+```
+
+```bash
+soratree ui --open
+```
+
+Each worktree gets a `.soratree-context.md` (assignment, visible scope, shared board location and commands). Tell your agent: "Read `.soratree-context.md` before you start and follow it." Inside a worktree, agents can run `soratree status set review --note "..."`, `soratree context` and `soratree board append <file> --text "..."` without naming the worktree.
+
+Run `soratree --help` for all commands. See the Japanese [README](README.md) for the full command table and [doc/](doc/) for specifications (in Japanese).
 
 ## License
 
