@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -120,5 +120,28 @@ describe('CLI', () => {
     assert.equal((await run(root, ['remove', 'wt-a'])).code, 0);
     assert.equal((await run(root, ['remove', 'wt-a'])).code, 4);
     assert.equal((await run(tmp, ['list'])).code, 4, 'プロジェクトの外');
+  });
+
+  test('TC-CLI-007 リリースビルドの版の表記（build id）の埋め込みと、開発ビルドでの解除', async () => {
+    // dist を一時ディレクトリへ写し、そこへ埋め込む（作業ツリーの dist は変えない）
+    const copy = join(tmp, 'stamped');
+    cpSync('dist', join(copy, 'dist'), { recursive: true });
+    copyFileSync('package.json', join(copy, 'package.json'));
+    const cli = join(copy, 'dist', 'cli', 'main.js');
+    const stamp = (override?: string) => {
+      const env = { ...process.env };
+      delete env.SORATREE_VERSION_OVERRIDE;
+      if (override) env.SORATREE_VERSION_OVERRIDE = override;
+      const r = spawnSync(process.execPath, [resolve('tools/stamp-version.cjs'), join(copy, 'dist')], { env, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+    };
+    const version = () => spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }).stdout.trim();
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+
+    stamp(`${pkg.version} (build id: 12345)`);
+    assert.equal(version(), `${pkg.version} (build id: 12345)`);
+    stamp();
+    assert.equal(existsSync(join(copy, 'dist', 'version.json')), false);
+    assert.equal(version(), pkg.version);
   });
 });

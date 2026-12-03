@@ -52,8 +52,15 @@ function parse(argv: string[]) {
   return parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
 }
 
+/** 表示用の版。リリースビルドでは dist/version.json の `X.Y.Z (build id: <run_id>)`、それ以外は package.json の版。 */
 export function packageVersion(): string {
   const here = dirname(fileURLToPath(import.meta.url));
+  try {
+    const stamped = JSON.parse(readFileSync(join(here, '..', 'version.json'), 'utf8')) as { version?: unknown };
+    if (typeof stamped.version === 'string' && stamped.version) return stamped.version;
+  } catch {
+    // version.json がない（開発中のビルド）ときは package.json の版を使う
+  }
   const pkg = JSON.parse(readFileSync(join(here, '..', '..', 'package.json'), 'utf8')) as { version: string };
   return pkg.version;
 }
