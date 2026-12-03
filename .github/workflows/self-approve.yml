@@ -1,0 +1,76 @@
+name: Self Approve
+# リポジトリの所有者が自分の PR に /self-approve とコメントしたら、PR のコミットを作り直さずに main へ fast-forward する。
+# 自分の PR は GitHub の Approve ができないため、コメントを承認の操作にする。
+# issue_comment は main にある定義で動くので、PR の中でこのファイルを書き換えても条件は緩められない。
+# PR のコードは実行しないこと（contents: write の権限で動くため）。
+on:
+  issue_comment:
+    types: [ created ]
+permissions: {}
+concurrency:
+  group: self-approve
+  cancel-in-progress: false
+jobs:
+  fast-forward:
+    if: ${{ github.event.issue.pull_request && github.event.comment.body == '/self-approve' && github.event.comment.user.login == github.repository_owner }}
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      # PR の本文の Closes #n の Issue を閉じるため
+      issues: write
+      checks: read
+    steps:
+    - name: Fast-forward main
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.issue.number }}
+        COMMENTER: ${{ github.event.comment.user.login }}
+        OWNER: ${{ github.repository_owner }}
+      run: |
+        api="repos/$GITHUB_REPOSITORY"
+        reject() {
+          gh api "$api/issues/$PR/comments" -f body="/self-approve を実行できません: $1" > /dev/null
+          exit 1
+        }
+
+        author=$(gh api "$api/pulls/$PR" --jq '.user.login')
+        state=$(gh api "$api/pulls/$PR" --jq '.state')
+        base=$(gh api "$api/pulls/$PR" --jq '.base.ref')
+        head=$(gh api "$api/pulls/$PR" --jq '.head.sha')
+
+        [ "$COMMENTER" = "$OWNER" ] || reject "コメントできるのはリポジトリの所有者だけです。"
+        [ "$author" = "$OWNER" ] || reject "所有者自身の PR だけが対象です。他の開発者の PR は Approve で承認します。"
+        [ "$state" = "open" ] || reject "PR がオープンではありません。"
+        [ "$base" = "main" ] || reject "main に対する PR ではありません。"
+
+        result=$(gh api "$api/commits/$head/check-runs?check_name=test" \
+          --jq '[.check_runs[] | select(.app.slug == "github-actions")][0].conclusion')
+        case "$result" in
+          success|skipped) ;;
+          *) reject "$head の test が完了していないか、失敗しています（$result）。" ;;
+        esac
+
+        current_head=$(gh api "$api/pulls/$PR" --jq '.head.sha')
+        [ "$current_head" = "$head" ] || reject "PR の先頭コミットが変わりました。もう一度コメントしてください。"
+        compare_status=$(gh api "$api/compare/main...$head" --jq '.status')
+        [ "$compare_status" = "ahead" ] || reject "PR が最新の main の上にないか、進められる変更がありません（status=$compare_status）。リベースしてください。"
+
+        gh api -X PATCH "$api/git/refs/heads/main" -f sha="$head" -F force=false > /dev/null || reject "main への push が拒否されました。Actions のログを確認してください。"
+
+        # fast-forward の反映では、マージ後のブランチの自動削除が働かない
+        branch=$(gh api "$api/pulls/$PR" --jq '.head.ref')
+        gh api -X DELETE "$api/git/refs/heads/$branch" > /dev/null || echo "::warning::ブランチ $branch を削除できませんでした"
+
+        # fast-forward の反映では、PR の本文の Closes #n などで Issue が閉じる GitHub の仕組みも働かないため、ここで閉じる。
+        # PR の本文は信頼できない入力のため、シェルに埋め込まず、jq で閉じるキーワードの後の番号（数字だけ）を取り出す
+        issues=$(gh api "$api/pulls/$PR" --jq '[ (.body // "") | scan("(?i)(?:^|[^a-z0-9_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ ]+#([0-9]+)") | .[0] ] | unique | .[]')
+        for n in $issues; do
+          case "$n" in ''|*[!0-9]*) continue ;; esac
+          # PR を指す番号は閉じない（Issue だけを閉じる）
+          if [ "$(gh api "$api/issues/$n" --jq 'has("pull_request")')" = "true" ]; then continue; fi
+          gh api -X PATCH "$api/issues/$n" -f state=closed -f state_reason=completed > /dev/null \
+            && gh api "$api/issues/$n/comments" -f body="#$PR の反映（/self-approve）で閉じました。" > /dev/null \
+            || echo "::warning::#$n を閉じられませんでした"
+        done
