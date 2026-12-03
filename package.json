@@ -1,0 +1,42 @@
+{
+  "name": "soratree",
+  "version": "0.1.0",
+  "description": "Lightweight Git worktree orchestrator for humans and AI agents.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "soratree": "dist/cli/main.js"
+  },
+  "files": [
+    "dist/"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build:core && npm run build:ui",
+    "build:core": "tsc -p tsconfig.json",
+    "build:ui": "vite build --config ui/vite.config.ts",
+    "dev:ui": "vite --config ui/vite.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ui/tsconfig.json --noEmit",
+    "pretest": "npm run build && tsc -p tsconfig.test.json",
+    "test": "node --test --test-timeout=120000 \"build-test/test/*.test.js\"",
+    "test:e2e": "node --test --test-timeout=180000 \"build-test/test/e2e/*.test.js\"",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.0",
+    "playwright": "^1.65.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
