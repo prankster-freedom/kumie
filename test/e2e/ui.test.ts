@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { chromium, type Browser, type Page } from 'playwright';
+import { makeFixture, type Fixture } from '../helpers.js';
+
+// UI の E2E（Playwright）。テスト仕様: doc/4.test_spec/ui.md
+// ブラウザは Playwright の既定の場所から起動する。別の場所の Chromium を使うときは SORATREE_E2E_CHROMIUM で指定する。
+
+const SHOTS = resolve('work/test/ui');
+const T = 15_000;
+
+/** 文字色と背景色を取り出して、見分けられること（色が異なり、明度差が十分）を確かめる */
+async function assertReadable(page: Page, selector: string): Promise<void> {
+  const [fg, bg] = await page.$eval(selector, (el) => {
+    const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    let node: Element | null = el;
+    let back = 'rgba(0, 0, 0, 0)';
+    while (node) {
+      const b = getComputedStyle(node).backgroundColor;
+      if (!/rgba\(0, 0, 0, 0\)|transparent/.test(b)) {
+        back = b;
+        break;
+      }
+      node = node.parentElement;
+    }
+    if (!node) back = getComputedStyle(document.body).backgroundColor;
+    return [parse(getComputedStyle(el).color), parse(back)];
+  });
+  const lum = (c: number[]) => {
+    const [r, g, b] = c.map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [l1, l2] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+  const ratio = (l1 + 0.05) / (l2 + 0.05);
+  assert.ok(ratio >= 4.5, `${selector} のコントラスト比が不足: ${ratio.toFixed(2)}`);
+}
+
+describe('UI（E2E）', () => {
+  let f: Fixture;
+  let srv: { url: string; close: () => Promise<void> };
+  let browser: Browser;
+  let page: Page;
+  const errors: string[] = [];
+
+  before(async () => {
+    mkdirSync(SHOTS, { recursive: true });
+    f = await makeFixture();
+    const mod = (await import(new URL('../../../dist/server/server.js', import.meta.url).href)) as typeof import('../../src/server/server.js');
+    srv = await mod.startServer({ root: f.root });
+    browser = await chromium.launch({ executablePath: process.env.SORATREE_E2E_CHROMIUM || undefined });
+    page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    page.setDefaultTimeout(T);
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('dialog', (d) => d.accept());
+    await page.goto(srv.url);
+  });
+  after(async () => {
+    await browser?.close();
+    await srv?.close();
+    f?.cleanup();
+  });
+
+  test('TC-UI-001 3 ペインが表示され、文字が背景と見分けられる', async () => {
+    await page.getByTestId('project-title').waitFor();
+    assert.equal(await page.getByTestId('project-title').textContent(), 'proj');
+    for (const id of ['project-list', 'new-worktree', 'inspector']) assert.ok(await page.getByTestId(id).isVisible(), id);
+    await assertReadable(page, '[data-testid="project-title"]');
+    await assertReadable(page, '[data-testid="filter-all"]');
+    await page.screenshot({ path: join(SHOTS, '01-empty.png') });
+  });
+
+  test('TC-UI-002 ウィザードで作業主体・タスク・対象フォルダを指定して作成できる', async () => {
+    await page.getByTestId('new-worktree').click();
+    await page.getByTestId('wizard-branch').fill('feat/ui');
+    await page.getByTestId('wizard-name').fill('wt-ui');
+    await page.getByTestId('wizard-next').click();
+    await page.getByTestId('wizard-assignee').selectOption('claude-code');
+    await page.getByTestId('wizard-task').fill('#7');
+    await page.getByTestId('wizard-next').click();
+    await page.getByTestId('tree-check-apps').waitFor();
+    await page.locator('[data-testid="sparse-tree"] li', { hasText: 'apps/' }).first().getByRole('button', { name: '開く' }).click();
+    await page.getByTestId('tree-check-apps/web').check();
+    assert.match((await page.getByTestId('sparse-totals').textContent()) ?? '', /1 フォルダ選択/);
+    await page.getByTestId('wizard-next').click();
+    assert.match((await page.getByTestId('wizard-summary').textContent()) ?? '', /apps\/web/);
+    await page.screenshot({ path: join(SHOTS, '02-wizard.png') });
+    await page.getByTestId('wizard-create').click();
+    const card = page.getByTestId('card-wt-ui');
+    await card.waitFor();
+    assert.match((await card.getByTestId('card-sparse').textContent()) ?? '', /apps\/web\//);
+    assert.match((await card.textContent()) ?? '', /Claude Code/);
+    assert.match((await card.textContent()) ?? '', /#7/);
+    assert.equal((await f.s.get('wt-ui')).branch, 'feat/ui');
+  });
+
+  test('TC-UI-003 スパースの Apply と、未コミット変更の警告から退避して適用', async () => {
+    await page.getByTestId('card-wt-ui').click();
+    await page.getByTestId('tab-sparse').click();
+    await page.getByTestId('tree-check-packages').check();
+    await page.getByTestId('apply-sparse').click();
+    await page.getByTestId('toast').filter({ hasText: '適用しました' }).waitFor();
+    await page.getByTestId('card-wt-ui').getByText('packages/').waitFor();
+    writeFileSync(join(f.root, 'worktrees', 'wt-ui', 'packages', 'types', 'index.ts'), 'edited\n');
+    await page.getByTestId('tree-check-packages').uncheck();
+    await page.getByTestId('apply-sparse').click();
+    const warn = page.getByTestId('dirty-warning');
+    await warn.waitFor();
+    assert.match((await warn.textContent()) ?? '', /packages\/types\/index\.ts/);
+    await page.screenshot({ path: join(SHOTS, '03-dirty.png') });
+    await page.getByTestId('apply-stash').click();
+    await warn.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="card-wt-ui"]')?.textContent?.includes('packages/'));
+    assert.deepEqual((await f.s.get('wt-ui')).sparse, ['apps/web']);
+  });
+
+  test('TC-UI-004 割り当ての編集と、エージェントの申告（CLI 相当）が画面に反映される', async () => {
+    await page.getByTestId('tab-agent').click();
+    await page.getByTestId('meta-status').selectOption('review');
+    await page.getByTestId('meta-note').fill('レビューお願いします');
+    await page.getByTestId('meta-save').click();
+    await page.getByTestId('card-wt-ui').getByText('確認待ち').waitFor();
+    assert.equal((await f.s.get('wt-ui')).meta.note, 'レビューお願いします');
+    await f.s.assign('wt-ui', { status: 'blocked' });
+    await page.getByTestId('card-wt-ui').getByText('Blocked').waitFor({ timeout: 12_000 });
+    await page.waitForFunction(() => (document.querySelector('[data-testid="meta-status"]') as HTMLSelectElement | null)?.value === 'blocked');
+    await page.getByTestId('filter-copilot').click();
+    await page.getByTestId('card-wt-ui').waitFor({ state: 'detached' });
+    await page.getByTestId('filter-claude-code').click();
+    await page.getByTestId('card-wt-ui').waitFor();
+    await page.getByTestId('filter-all').click();
+    await page.screenshot({ path: join(SHOTS, '04-agent.png') });
+  });
+
+  test('TC-UI-005 掲示板の作成・追記・プレビューと、危険な HTML の無害化', async () => {
+    writeFileSync(join(f.root, '.shared-board', 'xss.md'), '# XSS\n\n<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>\n');
+    await page.getByTestId('open-board').click();
+    await page.getByTestId('board-new-name').fill('handoff');
+    await page.getByTestId('board-create').click();
+    await page.getByTestId('board-files').getByText('handoff.md').waitFor();
+    await page.getByTestId('board-draft').fill('**次は API**');
+    await page.getByTestId('board-append').click();
+    await page.getByTestId('board-preview').locator('strong', { hasText: '次は API' }).waitFor();
+    assert.match(await f.s.board.show('handoff.md'), /claude-code @ wt-ui\n\n\*\*次は API\*\*/);
+    await page.getByTestId('board-files').getByText('xss.md').click();
+    await page.getByTestId('board-preview').locator('h1', { hasText: 'XSS' }).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), undefined);
+    assert.equal(await page.getByTestId('board-preview').locator('script, img, [onerror]').count(), 0);
+    assert.match((await page.getByTestId('board-preview').textContent()) ?? '', /<img src=x onerror=/, '生の HTML は文字として表示する');
+    await page.screenshot({ path: join(SHOTS, '05-board.png') });
+  });
+
+  test('TC-UI-006 リモート作業と Orphan ブランチを表示する', async () => {
+    const remote = page.getByTestId('remote-section');
+    await remote.waitFor();
+    const text = (await remote.textContent()) ?? '';
+    assert.match(text, /claude\/fix-login/);
+    assert.match(text, /copilot\/add-tests/);
+    assert.doesNotMatch(text, /feature\/plain/);
+    await page.getByTestId('open-orphans').click();
+    await page.getByTestId('orphan-view').getByRole('button', { name: 'agent-board' }).click();
+    await page.getByTestId('orphan-view').getByRole('button', { name: 'notes.md' }).click();
+    await page.getByTestId('orphan-content').getByText('hello from orphan').waitFor();
+    await page.screenshot({ path: join(SHOTS, '06-orphan.png') });
+    await page.getByRole('button', { name: '← Worktrees' }).click();
+  });
+
+  test('TC-UI-007 Worktree を削除できる', async () => {
+    await page.getByTestId('card-wt-ui').click();
+    await page.getByTestId('tab-agent').click();
+    await page.getByTestId('remove-worktree').click();
+    await page.getByTestId('card-wt-ui').waitFor({ state: 'detached' });
+    assert.equal((await f.s.list()).length, 0);
+  });
+
+  test('TC-UI-008 画面の操作中にコンソールエラーがない（想定した 409 応答を除く）', () => {
+    assert.deepEqual(errors.filter((e) => !/status of 409/.test(e)), []);
+  });
+});
