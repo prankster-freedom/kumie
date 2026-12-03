@@ -1,0 +1,47 @@
+name: CI
+# main へは検証済みのコミットだけが入るため、push では実行しない。
+# canary は、次期リリースのカナリー検証・統合用ブランチ。そこへの PR でも実行する。
+# デプロイは行わない（AGENTS.repo.md 4 章）。技術スタックの確定後に、lint と test の中身を差し替える。
+on:
+  pull_request:
+    branches: [ main, canary ]
+permissions:
+  contents: read
+# 同じ PR に push を重ねたとき、古いコミットの実行を取り消す。取り消された実行は conclusion が cancelled になり、
+# canary-auto-merge.yml は success のときだけ動くため、古いコミットが main へ入ることはない
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  # 壊れた文字列（BOM、ゼロ幅文字、制御文字）を検出する。ドキュメントも対象なので常に実行する
+  lint:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - name: Check invisible and control characters
+      env:
+        LC_ALL: C
+      run: |
+        status=0
+        if git grep -nIP '\xEF\xBB\xBF|\xE2\x80[\x8B-\x8D]|\xE2\x81\xA0'; then
+          echo "::error::BOM またはゼロ幅文字が含まれています。"
+          status=1
+        fi
+        if git grep -nIP '[\x00-\x08\x0B\x0C\x0E-\x1F]'; then
+          echo "::error::制御文字が含まれています。"
+          status=1
+        fi
+        exit $status
+  # ワークフローやジョブをスキップすると必須チェック test が待機のままになるため、ステップ単位でスキップする
+  test:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - name: Run tests
+      run: |
+        if [ -f package.json ]; then
+          echo "package.json がある場合の手順は技術スタック確定後に定義する。"
+        fi
+        echo "テストはまだ定義されていません（技術スタック未確定）。"

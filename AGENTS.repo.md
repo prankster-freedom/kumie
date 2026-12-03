@@ -42,11 +42,13 @@
 ## 4. 版番号とリリース（`AGENTS.md` 1.9・`release` スキルの例外）
 
 - 製品の版番号は初期開発段階（`0.y.z`）。版管理ファイル（`package.json` 等）は技術スタック確定後に決め、本章へ追記する。
-- 当面は**スタンドアロン版の配布のみ**。GitHub Pages・Web デプロイ・Canary 自動デプロイ・自動マージ等の GitHub Actions ワークフローは導入しない（`.github/workflows/` は未作成）。必要になった時点でユーザーの指示を受けて追加する。
+- 当面は**スタンドアロン版の配布のみ**。GitHub Pages・Web デプロイ（`deploy.yml`）は導入しない。CI（`.github/workflows/ci.yml`）と Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）は導入済み。GitHub Release の自動作成（`release.yml`）は配布形態の確定後にユーザーの指示を受けて追加する。
+- `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`。`test` は技術スタック未確定のため中身がなく常に成功する。技術スタック確定後に実処理へ差し替える（`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない）。
 
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 
-- 当面関係者はユーザー本人のみ。`main` を基点に `feature/*` / `fix/*` で作業し、`branch-strategy` スキルが前提とする Canary / Official の 2 段階運用と、それを支える Actions ワークフロー（`canary-auto-merge.yml`・`self-approve.yml` 等）は**導入するまで適用しない**。
+- 当面関係者はユーザー本人のみ。`main` を基点に `feature/*` / `fix/*` で作業し、`branch-strategy` スキルの Canary / Official の 2 段階運用を使う。デプロイがないため、Canary 検証は「`canary` への PR で CI を通す」ことを指し、テスト用 URL へのデプロイは行わない。
+- `canary` 昇格 PR（`main` 向け・オーナー作成・Draft でない）は CI 通過後に `canary-auto-merge.yml` が自動で FF マージして `canary` を削除する。`release/vX.Y.Z` の PR はオーナーが `/self-approve` とコメントして FF マージする。
 - ツール別ブランチ名は、Claude Code が `feature/Claude-Code-<変更内容>`、Antigravity（Gemini）が `feature/Gemini-<変更内容>`（ケバブケース）とする。
 - エージェント間の引き継ぎは `agent-notes/<対象>` の Orphan ブランチ（`AGENTS.md` 3 章）を使う。これは Soratree が製品として扱う `.shared-board` の発想と同じ（実装上の混同に注意: 本ブランチは開発用、`.shared-board` は製品機能）。
 
