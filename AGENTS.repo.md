@@ -1,0 +1,70 @@
+# AGENTS.repo.md
+
+本リポジトリ（Soratree）固有の規則・例外を定める。`AGENTS.md` や `.claude/skills/` と食い違うときは本ファイルを優先する（`AGENTS.md` 4 章）。共有ファイルではないため他リポジトリへ持ち出さない。常時ロードされるため **20 KB 以下**に保つ。
+
+## 1. リポジトリの概要
+
+- **Soratree（ソラツリー）**: 人間と AI エージェントのための、軽量な Git Worktree オーケストレーター。ベアリポジトリ（`.bare`）とパーシャルクローン（`--filter=blob:none`）、スパースチェックアウト（Cone モード）で必要最小限のコンテキストだけを切り出し、複数エージェントの並行作業を 3 ペイン UI で一望できるようにする。
+- 当面は**スタンドアロンアプリ**として開発する。Web 版・クラウド版（リモート Worktree 連携）は将来の拡張とし、現時点では扱わない。
+- 名称・コンセプトの正は [doc/0.DTP/product-name-concept.md](doc/0.DTP/product-name-concept.md)。CLI コマンドは `soratree`、アプリ名は `Soratree`、メタデータ格納先は `.soratree/`。
+- **技術スタック（言語・フレームワーク・UI 基盤）は未確定**。決定は `swe2`（アーキテクチャ設計）で承認を得て行い、決定後に本章と 3 章を更新する。未確定の事項を推測で実装しない。
+- 対象プロジェクトのディレクトリ構成（Soratree が管理する側）:
+
+  ```text
+  <project-root>/
+  ├── .bare/          # ベアリポジトリ本体
+  ├── .shared-board/  # ローカル共有掲示板（Orphan ブランチ由来）
+  ├── .soratree/      # Soratree のメタデータ・設定
+  └── worktrees/      # 各作業環境（wt-<種別>-<名前>/）
+  ```
+
+## 2. ドキュメントの格納先（`doc` スキルの例外）
+
+プロジェクトルートはリポジトリ直下（`./`）。番号付き構成を正とし、各工程の着手時に必要な分だけ作る（`AGENTS.md` 0 章）。
+
+| 種類                 | 本リポジトリの格納先                                             |
+| :------------------- | :--------------------------------------------------------------- |
+| デザイン仕様（DTP）  | `doc/0.DTP/`（名称・ブランド・配色・ロゴ。本番素材は `assets/`） |
+| 要求仕様書           | `doc/1.SRS.md`, `doc/1.SRS/features/<feature名>.md`              |
+| アーキテクチャ設計書 | `doc/2.ARCHITECTURE.md`                                          |
+| 詳細設計書           | `doc/3.sw_design_notes/features/`（目次 `README.md`）            |
+| テスト仕様書         | `doc/4.test_spec/`                                               |
+| 変更要求             | GitHub Issue 管理（`cr` スキル）                                 |
+| README の画像        | `doc/images/readme/`                                             |
+
+## 3. ローカル開発環境・編集と検証の規則
+
+- **シェル経由のファイル書き込み禁止（厳守）**: ファイル作成・編集・追記・置換、コミットメッセージ・PR/Issue 本文の作成は**必ずエディタ系ツールで行う**。ヒアドキュメント、`node -e`、Python/sed 文字列埋め込みでの書き換えを禁止する（コミット・PR/Issue は一時ファイルへ書いて `git commit -F` / `--body-file` で渡す）。
+- **Markdown 表整形**: `node agents-support-tools/md-table-align/align-tables.cjs <ファイル>` を使用。
+- ビルド・Lint・テストのコマンドは技術スタック確定後にここへ追記する（未定の間は存在を前提にしない）。
+- `agents-support-tools/` 等の補助スクリプトは CommonJS（`.cjs`）。
+
+## 4. 版番号とリリース（`AGENTS.md` 1.9・`release` スキルの例外）
+
+- 製品の版番号は初期開発段階（`0.y.z`）。版管理ファイル（`package.json` 等）は技術スタック確定後に決め、本章へ追記する。
+- 当面は**スタンドアロン版の配布のみ**。GitHub Pages・Web デプロイ・Canary 自動デプロイ・自動マージ等の GitHub Actions ワークフローは導入しない（`.github/workflows/` は未作成）。必要になった時点でユーザーの指示を受けて追加する。
+
+## 5. ブランチ運用（`branch-strategy` スキルの例外）
+
+- 当面関係者はユーザー本人のみ。`main` を基点に `feature/*` / `fix/*` で作業し、`branch-strategy` スキルが前提とする Canary / Official の 2 段階運用と、それを支える Actions ワークフロー（`canary-auto-merge.yml`・`self-approve.yml` 等）は**導入するまで適用しない**。
+- ツール別ブランチ名は、Claude Code が `feature/Claude-Code-<変更内容>`、Antigravity（Gemini）が `feature/Gemini-<変更内容>`（ケバブケース）とする。
+- エージェント間の引き継ぎは `agent-notes/<対象>` の Orphan ブランチ（`AGENTS.md` 3 章）を使う。これは Soratree が製品として扱う `.shared-board` の発想と同じ（実装上の混同に注意: 本ブランチは開発用、`.shared-board` は製品機能）。
+
+## 6. 設計上の前提（製品仕様の確定までの指針）
+
+- Git 操作は原則 `git` CLI（`worktree`・`sparse-checkout`・`clone --filter=blob:none --bare`）をラップする。同一 Worktree への Git ロック競合を避ける（Worktree 単位で作業を分離する）ことを設計の前提とする。
+- UI は 3 ペイン（Worktree 一覧 / 作業状況・エージェント / 詳細）を基本とする。配色はダークモード前提のディープスカイ（藍）とクリアシアンのアクセント（詳細は DTP）。
+- 要求・設計の ID 体系は `doc` スキルに従う。製品固有の機能略称は `SRS` 作成時に定義し、本ファイルへは追記しない。
+
+## 7. モデルの区分の対応（`AGENTS.md` 1.11）
+
+モデルの切り替えを伝えるときは下表の名前・推論の強さ（Effort）で伝える。
+
+| 区分 | Claude Code        | Antigravity                                               |
+| :--- | :----------------- | :-------------------------------------------------------- |
+| 軽量 | Haiku 5.5・Medium  | Gemini 4 Hydrogen・Medium（高速・低コストの定型作業向け） |
+| 標準 | Sonnet 5.5・Medium | Gemini 4 Neon・Medium（複雑なコーディング・分析の標準）   |
+| 上位 | Opus 5.5・High（デザイン・試作往復は Fable 5.2・High も可） | Gemini 4 Carbon・High（最難関設計・セキュリティ向け。コーディング中心は Neon・High も可） |
+
+- 軽量は手順確定・機械検証可能な作業に使い、完了前に差分確認を行う。
+- Antigravity は Gemini 枠を使う（Claude/GPT は別枠）。ツール選定はその時点の使用量残りで決める（`AGENTS.md` 1.11）。
