@@ -34,8 +34,12 @@ async function tryAcquire(path: string): Promise<boolean> {
     await fh.close();
     return true;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    return false;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'EEXIST') return false;
+    // Windows では、他の保持者が削除中（削除待ち）のロックファイルを開くと EPERM / EACCES になる。
+    // 使用中と同じに扱って待つ（本当に権限がない場合は LOCK_TIMEOUT になる）
+    if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) return false;
+    throw e;
   }
 }
 
