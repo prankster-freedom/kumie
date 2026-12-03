@@ -38,14 +38,29 @@ Soratree は、中身が空っぽ（`--bare`）で軽やかな構造と、必要
 
 ## インストール
 
-```bash
-npm install -g github:prankster-freedom/soratree
+[GitHub Releases の最新版](https://github.com/prankster-freedom/soratree/releases/latest)から `soratree-<版>.tgz` をダウンロードし、npm でインストールします（`<版>` はダウンロードしたファイルの版に読み替えてください）。
+
+PowerShell（Windows）:
+
+```powershell
+npm install -g .\soratree-<版>.tgz
 ```
+
+macOS・Linux:
+
+```bash
+npm install -g ./soratree-<版>.tgz
+```
+
+`soratree --version` で `<版> (build id: <番号>)` と表示されれば完了です。
+
+> [!NOTE]
+> `npm install -g github:prankster-freedom/soratree` のように Git や URL を直接指定する方法は、npm 12 以降では既定で拒否されます（`EALLOWGIT`・`EALLOWREMOTE`）。ダウンロードしたファイルから入れてください。
 
 開発中のチェックアウトから使う場合:
 
 ```bash
-npm install && npm link
+npm install && npm run build && npm link
 ```
 
 ## クイックスタート

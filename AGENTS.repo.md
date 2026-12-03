@@ -32,6 +32,7 @@
 | テスト仕様書         | `doc/4.test_spec/`                                               |
 | 変更要求             | GitHub Issue 管理（`cr` スキル）                                 |
 | README の画像        | `doc/images/readme/`                                             |
+| 運用資料             | `doc/9.運用資料_<名前>.md`（例: リリース手順）                   |
 
 ## 3. ローカル開発環境・編集と検証の規則
 
@@ -43,8 +44,11 @@
 
 ## 4. 版番号とリリース（`AGENTS.md` 1.9・`release` スキルの例外）
 
-- 製品の版番号は初期開発段階（`0.y.z`）。版管理ファイルは `package.json` の `version` とし、`README.md`・`README.en.md` の Version 表記を合わせる。`soratree --version` は `package.json` の版を表示する。
-- 当面は**スタンドアロン版の配布のみ**。GitHub Pages・Web デプロイ（`deploy.yml`）は導入しない。CI（`.github/workflows/ci.yml`）と Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）は導入済み。GitHub Release の自動作成（`release.yml`）は配布形態の確定後にユーザーの指示を受けて追加する。
+- 製品の版番号は当面 `0.y.z` に保ち、`1.0.0`（正式リリース）にはしない。版管理ファイルは `package.json` の `version` とし、`README.md`・`README.en.md` の Version 表記を合わせる。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
+- `soratree --version` は開発中のビルドで `X.Y.Z`、リリースビルドで `X.Y.Z (build id: <run_id>)` を表示する（CI が `SORATREE_VERSION_OVERRIDE` で注入）。
+- 配布は **GitHub Release に付けた `soratree-<版>.tgz`**（ダウンロードして `npm install -g` で入れる）のみ。npm 12 は Git・URL 指定のインストールを既定で拒否するため、ファイルから入れる形にしている。GitHub Pages・Web デプロイ（`deploy.yml`）・npm への公開は行わない。
+- ワークフローは CI（`ci.yml`）、Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）、リリース（`release.yml`）を導入済み。`release/vX.Y.Z` の PR を `/self-approve` で `main` へ進めると `release.yml` がタグ `soratree-vX.Y.Z`・GitHub Release を作る。手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)。
+- GitHub の **Immutable releases は有効にしない**（ユーザーの指示）。
 - `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`（Linux で型検査・`npm test`・E2E）。`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない。
 - `test-windows`（Windows で `npm test`）は必須チェックではない。`canary` から `main` へ昇格する前に、成功していることを確認する。
 

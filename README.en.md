@@ -38,9 +38,24 @@ Soratree combines a hollow, lightweight structure (`--bare`) with sparse checkou
 
 ## Install
 
-```bash
-npm install -g github:prankster-freedom/soratree
+Download `soratree-<version>.tgz` from the [latest GitHub Release](https://github.com/prankster-freedom/soratree/releases/latest) and install it with npm.
+
+PowerShell (Windows):
+
+```powershell
+npm install -g .\soratree-<version>.tgz
 ```
+
+macOS and Linux:
+
+```bash
+npm install -g ./soratree-<version>.tgz
+```
+
+`soratree --version` shows `<version> (build id: <number>)` when the installation is complete.
+
+> [!NOTE]
+> npm 12 and later refuse installs from Git or URLs by default (`EALLOWGIT`, `EALLOWREMOTE`), such as `npm install -g github:prankster-freedom/soratree`. Install from the downloaded file instead.
 
 ## Quick start
 
