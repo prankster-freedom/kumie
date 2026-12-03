@@ -6,7 +6,7 @@ tags: ["Soratree", "Git", "Worktree", "AI agents", "sparse checkout"]
 
 # Soratree
 
-- **Version**: `0.1.0` (canary, pre-release)
+- **Version**: `0.1.0` (early development)
 - **Language**: [日本語](README.md) | English
 
 > Lightweight Git worktrees for humans and AI agents.
@@ -74,6 +74,15 @@ soratree ui --open
 Each worktree gets a `.soratree-context.md` (assignment, visible scope, shared board location and commands). Tell your agent: "Read `.soratree-context.md` before you start and follow it." Inside a worktree, agents can run `soratree status set review --note "..."`, `soratree context` and `soratree board append <file> --text "..."` without naming the worktree.
 
 Run `soratree --help` for all commands. See the Japanese [README](README.md) for the full command table and [doc/](doc/) for specifications (in Japanese).
+
+## Release notes
+
+The latest two versions are listed here. See [release-notes.en.md](release-notes.en.md) for all versions.
+
+### 0.1.0 (2026-12-04)
+
+- feat: Released the early development version of the Git worktree management CLI (`soratree`) and local Web UI (supporting bare repositories, partial clones, sparse checkout, and a shared board)
+- feat: Added installation from GitHub Release distribution archives and build number display in `soratree --version`
 
 ## License
 

@@ -6,7 +6,7 @@ tags: ["Soratree", "Git", "Worktree", "AI エージェント", "スパースチ�
 
 # Soratree（ソラツリー）
 
-- **Version**: `0.1.0`（Canary。正式リリース前）
+- **Version**: `0.1.0`（初期開発版）
 - **Language**: 日本語 | [English](README.en.md)
 
 > 最小のコンテキストで、人間と AI の並行開発を軽やかにする Worktree オーケストレーター。
@@ -141,6 +141,15 @@ Worktree を作ると、そのルートに `.soratree-context.md`（担当・タ
 ## 既知の課題（MVP の対象外）
 
 エディタ・ターミナルの起動、`gh` による Issue/PR の状態バッジ、Orphan ブランチへのコミット、マージ済み Worktree の一括削除、スパースのプリセット、デスクトップアプリ化は後のフェーズで扱います（[要求仕様 5.1](doc/1.SRS.md)）。
+
+## リリースノート
+
+最新の 2 版を記載しています。全版は [release-notes.md](release-notes.md) を参照してください。
+
+### 0.1.0（2026-12-04）
+
+- feat: Git Worktree 管理 CLI（`soratree`）とローカル Web UI の初期開発版を公開しました（ベアリポジトリ・パーシャルクローン・スパースチェックアウト・共有掲示板に対応）
+- feat: GitHub Release の配布ファイルからインストールし、`soratree --version` でビルド番号を確認できるようにしました
 
 ## ライセンス
 
