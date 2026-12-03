@@ -1,7 +1,7 @@
 name: CI
 # main へは検証済みのコミットだけが入るため、push では実行しない。
 # canary は、次期リリースのカナリー検証・統合用ブランチ。そこへの PR でも実行する。
-# デプロイは行わない（AGENTS.repo.md 4 章）。技術スタックの確定後に、lint と test の中身を差し替える。
+# デプロイは行わない（AGENTS.repo.md 4 章）。必須チェックは lint と test（名前は canary-auto-merge.yml が参照するため変えない）。
 on:
   pull_request:
     branches: [ main, canary ]
@@ -39,9 +39,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7.0.1
-    - name: Run tests
-      run: |
-        if [ -f package.json ]; then
-          echo "package.json がある場合の手順は技術スタック確定後に定義する。"
-        fi
-        echo "テストはまだ定義されていません（技術スタック未確定）。"
+    - uses: actions/setup-node@v7.2.0
+      with:
+        node-version: 26
+        cache: npm
+    # 依存のインストールスクリプトは不要（ビルドは pretest で行う）
+    - name: Install dependencies
+      run: npm ci --ignore-scripts
+    - name: Type check
+      run: npm run typecheck
+    # ビルド、コア・CLI・API サーバーのテスト（doc/4.test_spec/）
+    - name: Unit and integration tests
+      run: npm test
+    - name: Install Chromium for E2E
+      run: npx playwright install --with-deps chromium
+    - name: UI E2E tests
+      run: npm run test:e2e
+  # Windows での動作確認（NFR-001）。必須チェック（lint・test）ではないため、昇格前に結果を確認する
+  test-windows:
+    timeout-minutes: 30
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - uses: actions/setup-node@v7.2.0
+      with:
+        node-version: 26
+        cache: npm
+    - name: Install dependencies
+      run: npm ci --ignore-scripts
+    - name: Unit and integration tests
+      run: npm test
