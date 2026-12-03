@@ -1,0 +1,15 @@
+node_modules/
+
+# AI エージェントの作業ディレクトリ（AGENTS.md 1.10）
+work/
+
+# ビルド出力
+dist/
+
+# エディタのローカル設定
+.vscode/
+
+# Soratree が管理する対象プロジェクトのレイアウト（開発中の動作確認用に作った場合に追跡しない）
+/.bare/
+/.shared-board/
+/worktrees/
