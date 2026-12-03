@@ -54,7 +54,8 @@ jobs:
       if: steps.check.outputs.exists == 'false'
       env:
         VERSION: ${{ steps.check.outputs.version }}
-        SORATREE_VERSION_OVERRIDE: ${{ steps.check.outputs.version }} (build id: ${{ github.run_id }})
+        # 値に「: 」を含むため引用符で囲む（囲まないと YAML として読めない）
+        SORATREE_VERSION_OVERRIDE: "${{ steps.check.outputs.version }} (build id: ${{ github.run_id }})"
       run: |
         # 版の表記（X.Y.Z (build id: <run_id>)）を dist/version.json に埋め込んでビルドする（tools/stamp-version.cjs）
         npm run build
@@ -73,7 +74,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ steps.check.outputs.version }}
         TAG: ${{ steps.check.outputs.tag }}
-        BUILD_VERSION: ${{ steps.check.outputs.version }} (build id: ${{ github.run_id }})
+        BUILD_VERSION: "${{ steps.check.outputs.version }} (build id: ${{ github.run_id }})"
         REPO: ${{ github.repository }}
         ACTOR: ${{ github.actor }}
         ACTOR_ID: ${{ github.actor_id }}
