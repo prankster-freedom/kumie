@@ -6,7 +6,7 @@
   - https://github.com/prankster-freedom/kumie/pull/7 （作り直し本体）
   - https://github.com/prankster-freedom/kumie/pull/8 （`canary-release.yml` の追加）
   - https://github.com/prankster-freedom/kumie/pull/9 （配布用ビルドに `custom-protocol` を付ける修正）
-- Canary のプレリリース: https://github.com/prankster-freedom/kumie/releases/tag/kumie-canary の `kumie-0.1.0-canary-windows-x64.zip`（`kumie.exe`・`kumie-app.exe`・`LICENSE`）。bf9a83b からの作り直し（run 47394283113）を待っている
+- Canary のプレリリース: https://github.com/prankster-freedom/kumie/releases/tag/kumie-canary の `kumie-0.1.0-canary-windows-x64.zip`（`kumie.exe`・`kumie-app.exe`・`LICENSE`）。bf9a83b から作り直し済み（版の表記 `0.1.0-canary (build id: 47394283113)`。`kumie-app.exe` に UI の資産名が埋め込まれていることを確認）
 - `canary`: bf9a83b（作業ブランチと同じ）。`main` は 18ea26e のまま（ユーザーの指示で `main` には入れない）
 - 最終更新: 2026-12-05 03:10 JST
 - 進め方の正: `AGENTS.md`・`AGENTS.repo.md`・`doc/1.SRS.md`・`doc/2.ARCHITECTURE.md`・`doc/4.test_spec/`
