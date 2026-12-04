@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kumie-core", "crates/kumie-cli"]
+members = ["crates/kumie-core", "crates/kumie-cli", "src-tauri"]
 
 # 製品の版はここを正とする（AGENTS.repo.md 4 章）。各クレートは version.workspace = true で受ける
 [workspace.package]

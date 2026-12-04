@@ -1,43 +1,45 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { useMemo, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { cn } from './lib/utils';
 
+// 白地で読める濃さの色にする（TC-UI-001）
 export const AGENTS: { id: string; label: string; short: string; color: string }[] = [
-  { id: 'human', label: 'Human (Me)', short: 'Me', color: '#e6f6ff' },
-  { id: 'claude-code', label: 'Claude Code', short: 'CC', color: '#f0a06a' },
-  { id: 'antigravity', label: 'Antigravity', short: 'AG', color: '#8fb4ff' },
-  { id: 'copilot', label: 'GitHub Copilot', short: 'CP', color: '#b99cff' },
-  { id: 'cursor', label: 'Cursor', short: 'CU', color: '#7fe0b0' },
+  { id: 'human', label: 'Human (Me)', short: 'Me', color: '#334155' },
+  { id: 'claude-code', label: 'Claude Code', short: 'CC', color: '#b4440c' },
+  { id: 'antigravity', label: 'Antigravity', short: 'AG', color: '#1d4ed8' },
+  { id: 'copilot', label: 'GitHub Copilot', short: 'CP', color: '#6d28d9' },
+  { id: 'cursor', label: 'Cursor', short: 'CU', color: '#047857' },
 ];
 
 export const STATUSES: { id: string; label: string; color: string }[] = [
-  { id: 'active', label: '作業中', color: '#38d6f5' },
-  { id: 'review', label: '確認待ち', color: '#f5d76e' },
-  { id: 'blocked', label: 'Blocked', color: '#ff7b7b' },
-  { id: 'idle', label: 'Idle', color: '#8ea6c4' },
+  { id: 'active', label: '作業中', color: '#0b6d86' },
+  { id: 'review', label: '確認待ち', color: '#a15c07' },
+  { id: 'blocked', label: 'Blocked', color: '#c62828' },
+  { id: 'idle', label: 'Idle', color: '#5b6b80' },
 ];
 
 export function agentOf(id?: string) {
-  if (!id) return { id: '', label: '未割り当て', short: '—', color: '#8ea6c4' };
+  if (!id) return { id: '', label: '未割り当て', short: '—', color: '#5b6b80' };
   const known = AGENTS.find((a) => a.id === id);
   if (known) return known;
   const name = id.replace(/^custom:/, '');
-  return { id, label: name, short: name.slice(0, 2).toUpperCase(), color: '#c9d6e8' };
+  return { id, label: name, short: name.slice(0, 2).toUpperCase(), color: '#475569' };
 }
 
 export function statusOf(id?: string) {
-  return STATUSES.find((s) => s.id === id) ?? { id: '', label: '—', color: '#8ea6c4' };
+  return STATUSES.find((s) => s.id === id) ?? { id: '', label: '—', color: '#5b6b80' };
 }
 
 export function AgentBadge({ id }: { id?: string }) {
   const a = agentOf(id);
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap"
-      style={{ borderColor: `${a.color}66`, color: a.color }}
+      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border py-0.5 pl-0.5 pr-2 text-xs font-medium"
+      style={{ borderColor: `${a.color}33`, background: `${a.color}0f`, color: a.color }}
       data-testid="agent-badge"
     >
-      <span className="grid h-4 w-4 place-items-center rounded-full text-[9px] font-bold text-sky-deep" style={{ background: a.color }}>
+      <span className="grid size-4 place-items-center rounded-full text-[9px] font-bold text-white" style={{ background: a.color }}>
         {a.short}
       </span>
       {a.label}
@@ -48,8 +50,8 @@ export function AgentBadge({ id }: { id?: string }) {
 export function StatusDot({ id }: { id?: string }) {
   const s = statusOf(id);
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap" style={{ color: s.color }}>
-      <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium" style={{ color: s.color }}>
+      <span className="size-2 rounded-full" style={{ background: s.color }} />
       {s.label}
     </span>
   );
@@ -70,26 +72,16 @@ export function humanBytes(b: number): string {
   return `${(b / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** トークン数の目安（FR-021）: バイト数 ÷ 4 */
 export function humanTokens(bytes: number): string {
   const t = Math.round(bytes / 4);
   return t >= 1000 ? `${(t / 1000).toFixed(t >= 10000 ? 0 : 1)}k` : String(t);
 }
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; children: ReactNode };
-
-export function Button({ variant = 'ghost', className = '', ...rest }: BtnProps) {
-  const base =
-    'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition disabled:opacity-40 disabled:cursor-not-allowed';
-  const styles = {
-    primary: 'bg-cyan text-sky-deep font-semibold hover:brightness-110',
-    ghost: 'border border-line text-ink hover:border-cyan-dim hover:bg-panel-2',
-    danger: 'border border-[#ff7b7b66] text-[#ff9b9b] hover:bg-[#ff7b7b1a]',
-  }[variant];
-  return <button type="button" className={`${base} ${styles} ${className}`} {...rest} />;
+/** 小見出し（左ペイン・インスペクターの区切り） */
+export function SectionTitle({ className, children }: { className?: string; children: ReactNode }) {
+  return <h2 className={cn('mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground', className)}>{children}</h2>;
 }
-
-export const inputCls =
-  'w-full rounded-md border border-line bg-sky-deep px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-dim/60 focus:border-cyan focus:outline-none';
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

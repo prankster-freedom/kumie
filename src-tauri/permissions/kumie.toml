@@ -1,0 +1,5 @@
+# アプリ独自の IPC コマンドの権限（ARC-003）。コマンドの中身の検査は kumie-core の ipc モジュールで行う
+[[permission]]
+identifier = "allow-kumie"
+description = "UI から Kumie のコア（kumie_core::ipc::dispatch）を呼ぶことを許す"
+commands.allow = ["kumie"]

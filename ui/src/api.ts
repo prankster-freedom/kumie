@@ -1,22 +1,88 @@
-// ローカル API サーバーのクライアント（ARC-004）。トークンはサーバーが HTML に埋め込む（ARC-012）。
-import type {
-  BoardEntry,
-  ProjectEntry,
-  RemoteWork,
-  TreeInfo,
-  WorktreeInfo,
-  WorktreeMeta,
-} from '../../src/core/types';
+// デスクトップアプリの IPC クライアント（ARC-004・ARC-012）。
+// すべての呼び出しを単一の Tauri コマンド `kumie` に { cmd, args } で渡し、コア（kumie_core::ipc::dispatch）が処理する。
+import { invoke } from '@tauri-apps/api/core';
 
-export type { BoardEntry, ProjectEntry, RemoteWork, TreeInfo, WorktreeInfo, WorktreeMeta };
+// ---- コアが返す JSON の形（crates/kumie-core/src/types.rs と同じ） ----
+
+export const ASSIGNEES = ['human', 'claude-code', 'antigravity', 'copilot', 'cursor'] as const;
+export const WORK_STATUSES = ['active', 'review', 'blocked', 'idle'] as const;
+
+/** 既知の作業主体、または `custom:<名前>`（FR-030） */
+export type Assignee = (typeof ASSIGNEES)[number] | `custom:${string}`;
+export type WorkStatus = (typeof WORK_STATUSES)[number];
+
+/** Worktree に紐づく運用メタデータ（FR-030、ARC-010）。更新では空文字が「消す」を表す */
+export interface WorktreeMeta {
+  assignee?: string;
+  environment?: string;
+  task?: string;
+  status?: string;
+  note?: string;
+  updatedAt?: string;
+}
+
+export interface WorktreeInfo {
+  name: string;
+  path: string;
+  branch: string | null;
+  head: string;
+  managed: boolean;
+  missing: boolean;
+  dirty: number;
+  ahead: number | null;
+  behind: number | null;
+  upstream: string | null;
+  /** スパースでなければ null（＝全体） */
+  sparse: string[] | null;
+  lastCommitAt: string | null;
+  lastUpdatedAt: string | null;
+  meta: WorktreeMeta;
+  contextFile: string;
+}
+
+export interface TreeDirStat {
+  path: string;
+  files: number;
+  bytes: number;
+  sizedFiles: number;
+}
+
+export interface TreeInfo {
+  ref: string;
+  commit: string;
+  sizeSource: 'github' | 'local' | 'none';
+  rootFiles: TreeDirStat;
+  dirs: TreeDirStat[];
+  totalFiles: number;
+}
+
+export interface RemoteWork {
+  branch: string;
+  agent: string;
+  lastCommitAt: string;
+  subject: string;
+}
+
+export interface BoardEntry {
+  name: string;
+  size: number;
+  modifiedAt: string;
+}
+
+export interface ProjectEntry {
+  id: number;
+  name: string;
+  root: string;
+  exists: boolean;
+}
 
 export interface ProjectInfo {
+  name: string;
   root: string;
   boardDir: string;
   defaultBranch: string;
   remoteUrl: string | null;
   github: { owner: string; repo: string } | null;
-  platform: string;
 }
 
 export interface WorktreeContext {
@@ -32,9 +98,16 @@ export interface OrphanBranch {
   subject: string;
 }
 
-export class ApiError extends Error {
+export interface AppInfo {
+  version: string;
+  initialProject: number | null;
+}
+
+// ---- 呼び出し ----
+
+/** コアが返した失敗（`{code, message, details}`） */
+export class IpcError extends Error {
   constructor(
-    readonly status: number,
     readonly code: string,
     message: string,
     readonly details?: unknown,
@@ -43,57 +116,48 @@ export class ApiError extends Error {
   }
 }
 
-const token = document.querySelector<HTMLMetaElement>('meta[name="kumie-token"]')?.content ?? '';
-
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: {
-      'X-Kumie-Token': token,
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const data = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string; details?: unknown } };
-  if (!res.ok) {
-    const e = data.error ?? { code: 'HTTP', message: `HTTP ${res.status}` };
-    throw new ApiError(res.status, e.code, e.message, e.details);
+async function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  try {
+    return await invoke<T>('kumie', { cmd, args });
+  } catch (e) {
+    if (e && typeof e === 'object' && 'code' in e) {
+      const x = e as { code: string; message?: string; details?: unknown };
+      throw new IpcError(x.code, x.message ?? x.code, x.details);
+    }
+    throw new IpcError('IPC_FAILED', String(e));
   }
-  return data as T;
 }
 
-const enc = encodeURIComponent;
+export interface NewWorktree {
+  name: string;
+  branch?: string;
+  base?: string;
+  sparse: string[];
+  meta: WorktreeMeta;
+}
 
 export const api = {
-  projects: () => call<ProjectEntry[]>('GET', '/projects'),
-  addProject: (dir: string, url?: string) => call<ProjectEntry[]>('POST', '/projects', { dir, url }),
-  info: (p: number) => call<ProjectInfo>('GET', `/p/${p}/info`),
-  fetch: (p: number) => call<{ ok: boolean }>('POST', `/p/${p}/fetch`, {}),
-  worktrees: (p: number) => call<WorktreeInfo[]>('GET', `/p/${p}/worktrees`),
-  createWorktree: (
-    p: number,
-    body: { name: string; branch?: string; base?: string; sparse: string[]; linkBoard?: boolean } & WorktreeMeta,
-  ) => call<WorktreeInfo>('POST', `/p/${p}/worktrees`, body),
-  removeWorktree: (p: number, name: string, force: boolean) =>
-    call<{ removed: string }>('DELETE', `/p/${p}/worktrees/${enc(name)}${force ? '?force=1' : ''}`),
-  assign: (p: number, name: string, meta: WorktreeMeta) => call<WorktreeInfo>('PUT', `/p/${p}/worktrees/${enc(name)}/meta`, meta),
-  context: (p: number, name: string) => call<WorktreeContext>('GET', `/p/${p}/worktrees/${enc(name)}/context`),
-  setSparse: (p: number, name: string, dirs: string[], opts: { stash?: boolean; force?: boolean } = {}) =>
-    call<WorktreeInfo>('PUT', `/p/${p}/worktrees/${enc(name)}/sparse`, { dirs, ...opts }),
-  branches: (p: number) => call<{ local: string[]; remote: string[] }>('GET', `/p/${p}/branches`),
-  tree: (p: number, q: { ref?: string; worktree?: string }) => {
-    const s = new URLSearchParams();
-    if (q.ref) s.set('ref', q.ref);
-    if (q.worktree) s.set('worktree', q.worktree);
-    return call<TreeInfo>('GET', `/p/${p}/tree?${s}`);
-  },
-  remote: (p: number) => call<RemoteWork[]>('GET', `/p/${p}/remote`),
-  board: (p: number) => call<BoardEntry[]>('GET', `/p/${p}/board`),
-  boardShow: (p: number, name: string) => call<{ name: string; text: string }>('GET', `/p/${p}/board/${enc(name)}`),
-  boardWrite: (p: number, name: string, text: string, mode: 'post' | 'append', author?: string) =>
-    call<BoardEntry>('POST', `/p/${p}/board/${enc(name)}`, { text, mode, author }),
-  orphans: (p: number) => call<OrphanBranch[]>('GET', `/p/${p}/orphans`),
-  orphanFiles: (p: number, b: string) => call<string[]>('GET', `/p/${p}/orphans/${enc(b)}`),
-  orphanShow: (p: number, b: string, path: string) =>
-    call<{ text: string }>('GET', `/p/${p}/orphans/${enc(b)}?path=${enc(path)}`),
+  appInfo: () => call<AppInfo>('app.info'),
+  projects: () => call<ProjectEntry[]>('projects.list'),
+  addProject: (root: string) => call<ProjectEntry[]>('projects.add', { root }),
+  initProject: (dir: string, url: string) => call<ProjectEntry[]>('projects.init', { dir, url }),
+  info: (project: number) => call<ProjectInfo>('project.info', { project }),
+  fetch: (project: number) => call<{ ok: boolean }>('fetch', { project }),
+  worktrees: (project: number) => call<WorktreeInfo[]>('worktrees.list', { project }),
+  createWorktree: (project: number, w: NewWorktree) => call<WorktreeInfo>('worktrees.add', { project, ...w }),
+  removeWorktree: (project: number, name: string, force: boolean) => call<{ removed: string }>('worktrees.remove', { project, name, force }),
+  assign: (project: number, name: string, meta: WorktreeMeta) => call<WorktreeInfo>('worktrees.assign', { project, name, meta }),
+  context: (project: number, name: string) => call<WorktreeContext>('worktrees.context', { project, name }),
+  setSparse: (project: number, name: string, dirs: string[], opts: { stash?: boolean; force?: boolean } = {}) =>
+    call<WorktreeInfo>('worktrees.sparse', { project, name, dirs, ...opts }),
+  branches: (project: number) => call<{ local: string[]; remote: string[] }>('branches', { project }),
+  tree: (project: number, q: { ref?: string; worktree?: string }) => call<TreeInfo>('tree', { project, ...q }),
+  remote: (project: number) => call<RemoteWork[]>('remote', { project }),
+  board: (project: number) => call<BoardEntry[]>('board.list', { project }),
+  boardShow: (project: number, file: string) => call<{ name: string; text: string }>('board.show', { project, file }),
+  boardPost: (project: number, file: string, text: string) => call<BoardEntry>('board.post', { project, file, text }),
+  boardAppend: (project: number, file: string, text: string, author: string) => call<BoardEntry>('board.append', { project, file, text, author }),
+  orphans: (project: number) => call<OrphanBranch[]>('orphans.list', { project }),
+  orphanFiles: (project: number, branch: string) => call<string[]>('orphans.files', { project, branch }),
+  orphanShow: (project: number, branch: string, path: string) => call<{ text: string }>('orphans.show', { project, branch, path }),
 };

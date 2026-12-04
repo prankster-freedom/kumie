@@ -1,8 +1,14 @@
+import { ArrowLeft, GitBranch, GitFork, MessagesSquare, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type OrphanBranch, type ProjectEntry, type ProjectInfo, type RemoteWork, type WorktreeInfo } from './api';
-import { Inspector } from './Inspector';
+import { Badge } from './components/ui/badge';
+import { Button } from './components/ui/button';
+import { Alert, Card } from './components/ui/card';
+import { Input } from './components/ui/input';
+import { Inspector, type Tab } from './Inspector';
+import { cn } from './lib/utils';
 import { Wizard } from './Wizard';
-import { AgentBadge, Button, Markdown, StatusDot, inputCls, timeAgo } from './util';
+import { AgentBadge, Markdown, SectionTitle, StatusDot, timeAgo } from './util';
 
 // 3 ペインのダッシュボード（FR-050）。
 
@@ -20,12 +26,13 @@ const POLL_MS = 5000;
 export function App() {
   const [projects, setProjects] = useState<ProjectEntry[]>([]);
   const [project, setProject] = useState<number | null>(null);
+  const [version, setVersion] = useState('');
   const [info, setInfo] = useState<ProjectInfo | null>(null);
   const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([]);
   const [remote, setRemote] = useState<RemoteWork[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
-  const [tab, setTab] = useState<'sparse' | 'agent' | 'board'>('sparse');
+  const [tab, setTab] = useState<Tab>('sparse');
   const [view, setView] = useState<'worktrees' | 'orphans'>('worktrees');
   const [wizard, setWizard] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -36,11 +43,17 @@ export function App() {
     window.setTimeout(() => setToastMsg((cur) => (cur === m ? '' : cur)), 3500);
   }, []);
 
+  // 起動時: 版の表記と、開くプロジェクト（`kumie ui` の指定 → 登録済みの先頭）を決める（FR-053）
   useEffect(() => {
-    api.projects().then((list) => {
-      setProjects(list);
-      setProject((p) => p ?? list.find((x) => x.exists)?.id ?? null);
-    }, (e: Error) => setLoadError(e.message));
+    Promise.all([api.appInfo(), api.projects()]).then(
+      ([app, list]) => {
+        setVersion(app.version);
+        setProjects(list);
+        const initial = list.find((p) => p.id === app.initialProject && p.exists) ?? list.find((p) => p.exists);
+        setProject((p) => p ?? initial?.id ?? null);
+      },
+      (e: Error) => setLoadError(e.message),
+    );
   }, []);
 
   const reload = useCallback(async () => {
@@ -69,17 +82,16 @@ export function App() {
     reload();
   };
 
-  const shown = worktrees.filter((w) =>
-    filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter,
-  );
+  const shown = worktrees.filter((w) => (filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter));
   const shownRemote = remote.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
   const current = worktrees.find((w) => w.name === selected) ?? null;
 
   return (
-    <div className="grid h-full grid-cols-[230px_minmax(0,1fr)_minmax(340px,420px)]">
+    <div className="grid h-full grid-cols-[240px_minmax(0,1fr)_minmax(360px,440px)]">
       <Sidebar
         projects={projects}
         project={project}
+        version={version}
         setProject={(id) => {
           setProject(id);
           setSelected(null);
@@ -92,20 +104,23 @@ export function App() {
         openOrphans={() => setView('orphans')}
         toast={toast}
       />
-      <main className="flex min-h-0 min-w-0 flex-col">
+      <main className="flex min-h-0 min-w-0 flex-col bg-muted/40">
         {project === null ? (
-          <EmptyState />
+          <EmptyState error={loadError} />
         ) : view === 'orphans' ? (
           <OrphanView project={project} onBack={() => setView('worktrees')} />
         ) : (
           <>
-            <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+            <header className="flex items-center justify-between gap-3 border-b bg-background px-6 py-3">
               <div className="min-w-0">
-                <h1 className="truncate font-semibold" data-testid="project-title">{projects.find((p) => p.id === project)?.name}</h1>
-                <p className="truncate font-mono text-xs text-ink-dim">{info?.remoteUrl ?? info?.root ?? ''}</p>
+                <h1 className="truncate text-base font-semibold text-primary" data-testid="project-title">
+                  {projects.find((p) => p.id === project)?.name}
+                </h1>
+                <p className="truncate font-mono text-xs text-muted-foreground">{info?.remoteUrl ?? info?.root ?? ''}</p>
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button
+                  variant="outline"
                   onClick={async () => {
                     try {
                       await api.fetch(project);
@@ -116,45 +131,47 @@ export function App() {
                     }
                   }}
                 >
+                  <RefreshCw />
                   Fetch
                 </Button>
-                <Button variant="primary" onClick={() => setWizard(true)} data-testid="new-worktree">
-                  + New Worktree
+                <Button onClick={() => setWizard(true)} data-testid="new-worktree">
+                  <Plus />
+                  New Worktree
                 </Button>
               </div>
             </header>
-            <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-              {loadError && <p className="mb-3 rounded-md border border-[#ff7b7b66] p-2 text-xs text-[#ff9b9b]">{loadError}</p>}
+            <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
+              {loadError && (
+                <Alert variant="error" className="mb-3">
+                  {loadError}
+                </Alert>
+              )}
               <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]" data-testid="worktree-list">
                 {shown.map((w) => (
                   <WorktreeCard key={w.path} wt={w} active={w.name === selected} onClick={() => setSelected(w.name)} />
                 ))}
               </div>
-              {shown.length === 0 && <p className="text-ink-dim">表示する Worktree はありません。「+ New Worktree」で作成します。</p>}
+              {shown.length === 0 && <p className="text-sm text-muted-foreground">表示する Worktree はありません。「New Worktree」で作成します。</p>}
               {shownRemote.length > 0 && (
                 <section className="mt-8" data-testid="remote-section">
-                  <h2 className="mb-2 text-xs font-semibold tracking-wide text-ink-dim">REMOTE WORKTREES（ブランチ名から推測）</h2>
-                  <ul className="divide-y divide-line rounded-lg border border-dashed border-line">
+                  <SectionTitle className="px-0">Remote Worktrees（ブランチ名から推測）</SectionTitle>
+                  <Card className="divide-y border-dashed shadow-none">
                     {shownRemote.map((r) => (
-                      <li key={r.branch} className="flex items-center gap-3 px-3 py-2 text-sm">
+                      <div key={r.branch} className="flex items-center gap-3 px-3 py-2 text-sm">
                         <AgentBadge id={r.agent} />
                         <span className="min-w-0 flex-1 truncate font-mono">{r.branch}</span>
-                        <span className="hidden min-w-0 max-w-[40%] truncate text-xs text-ink-dim lg:block">{r.subject}</span>
-                        <span className="shrink-0 text-xs text-ink-dim">{timeAgo(r.lastCommitAt)}</span>
-                      </li>
+                        <span className="hidden min-w-0 max-w-[40%] truncate text-xs text-muted-foreground lg:block">{r.subject}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(r.lastCommitAt)}</span>
+                      </div>
                     ))}
-                  </ul>
+                  </Card>
                 </section>
               )}
             </div>
           </>
         )}
       </main>
-      {project !== null ? (
-        <Inspector project={project} wt={current} tab={tab} setTab={setTab} onChanged={onChanged} toast={toast} />
-      ) : (
-        <aside className="border-l border-line bg-panel" />
-      )}
+      {project !== null ? <Inspector project={project} wt={current} tab={tab} setTab={setTab} onChanged={onChanged} toast={toast} /> : <aside className="border-l bg-background" />}
       {wizard && project !== null && (
         <Wizard
           project={project}
@@ -169,7 +186,7 @@ export function App() {
         />
       )}
       {toastMsg && (
-        <div className="fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-md border border-cyan-dim bg-panel-2 px-4 py-2 text-sm shadow-lg" role="status" data-testid="toast">
+        <div className="fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-md border bg-primary px-4 py-2 text-sm text-primary-foreground shadow-lg" role="status" data-testid="toast">
           {toastMsg}
         </div>
       )}
@@ -182,35 +199,47 @@ function WorktreeCard({ wt, active, onClick }: { wt: WorktreeInfo; active: boole
     <button
       type="button"
       onClick={onClick}
-      className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 text-left transition ${active ? 'border-cyan bg-panel-2' : 'border-line bg-panel hover:border-cyan-dim'}`}
+      className={cn(
+        'flex min-w-0 flex-col gap-2.5 rounded-lg border bg-card p-3.5 text-left shadow-sm transition hover:border-ring/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        active && 'border-ring ring-2 ring-ring/30',
+      )}
       data-testid={`card-${wt.name}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-mono text-sm font-semibold">{wt.name}</div>
-          <div className="truncate font-mono text-xs text-ink-dim">⎇ {wt.branch ?? wt.head.slice(0, 8)}</div>
+          <div className="flex items-center gap-1 truncate font-mono text-xs text-muted-foreground">
+            <GitBranch className="size-3 shrink-0" />
+            {wt.branch ?? wt.head.slice(0, 8)}
+          </div>
         </div>
         <StatusDot id={wt.meta.status} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <AgentBadge id={wt.meta.assignee} />
-        {wt.meta.task && <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-xs text-cyan">{wt.meta.task}</span>}
-        {wt.meta.environment === 'remote' && <span className="text-xs text-ink-dim">remote</span>}
+        {wt.meta.task && (
+          <Badge variant="accent" className="font-mono">
+            {wt.meta.task}
+          </Badge>
+        )}
+        {wt.meta.environment === 'remote' && <Badge>remote</Badge>}
       </div>
       <div className="flex flex-wrap gap-1" data-testid="card-sparse">
         {wt.sparse ? (
           wt.sparse.map((d) => (
-            <span key={d} className="max-w-full truncate rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink-dim">
+            <Badge key={d} className="max-w-full truncate font-mono text-[11px] font-normal">
               {d}/
-            </span>
+            </Badge>
           ))
         ) : (
-          <span className="rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-dim">全体</span>
+          <Badge className="text-[11px] font-normal">全体</Badge>
         )}
       </div>
-      {wt.meta.note && <p className="line-clamp-2 text-xs text-ink-dim">{wt.meta.note}</p>}
-      <div className="flex items-center gap-3 border-t border-line pt-2 text-xs text-ink-dim">
-        <span className={wt.dirty ? 'text-[#f5d76e]' : ''} data-testid="card-dirty">● {wt.dirty} 変更</span>
+      {wt.meta.note && <p className="line-clamp-2 text-xs text-muted-foreground">{wt.meta.note}</p>}
+      <div className="flex items-center gap-3 border-t pt-2 text-xs text-muted-foreground">
+        <span className={wt.dirty ? 'font-medium text-amber-700' : ''} data-testid="card-dirty">
+          ● {wt.dirty} 変更
+        </span>
         <span>↑ {wt.ahead ?? '—'}</span>
         <span className="ml-auto">{wt.missing ? 'フォルダなし' : timeAgo(wt.lastUpdatedAt)}</span>
       </div>
@@ -221,6 +250,7 @@ function WorktreeCard({ wt, active, onClick }: { wt: WorktreeInfo; active: boole
 function Sidebar(props: {
   projects: ProjectEntry[];
   project: number | null;
+  version: string;
   setProject: (id: number) => void;
   setProjects: (p: ProjectEntry[]) => void;
   filter: Filter;
@@ -236,7 +266,8 @@ function Sidebar(props: {
   const add = async () => {
     setBusy(true);
     try {
-      const list = await api.addProject(dir.trim(), url.trim() || undefined);
+      // URL があればクローンして初期化、なければ既存のプロジェクトを登録する
+      const list = url.trim() ? await api.initProject(dir.trim(), url.trim()) : await api.addProject(dir.trim());
       props.setProjects(list);
       const added = list[list.length - 1];
       if (added) props.setProject(added.id);
@@ -249,57 +280,50 @@ function Sidebar(props: {
       setBusy(false);
     }
   };
+  const item = (active: boolean) => cn('w-full truncate rounded-md px-2 py-1.5 text-left text-sm transition-colors', active ? 'bg-accent font-medium text-accent-foreground' : 'text-foreground hover:bg-muted');
   return (
-    <nav className="flex min-h-0 flex-col gap-5 overflow-auto border-r border-line bg-panel px-3 py-4">
-      <div className="flex items-center gap-2 px-1">
-        <img src="./favicon.svg" alt="" className="h-7 w-7" />
-        <span className="text-lg font-semibold tracking-wide">Kumie</span>
+    <nav className="flex min-h-0 flex-col gap-6 overflow-auto border-r bg-sidebar px-3 py-4">
+      <div className="flex items-center gap-2 px-2">
+        <img src="./favicon.svg" alt="" className="size-7" />
+        <span className="text-lg font-semibold tracking-wide text-primary">Kumie</span>
       </div>
       <section>
-        <h2 className="mb-1.5 px-1 text-[11px] font-semibold tracking-wider text-ink-dim">REPOSITORIES</h2>
+        <SectionTitle>Repositories</SectionTitle>
         <ul className="grid gap-0.5" data-testid="project-list">
           {props.projects.map((p) => (
             <li key={p.id}>
-              <button
-                type="button"
-                disabled={!p.exists}
-                onClick={() => props.setProject(p.id)}
-                title={p.root}
-                className={`w-full truncate rounded-md px-2 py-1.5 text-left text-sm ${props.project === p.id ? 'bg-panel-2 text-cyan' : 'hover:bg-panel-2'} disabled:opacity-40`}
-              >
+              <button type="button" disabled={!p.exists} onClick={() => props.setProject(p.id)} title={p.root} className={cn(item(props.project === p.id), 'disabled:opacity-40')}>
                 {p.name}
               </button>
             </li>
           ))}
         </ul>
         {adding ? (
-          <div className="mt-2 grid gap-1.5">
-            <input className={inputCls} placeholder="プロジェクトのフォルダ（絶対パス）" value={dir} onChange={(e) => setDir(e.target.value)} />
-            <input className={inputCls} placeholder="クローンする URL（既存なら空）" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <div className="mt-2 grid gap-1.5 px-1">
+            <Input placeholder="プロジェクトのフォルダ（絶対パス）" value={dir} onChange={(e) => setDir(e.target.value)} />
+            <Input placeholder="クローンする URL（既存なら空）" value={url} onChange={(e) => setUrl(e.target.value)} />
             <div className="flex gap-1.5">
-              <Button variant="primary" disabled={busy || !dir.trim()} onClick={add}>
+              <Button size="sm" disabled={busy || !dir.trim()} onClick={add}>
                 {busy ? '処理中…' : '追加'}
               </Button>
-              <Button onClick={() => setAdding(false)}>やめる</Button>
+              <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+                やめる
+              </Button>
             </div>
           </div>
         ) : (
-          <button type="button" className="mt-1 px-2 text-xs text-ink-dim hover:text-cyan" onClick={() => setAdding(true)}>
-            + リポジトリを追加
-          </button>
+          <Button variant="link" size="sm" className="mt-1 h-7 px-2 text-xs" onClick={() => setAdding(true)}>
+            <Plus />
+            リポジトリを追加
+          </Button>
         )}
       </section>
       <section>
-        <h2 className="mb-1.5 px-1 text-[11px] font-semibold tracking-wider text-ink-dim">FILTER</h2>
+        <SectionTitle>Filter</SectionTitle>
         <ul className="grid gap-0.5">
           {FILTERS.map(([id, label]) => (
             <li key={id}>
-              <button
-                type="button"
-                onClick={() => props.setFilter(id)}
-                className={`w-full rounded-md px-2 py-1 text-left text-sm ${props.filter === id ? 'bg-panel-2 text-cyan' : 'text-ink-dim hover:text-ink'}`}
-                data-testid={`filter-${id}`}
-              >
+              <button type="button" onClick={() => props.setFilter(id)} className={item(props.filter === id)} data-testid={`filter-${id}`}>
                 {label}
               </button>
             </li>
@@ -307,30 +331,40 @@ function Sidebar(props: {
         </ul>
       </section>
       <section>
-        <h2 className="mb-1.5 px-1 text-[11px] font-semibold tracking-wider text-ink-dim">SHARED AIRSPACE</h2>
-        <ul className="grid gap-0.5 text-sm">
+        <SectionTitle>Shared Airspace</SectionTitle>
+        <ul className="grid gap-0.5">
           <li>
-            <button type="button" className="w-full rounded-md px-2 py-1 text-left hover:bg-panel-2" onClick={props.openBoard} data-testid="open-board">
+            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={props.openBoard} data-testid="open-board">
+              <MessagesSquare className="size-4 text-accent-foreground" />
               .shared-board
             </button>
           </li>
           <li>
-            <button type="button" className="w-full rounded-md px-2 py-1 text-left hover:bg-panel-2" onClick={props.openOrphans} data-testid="open-orphans">
+            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={props.openOrphans} data-testid="open-orphans">
+              <GitFork className="size-4 text-accent-foreground" />
               Orphan ブランチ
             </button>
           </li>
         </ul>
       </section>
+      <p className="mt-auto px-2 font-mono text-[11px] text-muted-foreground" data-testid="app-version">
+        Kumie {props.version}
+      </p>
     </nav>
   );
 }
 
-function EmptyState() {
+function EmptyState({ error }: { error: string }) {
   return (
-    <div className="m-auto max-w-md p-8 text-center text-ink-dim">
-      <p className="mb-2 text-lg text-ink">プロジェクトがありません</p>
+    <div className="m-auto max-w-md p-8 text-center text-muted-foreground">
+      {error && (
+        <Alert variant="error" className="mb-4 text-left">
+          {error}
+        </Alert>
+      )}
+      <p className="mb-2 text-lg font-medium text-foreground">プロジェクトがありません</p>
       <p className="text-sm">
-        左の「+ リポジトリを追加」から URL を指定するか、ターミナルで <code className="font-mono text-cyan">kumie init &lt;url&gt;</code> を実行してください。
+        左の「リポジトリを追加」から URL を指定するか、ターミナルで <code className="rounded bg-muted px-1 font-mono text-accent-foreground">kumie init &lt;url&gt;</code> を実行してください。
       </p>
     </div>
   );
@@ -349,36 +383,60 @@ function OrphanView({ project, onBack }: { project: number; onBack: () => void }
     if (branch) api.orphanFiles(project, branch).then(setFiles, () => setFiles([]));
   }, [project, branch]);
   useEffect(() => {
-    if (branch && file) api.orphanShow(project, branch, file).then((r) => setText(r.text), (e: Error) => setText(e.message));
+    if (branch && file)
+      api.orphanShow(project, branch, file).then(
+        (r) => setText(r.text),
+        (e: Error) => setText(e.message),
+      );
   }, [project, branch, file]);
+  const item = (active: boolean) => cn('w-full truncate rounded px-2 py-1 text-left font-mono', active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted');
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="orphan-view">
-      <header className="flex items-center gap-3 border-b border-line px-5 py-3">
-        <Button onClick={onBack}>← Worktrees</Button>
-        <h1 className="font-semibold">Orphan ブランチ（読み取り専用）</h1>
+    <div className="flex min-h-0 flex-1 flex-col bg-background" data-testid="orphan-view">
+      <header className="flex items-center gap-3 border-b px-6 py-3">
+        <Button variant="outline" size="sm" onClick={onBack} aria-label="← Worktrees">
+          <ArrowLeft />
+          Worktrees
+        </Button>
+        <h1 className="font-semibold text-primary">Orphan ブランチ（読み取り専用）</h1>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[220px_220px_minmax(0,1fr)]">
-        <ul className="overflow-auto border-r border-line p-2 text-sm">
+        <ul className="overflow-auto border-r p-2 text-sm">
           {branches?.map((b) => (
             <li key={b.branch}>
-              <button type="button" onClick={() => { setBranch(b.branch); setFile(null); setText(''); }} className={`w-full truncate rounded px-2 py-1 text-left font-mono ${branch === b.branch ? 'bg-panel-2 text-cyan' : 'hover:bg-panel-2'}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  setBranch(b.branch);
+                  setFile(null);
+                  setText('');
+                }}
+                className={item(branch === b.branch)}
+              >
                 {b.branch}
               </button>
             </li>
           ))}
-          {branches?.length === 0 && <li className="p-2 text-xs text-ink-dim">Orphan ブランチはありません。</li>}
+          {branches?.length === 0 && <li className="p-2 text-xs text-muted-foreground">Orphan ブランチはありません。</li>}
         </ul>
-        <ul className="overflow-auto border-r border-line p-2 text-xs">
+        <ul className="overflow-auto border-r p-2 text-xs">
           {files.map((f) => (
             <li key={f}>
-              <button type="button" onClick={() => setFile(f)} className={`w-full truncate rounded px-2 py-1 text-left font-mono ${file === f ? 'bg-panel-2 text-cyan' : 'hover:bg-panel-2'}`}>
+              <button type="button" onClick={() => setFile(f)} className={item(file === f)}>
                 {f}
               </button>
             </li>
           ))}
         </ul>
         <div className="overflow-auto p-4" data-testid="orphan-content">
-          {file ? /\.(md|markdown)$/i.test(file) ? <Markdown text={text} /> : <pre className="whitespace-pre-wrap font-mono text-xs">{text}</pre> : <p className="text-ink-dim">ファイルを選択してください。</p>}
+          {file ? (
+            /\.(md|markdown)$/i.test(file) ? (
+              <Markdown text={text} />
+            ) : (
+              <pre className="whitespace-pre-wrap font-mono text-xs">{text}</pre>
+            )
+          ) : (
+            <p className="text-sm text-muted-foreground">ファイルを選択してください。</p>
+          )}
         </div>
       </div>
     </div>

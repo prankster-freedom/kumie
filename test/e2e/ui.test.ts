@@ -3,15 +3,23 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
-import { makeFixture, type Fixture } from '../helpers.js';
+import { TAURI_SHIM, makeFixture, type Fixture } from './fixture.js';
 
 // UI の E2E（Playwright）。テスト仕様: doc/4.test_spec/ui.md
+// 画面は配布物と同じビルド（ui/dist）。IPC は中継（ipc_bridge）経由で、アプリと同じ kumie_core::ipc::dispatch に届く。
 // ブラウザは Playwright の既定の場所から起動する。別の場所の Chromium を使うときは KUMIE_E2E_CHROMIUM で指定する。
 
 const SHOTS = resolve('work/test/ui');
 const T = 15_000;
 
-/** 文字色と背景色を取り出して、見分けられること（色が異なり、明度差が十分）を確かめる */
+interface Wt {
+  name: string;
+  branch: string | null;
+  sparse: string[] | null;
+  meta: { status?: string; note?: string };
+}
+
+/** 文字色と背景色を取り出して、見分けられること（コントラスト比 4.5 以上）を確かめる */
 async function assertReadable(page: Page, selector: string): Promise<void> {
   const [fg, bg] = await page.$eval(selector, (el) => {
     const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
@@ -25,7 +33,7 @@ async function assertReadable(page: Page, selector: string): Promise<void> {
       }
       node = node.parentElement;
     }
-    if (!node) back = getComputedStyle(document.body).backgroundColor;
+    if (!node) back = 'rgb(255, 255, 255)';
     return [parse(getComputedStyle(el).color), parse(back)];
   });
   const lum = (c: number[]) => {
@@ -42,37 +50,39 @@ async function assertReadable(page: Page, selector: string): Promise<void> {
 
 describe('UI（E2E）', () => {
   let f: Fixture;
-  let srv: { url: string; close: () => Promise<void> };
   let browser: Browser;
   let page: Page;
   const errors: string[] = [];
+  const show = (name: string) => f.json<Wt>(f.root, 'show', name);
 
   before(async () => {
     mkdirSync(SHOTS, { recursive: true });
     f = await makeFixture();
-    const mod = (await import(new URL('../../../dist/server/server.js', import.meta.url).href)) as typeof import('../../src/server/server.js');
-    srv = await mod.startServer({ root: f.root });
     browser = await chromium.launch({ executablePath: process.env.KUMIE_E2E_CHROMIUM || undefined });
     page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     page.setDefaultTimeout(T);
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
-    page.on('dialog', (d) => d.accept());
-    await page.goto(srv.url);
+    await page.addInitScript(TAURI_SHIM);
+    await page.goto(f.url);
   });
   after(async () => {
     await browser?.close();
-    await srv?.close();
-    f?.cleanup();
+    await f?.close();
   });
 
   test('TC-UI-001 3 ペインが表示され、文字が背景と見分けられる', async () => {
-    await page.getByTestId('project-title').waitFor();
-    assert.equal(await page.getByTestId('project-title').textContent(), 'proj');
+    await page.getByTestId('project-title').filter({ hasText: 'proj' }).waitFor();
     for (const id of ['project-list', 'new-worktree', 'inspector']) assert.ok(await page.getByTestId(id).isVisible(), id);
     await assertReadable(page, '[data-testid="project-title"]');
     await assertReadable(page, '[data-testid="filter-all"]');
+    await assertReadable(page, '[data-testid="filter-copilot"]');
     await page.screenshot({ path: join(SHOTS, '01-empty.png') });
+  });
+
+  test('TC-UI-009 画面に版の表記が出る', async () => {
+    const version = f.cli(f.root, '--version').trim();
+    await page.getByTestId('app-version').filter({ hasText: version }).waitFor();
   });
 
   test('TC-UI-002 ウィザードで作業主体・タスク・対象フォルダを指定して作成できる', async () => {
@@ -96,7 +106,7 @@ describe('UI（E2E）', () => {
     assert.match((await card.getByTestId('card-sparse').textContent()) ?? '', /apps\/web\//);
     assert.match((await card.textContent()) ?? '', /Claude Code/);
     assert.match((await card.textContent()) ?? '', /#7/);
-    assert.equal((await f.s.get('wt-ui')).branch, 'feat/ui');
+    assert.equal(show('wt-ui').branch, 'feat/ui');
   });
 
   test('TC-UI-003 スパースの Apply と、未コミット変更の警告から退避して適用', async () => {
@@ -116,17 +126,18 @@ describe('UI（E2E）', () => {
     await page.getByTestId('apply-stash').click();
     await warn.waitFor({ state: 'detached' });
     await page.waitForFunction(() => !document.querySelector('[data-testid="card-wt-ui"]')?.textContent?.includes('packages/'));
-    assert.deepEqual((await f.s.get('wt-ui')).sparse, ['apps/web']);
+    assert.deepEqual(show('wt-ui').sparse, ['apps/web']);
   });
 
-  test('TC-UI-004 割り当ての編集と、エージェントの申告（CLI 相当）が画面に反映される', async () => {
+  test('TC-UI-004 割り当ての編集と、エージェントの申告（CLI）が画面に反映される', async () => {
     await page.getByTestId('tab-agent').click();
     await page.getByTestId('meta-status').selectOption('review');
     await page.getByTestId('meta-note').fill('レビューお願いします');
     await page.getByTestId('meta-save').click();
     await page.getByTestId('card-wt-ui').getByText('確認待ち').waitFor();
-    assert.equal((await f.s.get('wt-ui')).meta.note, 'レビューお願いします');
-    await f.s.assign('wt-ui', { status: 'blocked' });
+    assert.equal(show('wt-ui').meta.note, 'レビューお願いします');
+    // エージェントが Worktree の中から CLI で状態を申告する
+    f.cli(join(f.root, 'worktrees', 'wt-ui', 'apps', 'web'), 'status', 'set', 'blocked');
     await page.getByTestId('card-wt-ui').getByText('Blocked').waitFor({ timeout: 12_000 });
     await page.waitForFunction(() => (document.querySelector('[data-testid="meta-status"]') as HTMLSelectElement | null)?.value === 'blocked');
     await page.getByTestId('filter-copilot').click();
@@ -146,7 +157,7 @@ describe('UI（E2E）', () => {
     await page.getByTestId('board-draft').fill('**次は API**');
     await page.getByTestId('board-append').click();
     await page.getByTestId('board-preview').locator('strong', { hasText: '次は API' }).waitFor();
-    assert.match(await f.s.board.show('handoff.md'), /claude-code @ wt-ui\n\n\*\*次は API\*\*/);
+    assert.match(f.cli(f.root, 'board', 'show', 'handoff.md'), /claude-code @ wt-ui\n\n\*\*次は API\*\*/);
     await page.getByTestId('board-files').getByText('xss.md').click();
     await page.getByTestId('board-preview').locator('h1', { hasText: 'XSS' }).waitFor();
     await page.waitForTimeout(300);
@@ -175,11 +186,12 @@ describe('UI（E2E）', () => {
     await page.getByTestId('card-wt-ui').click();
     await page.getByTestId('tab-agent').click();
     await page.getByTestId('remove-worktree').click();
+    await page.getByTestId('confirm-ok').click();
     await page.getByTestId('card-wt-ui').waitFor({ state: 'detached' });
-    assert.equal((await f.s.list()).length, 0);
+    assert.deepEqual(f.json<Wt[]>(f.root, 'list'), []);
   });
 
-  test('TC-UI-008 画面の操作中にコンソールエラーがない（想定した 409 応答を除く）', () => {
-    assert.deepEqual(errors.filter((e) => !/status of 409/.test(e)), []);
+  test('TC-UI-008 画面の操作中にコンソールエラーがない', () => {
+    assert.deepEqual(errors, []);
   });
 });

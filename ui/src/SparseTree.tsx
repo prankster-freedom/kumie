@@ -1,5 +1,7 @@
+import { ChevronDown, ChevronRight, Folder } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { TreeInfo } from './api';
+import { Checkbox } from './components/ui/checkbox';
 import { humanBytes, humanTokens } from './util';
 
 // チェックボックス付きのディレクトリツリー（FR-020・021）。Cone モードなのでディレクトリ単位で選ぶ。
@@ -27,68 +29,52 @@ function build(tree: TreeInfo): Node[] {
 
 /** 選択したディレクトリの合計（入れ子の選択は重複して数えない）。ルート直下のファイルは常に含む。 */
 export function selectionTotals(tree: TreeInfo, selected: Set<string>) {
-  const top = [...selected].filter((p) => ![...selected].some((q) => q !== p && p.startsWith(`${q}/`)));
+  const top = tree.dirs.filter((d) => !d.path.includes('/'));
+  if (selected.size === 0) {
+    return {
+      files: tree.totalFiles,
+      bytes: tree.rootFiles.bytes + top.reduce((a, d) => a + d.bytes, 0),
+      sized: tree.rootFiles.sizedFiles + top.reduce((a, d) => a + d.sizedFiles, 0),
+      all: true,
+    };
+  }
+  const picked = [...selected].filter((p) => ![...selected].some((q) => q !== p && p.startsWith(`${q}/`)));
   const stat = new Map(tree.dirs.map((d) => [d.path, d]));
   let files = tree.rootFiles.files;
   let bytes = tree.rootFiles.bytes;
   let sized = tree.rootFiles.sizedFiles;
-  for (const p of top) {
+  for (const p of picked) {
     const s = stat.get(p);
     if (!s) continue;
     files += s.files;
     bytes += s.bytes;
     sized += s.sizedFiles;
   }
-  if (selected.size === 0) return { files: tree.totalFiles, bytes: sumAll(tree), sized: sumSized(tree), all: true };
   return { files, bytes, sized, all: false };
 }
 
-function sumAll(tree: TreeInfo) {
-  return tree.rootFiles.bytes + tree.dirs.filter((d) => !d.path.includes('/')).reduce((a, d) => a + d.bytes, 0);
-}
-function sumSized(tree: TreeInfo) {
-  return tree.rootFiles.sizedFiles + tree.dirs.filter((d) => !d.path.includes('/')).reduce((a, d) => a + d.sizedFiles, 0);
-}
-
-function Row({
-  node,
-  depth,
-  selected,
-  toggle,
-  showSize,
-}: {
-  node: Node;
-  depth: number;
-  selected: Set<string>;
-  toggle: (p: string) => void;
-  showSize: boolean;
-}) {
+function Row({ node, depth, selected, toggle, showSize }: { node: Node; depth: number; selected: Set<string>; toggle: (p: string) => void; showSize: boolean }) {
   const [open, setOpen] = useState(false);
   const covered = [...selected].some((s) => node.path.startsWith(`${s}/`));
   const checked = selected.has(node.path) || covered;
+  const id = `tree-${node.path}`;
   return (
     <li>
-      <div className="flex items-center gap-1.5 rounded px-1 py-0.5 hover:bg-panel-2" style={{ paddingLeft: depth * 14 + 4 }}>
+      <div className="flex items-center gap-1.5 rounded px-1 py-1 hover:bg-muted" style={{ paddingLeft: depth * 16 + 4 }}>
         <button
           type="button"
-          className={`w-4 text-ink-dim ${node.children.length ? '' : 'invisible'}`}
+          className={`grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground ${node.children.length ? '' : 'invisible'}`}
           onClick={() => setOpen(!open)}
           aria-label={open ? '閉じる' : '開く'}
         >
-          {open ? '▾' : '▸'}
+          {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         </button>
-        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            className="accent-cyan"
-            checked={checked}
-            disabled={covered}
-            onChange={() => toggle(node.path)}
-            data-testid={`tree-check-${node.path}`}
-          />
+        <Checkbox id={id} checked={checked} disabled={covered} onCheckedChange={() => toggle(node.path)} data-testid={`tree-check-${node.path}`} />
+        <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+          <Folder className="size-4 shrink-0 text-accent-foreground" />
           <span className="truncate font-mono text-[13px]">{node.name}/</span>
         </label>
-        <span className="shrink-0 text-xs text-ink-dim tabular-nums">
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {node.files} files
           {showSize && node.sized > 0 && <> · {humanBytes(node.bytes)} · ~{humanTokens(node.bytes)} tok</>}
         </span>
@@ -104,15 +90,7 @@ function Row({
   );
 }
 
-export function SparseTree({
-  tree,
-  selected,
-  onChange,
-}: {
-  tree: TreeInfo;
-  selected: Set<string>;
-  onChange: (next: Set<string>) => void;
-}) {
+export function SparseTree({ tree, selected, onChange }: { tree: TreeInfo; selected: Set<string>; onChange: (next: Set<string>) => void }) {
   const roots = useMemo(() => build(tree), [tree]);
   const toggle = (p: string) => {
     const next = new Set(selected);
@@ -128,24 +106,26 @@ export function SparseTree({
   const sizeNote = { github: 'サイズ: GitHub API', local: 'サイズ: チェックアウト済みのみ実測', none: 'サイズ: 不明（ファイル数のみ）' }[tree.sizeSource];
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="rounded-md border border-line bg-panel-2 px-3 py-2 text-xs" data-testid="sparse-totals">
+      <div className="rounded-md border bg-accent px-3 py-2 text-xs" data-testid="sparse-totals">
         <div className="flex flex-wrap items-baseline gap-x-3">
-          <span className="text-ink">
+          <span className="font-medium">
             {totals.all ? '全体' : `${selected.size} フォルダ選択`}：<b className="tabular-nums">{totals.files}</b> files
           </span>
           {tree.sizeSource !== 'none' && totals.sized > 0 && (
-            <span className="text-cyan">
+            <span className="text-accent-foreground">
               {humanBytes(totals.bytes)} · 推定 ~{humanTokens(totals.bytes)} tokens{totals.sized < totals.files ? '（一部不明）' : ''}
             </span>
           )}
         </div>
-        <div className="mt-0.5 text-ink-dim">{sizeNote}。ルート直下のファイル（{tree.rootFiles.files}）は常に含まれます。</div>
+        <div className="mt-0.5 text-muted-foreground">
+          {sizeNote}。ルート直下のファイル（{tree.rootFiles.files}）は常に含まれます。
+        </div>
       </div>
-      <ul className="min-h-0 flex-1 overflow-auto rounded-md border border-line p-1" data-testid="sparse-tree">
+      <ul className="min-h-0 flex-1 overflow-auto rounded-md border p-1" data-testid="sparse-tree">
         {roots.map((n) => (
           <Row key={n.path} node={n} depth={0} selected={selected} toggle={toggle} showSize={tree.sizeSource !== 'none'} />
         ))}
-        {roots.length === 0 && <li className="p-2 text-ink-dim">ディレクトリがありません。</li>}
+        {roots.length === 0 && <li className="p-2 text-muted-foreground">ディレクトリがありません。</li>}
       </ul>
     </div>
   );

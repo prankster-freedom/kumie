@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "メインウィンドウに許す IPC は kumie コマンドだけ（ARC-003・NFR-004）。プラグインの権限は付けない",
+  "windows": ["main"],
+  "permissions": ["allow-kumie"]
+}
