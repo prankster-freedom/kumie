@@ -32,50 +32,41 @@ Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分�
 
 ## 必要なもの
 
+- Windows 10・11（x64）
 - Git 2.38 以降
-- Node.js 22 以降
-- Windows・macOS・Linux（Windows ではシンボリックリンク・ジャンクションを作りません）
+- Microsoft Edge WebView2 ランタイム（Windows 11 には入っています）
+
+Node.js などのランタイムは要りません。
 
 ## インストール
 
-[GitHub Releases の最新版](https://github.com/prankster-freedom/kumie/releases/latest)から `kumie-<版>.tgz` をダウンロードし、npm でインストールします（`<版>` はダウンロードしたファイルの版に読み替えてください）。
-
-PowerShell（Windows）:
+[GitHub Releases の最新版](https://github.com/prankster-freedom/kumie/releases/latest)から `kumie-<版>-windows-x64.zip` をダウンロードして展開し、そのフォルダを `PATH` に加えます（`<版>` はダウンロードしたファイルの版に読み替えてください）。`kumie.exe`（CLI）と `kumie-app.exe`（デスクトップアプリ）は同じフォルダに置いてください。
 
 ```powershell
-npm install -g .\kumie-<版>.tgz
+Expand-Archive .\kumie-<版>-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
 ```
 
-macOS・Linux:
-
-```bash
-npm install -g ./kumie-<版>.tgz
+```powershell
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie", 'User')
 ```
 
-`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。
-
-> [!NOTE]
-> `npm install -g github:prankster-freedom/kumie` のように Git や URL を直接指定する方法は、npm 12 以降では既定で拒否されます（`EALLOWGIT`・`EALLOWREMOTE`）。ダウンロードしたファイルから入れてください。
-
-開発中のチェックアウトから使う場合:
-
-```bash
-npm install && npm run build && npm link
-```
+新しいターミナルを開き、`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。
 
 ## クイックスタート
 
-```bash
+```powershell
 kumie init https://github.com/<owner>/<repo>.git my-project
 ```
 
-```bash
-cd my-project && kumie add wt-web --sparse apps/web,packages/types --assignee claude-code --task "#12"
+```powershell
+cd my-project; kumie add wt-web --sparse apps/web,packages/types --assignee claude-code --task "#12"
 ```
 
-```bash
-kumie ui --open
+```powershell
+kumie ui
 ```
+
+`kumie ui` はデスクトップアプリ（`kumie-app.exe`）を開きます。ネットワークでは待ち受けません。
 
 作成されるプロジェクトの構成:
 
@@ -109,38 +100,40 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 
 `kumie --help` で全体を表示します。
 
-| コマンド                                                                                | 内容                  |
-| :-------------------------------------------------------------------------------------- | :-------------------- |
-| `init <url> [dir]`                                                                      | ベア＋パーシャルクローンしてプロジェクトを作る（URL 省略で既存の `.bare` を取り込む） |
-| `projects [add\|remove <dir>]`                                                          | 登録済みプロジェクト（UI の左ペイン）の一覧・登録・解除 |
-| `fetch`                                                                                 | リモートの最新を取得  |
-| `list` / `show <name>`                                                                  | Worktree の一覧（変更数・Push 待ち・スパース対象・割り当て）／詳細 |
-| `add <name> [--branch B] [--base REF] [--sparse d1,d2] [--assignee A] [--task T] [--note N] [--link-board]` | Worktree を作成（`--link-board` は macOS・Linux のみ） |
-| `remove <name> [--force]`                                                               | Worktree を削除（未コミット変更があれば `--force` が必要） |
-| `assign <name> [--assignee A] [--env local\|remote] [--task T] [--status S] [--note N]` | 割り当てを更新        |
+| コマンド                                      | 内容                                                               |
+| :-------------------------------------------- | :----------------------------------------------------------------- |
+| `init <url> [dir]`                            | ベア＋パーシャルクローンしてプロジェクトを作る（URL 省略で既存の `.bare` を取り込む） |
+| `projects [add\|remove <dir>]`                | 登録済みプロジェクト（UI の左ペイン）の一覧・登録・解除            |
+| `fetch`                                       | リモートの最新を取得                                               |
+| `list` / `show <name>`                        | Worktree の一覧（変更数・Push 待ち・スパース対象・割り当て）／詳細 |
+| `add <name> [--branch B] [--base REF] [--sparse d1,d2] [--assignee A] [--task T] [--note N]` | Worktree を作成     |
+| `remove <name> [--force]`                     | Worktree を削除（未コミット変更があれば `--force` が必要）         |
+| `assign <name> [--assignee A] [--env local\|remote] [--task T] [--status S] [--note N]` | 割り当てを更新           |
 | `sparse tree [name] [--ref REF]` / `sparse set <name> <dir...> [--stash\|--force]` / `sparse disable <name>` | スパースチェックアウト |
-| `remote`                                                                                | エージェントのリモートブランチ（`claude/*`・`copilot/*` 等）を推測表示 |
-| `board list\|show\|post\|append`                                                        | 共有掲示板            |
-| `orphan list` / `orphan show <branch> [path]`                                           | Orphan ブランチの閲覧 |
-| `ui [--port N] [--open]`                                                                | ダッシュボードを起動（`127.0.0.1` のみで待ち受け） |
+| `remote`                                      | エージェントのリモートブランチ（`claude/*`・`copilot/*` 等）を推測表示 |
+| `board list\|show\|post\|append`              | 共有掲示板                                                         |
+| `orphan list` / `orphan show <branch> [path]` | Orphan ブランチの閲覧                                              |
+| `ui [--root DIR]`                             | ダッシュボード（デスクトップアプリ）を起動                         |
 
 作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`、状態は `active`・`review`・`blocked`・`idle` です。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
 
 ## 開発
 
-| 目的               | コマンド                                                  |
-| :----------------- | :-------------------------------------------------------- |
-| ビルド             | `npm run build`                                           |
-| 型検査             | `npm run typecheck`                                       |
-| テスト（E2E 以外） | `npm test`                                                |
-| E2E                | `npx playwright install chromium` の後 `npm run test:e2e` |
-| UI の開発サーバー  | `npm run dev:ui`（API は `kumie ui` を別に起動）          |
+| 目的                | コマンド                                                      |
+| :------------------ | :------------------------------------------------------------ |
+| 準備                | Rust（stable）・Node.js 22 以降を入れて `npm ci`              |
+| UI のビルド         | `npm run build`（Rust のビルドより先に行う）                  |
+| CLI・アプリのビルド | `cargo build --workspace`（リリース版は `--release`）         |
+| 型検査・静的解析    | `npm run typecheck`・`cargo clippy --workspace --all-targets` |
+| テスト（E2E 以外）  | `cargo test --workspace`                                      |
+| E2E                 | `npx playwright install chromium` の後 `npm run test:e2e`     |
+| アプリの開発起動    | `npm run tauri dev`（UI の変更を即時に反映）                  |
 
-仕様・設計は [doc/](doc/) にあります: [要求仕様](doc/1.SRS.md)、[アーキテクチャ](doc/2.ARCHITECTURE.md)、[テスト仕様](doc/4.test_spec/README.md)、[名称とコンセプト](doc/0.DTP/product-name-concept.md)。AI エージェントで作業する場合は、まず [AGENTS.md](AGENTS.md) と [AGENTS.repo.md](AGENTS.repo.md) を読んでください。
+構成は Rust の共通コア（`crates/kumie-core`）、CLI（`crates/kumie-cli`）、Tauri v2 のデスクトップアプリ（`src-tauri`）、React と shadcn/ui の画面（`ui/`）です。仕様・設計は [doc/](doc/) にあります: [要求仕様](doc/1.SRS.md)、[アーキテクチャ](doc/2.ARCHITECTURE.md)、[テスト仕様](doc/4.test_spec/README.md)、[名称とコンセプト](doc/0.DTP/product-name-concept.md)。AI エージェントで作業する場合は、まず [AGENTS.md](AGENTS.md) と [AGENTS.repo.md](AGENTS.repo.md) を読んでください。
 
 ## 既知の課題（MVP の対象外）
 
-エディタ・ターミナルの起動、`gh` による Issue/PR の状態バッジ、Orphan ブランチへのコミット、マージ済み Worktree の一括削除、スパースのプリセット、デスクトップアプリ化は後のフェーズで扱います（[要求仕様 5.1](doc/1.SRS.md)）。
+エディタ・ターミナルの起動、`gh` による Issue/PR の状態バッジ、Orphan ブランチへのコミット、マージ済み Worktree の一括削除、スパースのプリセット、Windows 以外の OS への対応は後のフェーズで扱います（[要求仕様 5.1](doc/1.SRS.md)）。
 
 ## リリースノート
 

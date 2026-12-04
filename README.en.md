@@ -32,44 +32,41 @@ Kumie combines a single bare repository (`--bare`) as a core trunk with multiple
 
 ## Requirements
 
+- Windows 10 or 11 (x64)
 - Git 2.38 or later
-- Node.js 22 or later
-- Windows, macOS or Linux (no symbolic links or junctions are created on Windows)
+- Microsoft Edge WebView2 Runtime (included in Windows 11)
+
+No Node.js or other runtime is needed.
 
 ## Install
 
-Download `kumie-<version>.tgz` from the [latest GitHub Release](https://github.com/prankster-freedom/kumie/releases/latest) and install it with npm.
-
-PowerShell (Windows):
+Download `kumie-<version>-windows-x64.zip` from the [latest GitHub Release](https://github.com/prankster-freedom/kumie/releases/latest), extract it, and add the folder to `PATH`. Keep `kumie.exe` (CLI) and `kumie-app.exe` (desktop app) in the same folder.
 
 ```powershell
-npm install -g .\kumie-<version>.tgz
+Expand-Archive .\kumie-<version>-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
 ```
 
-macOS and Linux:
-
-```bash
-npm install -g ./kumie-<version>.tgz
+```powershell
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie", 'User')
 ```
 
-`kumie --version` shows `<version> (build id: <number>)` when the installation is complete.
-
-> [!NOTE]
-> npm 12 and later refuse installs from Git or URLs by default (`EALLOWGIT`, `EALLOWREMOTE`), such as `npm install -g github:prankster-freedom/kumie`. Install from the downloaded file instead.
+Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` when the installation is complete.
 
 ## Quick start
 
-```bash
+```powershell
 kumie init https://github.com/<owner>/<repo>.git my-project
 ```
 
-```bash
-cd my-project && kumie add wt-web --sparse apps/web,packages/types --assignee claude-code --task "#12"
+```powershell
+cd my-project; kumie add wt-web --sparse apps/web,packages/types --assignee claude-code --task "#12"
 ```
 
-```bash
-kumie ui --open
+```powershell
+kumie ui
 ```
+
+`kumie ui` opens the desktop app (`kumie-app.exe`). It does not listen on the network.
 
 Each worktree gets a `.kumie-context.md` (assignment, visible scope, shared board location and commands). Tell your agent: "Read `.kumie-context.md` before you start and follow it." Inside a worktree, agents can run `kumie status set review --note "..."`, `kumie context` and `kumie board append <file> --text "..."` without naming the worktree.
 
