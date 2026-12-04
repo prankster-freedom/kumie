@@ -2,9 +2,9 @@
 
 - 対象リポジトリ: https://github.com/prankster-freedom/kumie
 - 作業ブランチ: `feature/Gemini-tauri-v2-redesign`（`main` の 18ea26e から分岐。7 コミット）
-- カナリー検証の PR: https://github.com/prankster-freedom/kumie/pull/7（`feature/Gemini-tauri-v2-redesign` → `canary`）
-- `canary`: `main`（18ea26e）から作成して push 済み
-- 最終更新: 2026-12-05 01:58 JST
+- カナリー検証の PR: https://github.com/prankster-freedom/kumie/pull/7（`feature/Gemini-tauri-v2-redesign` → `canary`）。Windows CI 通過、`canary` へ FF で統合済み（マージ済み）
+- `canary`: ffb2fba（作業ブランチと同じ）。`main` は 18ea26e のまま（ユーザーの指示で `main` には入れない）
+- 最終更新: 2026-12-05 02:08 JST
 - 進め方の正: `AGENTS.md`・`AGENTS.repo.md`・`doc/1.SRS.md`・`doc/2.ARCHITECTURE.md`・`doc/4.test_spec/`
 
 ## ユーザーの確定方針
@@ -23,9 +23,9 @@
 
 ## 残作業
 
-1. **PR #7 の Windows CI（`lint`・`test`）を通す**。Windows での初めての実行のため、パスの区切り・改行・プロセスの扱いで失敗する可能性がある。失敗したらログから原因を直し、同じブランチへ push する（テストを外したりスキップしたりしない）。
-2. CI が通ったら PR #7 を `canary` へ FF で統合する（ユーザーの指示に従う）。
-3. **【承認】`main` への昇格**: `canary` の履歴を整理（`branch-strategy` スキル Phase 2）し、`canary` → `main` の PR を出す（オーナー作成・Draft でない PR は CI 通過後に自動 FF マージされる）。
+1. （完了）PR #7 の Windows CI（`lint`・`test`）は修正なしで通過し、`canary` へ FF で統合した。
+2. Windows の実機での目視確認（下の 5）。
+3. **【承認】`main` への昇格（ユーザーの指示があるまで行わない）**: `canary` の履歴を整理（`branch-strategy` スキル Phase 2）し、`canary` → `main` の PR を出す（オーナー作成・Draft でない PR は CI 通過後に自動 FF マージされる）。
 4. **【承認】`release/v0.1.0`**: 0.1.0 は未リリース。`release-notes.md`・`release-notes.en.md`・README のリリースノートが旧構成（`soratree`、npm、Web UI）の記述のままなので、リリース時に書き直す。
 5. Windows の実機での目視確認: `kumie ui` でアプリが開くこと、`npm run tauri dev`。
 
