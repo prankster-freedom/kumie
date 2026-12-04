@@ -6,11 +6,12 @@ tags: ["Kumie", "テスト仕様", "コア"]
 
 # テスト仕様: コア（REPO・WT・SPC・AGT・BRD・LCK）
 
-要求: [core-engine.md](../1.SRS/features/core-engine.md)、[agent-hub.md](../1.SRS/features/agent-hub.md)／設計: [2.ARCHITECTURE.md](../2.ARCHITECTURE.md)／自動テスト: `test/core.test.ts`（テスト名の先頭が TC ID）
+要求: [core-engine.md](../1.SRS/features/core-engine.md)、[agent-hub.md](../1.SRS/features/agent-hub.md)／設計: [2.ARCHITECTURE.md](../2.ARCHITECTURE.md)／自動テスト: `crates/kumie-core/tests/core.rs`（テスト名の先頭が TC ID）
 
 ## 前提
 
-- テスト専用のソースリポジトリ（`main` と `claude/fix-login`・`copilot/add-tests`・`feature/plain`、Orphan ブランチ `agent-board`）を作り、`initProject` でプロジェクトを作ってから実施する。
+- テスト専用のソースリポジトリ（`main` と `claude/fix-login`・`copilot/add-tests`・`feature/plain`、Orphan ブランチ `agent-board`）を作り、`init_project` でプロジェクトを作ってから実施する。テストごとに別のプロジェクトと登録簿を使い、並行して実行する。
+- ベアリポジトリの設定に `core.autocrlf=false` とテスト用のコミット作成者を書く（Windows の改行変換でサイズの期待値がずれるのを防ぎ、`git stash` が作者を要するため）。
 - 「Blob を取得しない」ことは、ベアリポジトリで `git rev-list --objects --all --missing=print` が返す未取得オブジェクトの数で確かめる。
 
 ## 作業の規模の見積もり
@@ -44,7 +45,7 @@ tags: ["Kumie", "テスト仕様", "コア"]
 | `TC-AGT-004`  | 文脈ファイル               | Integration Contract | 割り当て後に文脈ファイルを読む                              | ブランチ・担当・タスク・メモ・掲示板の場所・申告コマンドを含み、Git の変更として現れない | 自動 | `FR-032`    |
 | `TC-AGT-005`  | リモート作業の推測         | Unit                 | 接頭辞の表の各行、チェックアウト済みのブランチ              | 表どおりに推測し、チェックアウト済みは除く                         | 自動     | `FR-033`                      |
 | `TC-AGT-006`  | GitHub の URL とタスク URL | Unit                 | https・ssh・scp 形式、GitHub 以外、番号・URL                | owner/repo を取り出し、タスク URL を組み立てる                     | 自動     | `FR-021`, `FR-030`            |
-| `TC-BRD-001`  | 掲示板リンク               | Boundary             | `linkBoard` 指定で作成し、削除する                          | macOS・Linux はリンクができ Git の変更にならない。Windows では作らない。削除後も掲示板の中身は残る | 自動 | `FR-041`, `NFR-005` |
+| `TC-BRD-001`  | 掲示板への到達手段         | Boundary             | 作成して文脈ファイルを読み、削除する                        | Worktree に `.shared-board` を作らず、文脈ファイルに掲示板の絶対パスがある。削除後も掲示板の中身は残る | 自動 | `FR-041`, `NFR-005` |
 | `TC-BRD-002`  | 投稿・追記                 | Behavior             | 作成・重複作成・追記・新規への追記・一覧・存在しない閲覧    | 見出し（日時・投稿者）つきで追記され、重複は拒否、一覧は全ファイル | 自動     | `FR-040`                      |
 | `TC-BRD-003`  | 掲示板の外の拒否           | Boundary             | `..`・絶対パス・ドライブ文字・空                            | すべて `INVALID_ARGUMENT`                                          | 自動     | `FR-040`, `NFR-004`           |
 | `TC-BRD-004`  | Orphan ブランチ            | Integration Contract | 一覧・ファイル一覧・内容、Orphan でないブランチ             | Orphan だけを扱い、Worktree を作らない                             | 自動     | `FR-042`                      |
@@ -52,4 +53,7 @@ tags: ["Kumie", "テスト仕様", "コア"]
 
 ## 廃止・置き換えたテストケース
 
-なし。
+| ID           | 内容                                         | 理由                                           |
+| :----------- | :------------------------------------------- | :--------------------------------------------- |
+| `TC-BRD-001` | （旧）macOS・Linux での掲示板リンクの作成    | 対象 OS を Windows のみにし、リンク作成（`--link-board`）を廃止したため。到達手段の確認に置き換えた |
+| 全件         | （旧）`test/core.test.ts`（Node.js）での実施 | コアを Rust に移したため。観点と期待結果は同じ |

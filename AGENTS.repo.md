@@ -5,10 +5,10 @@
 ## 1. リポジトリの概要
 
 - **Kumie（クミエ）**: 「精密に組み上げ、協働を編む構造の枝」をコンセプトとする、人間と AI エージェントのための Git Worktree オーケストレーター。ベアリポジトリ（`.bare`）とパーシャルクローン（`--filter=blob:none`）、スパースチェックアウト（Cone モード）で必要最小限のコンテキストだけを切り出し、複数エージェントの並行作業を 3 ペイン UI で一望できるようにする。
-- 当面は**スタンドアロンアプリ**として開発する。Web 版・クラウド版（リモート Worktree 連携）は将来の拡張とし、現時点では扱わない。
+- 当面は**スタンドアロンのデスクトップアプリ**として開発する。Web 版・クラウド版（リモート Worktree 連携）は将来の拡張とし、現時点では扱わない。
 - 名称・コンセプトの正は [doc/0.DTP/product-name-concept.md](doc/0.DTP/product-name-concept.md)。CLI コマンドは `kumie`、アプリ名は `Kumie`、メタデータ格納先は `.kumie/`。
-- **技術スタック**: Node.js（TypeScript）の CLI ＋ローカル Web UI（React・Vite・Tailwind CSS）。CLI を優先し、UI は `kumie ui` が起動するローカル API サーバー経由でコアを使う。根拠と採らなかった案（Tauri 等）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 1.1。
-- 対象 OS は Windows・macOS・Linux。Windows ではシンボリックリンク・ジャンクションを作らない（掲示板へは文脈ファイルの絶対パスと CLI で到達する）。
+- **技術スタック**: Rust の共通コア（`crates/kumie-core`）＋ネイティブ CLI（`crates/kumie-cli`、`kumie.exe`）＋ Tauri v2 のデスクトップアプリ（`src-tauri`、`kumie-app.exe`）。UI は React・Vite・Tailwind CSS・shadcn/ui のライトモード（`ui/`）で、IPC 経由でコアを使う。根拠と採らなかった案は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 1 章。
+- 対象 OS は当面 **Windows（x64）のみ**（ユーザーの指示）。テストは開発用に Linux でも動くように書くが、保証・CI の対象は Windows。シンボリックリンク・ジャンクションは作らない（掲示板へは文脈ファイルの絶対パスと CLI で到達する）。
 - 対象プロジェクトのディレクトリ構成（Kumie が管理する側）:
 
   ```text
@@ -38,19 +38,18 @@
 
 - **シェル経由のファイル書き込み禁止（厳守）**: ファイル作成・編集・追記・置換、コミットメッセージ・PR/Issue 本文の作成は**必ずエディタ系ツールで行う**。ヒアドキュメント、`node -e`、Python/sed 文字列埋め込みでの書き換えを禁止する（コミット・PR/Issue は一時ファイルへ書いて `git commit -F` / `--body-file` で渡す）。
 - **Markdown 表整形**: `node agents-support-tools/md-table-align/align-tables.cjs <ファイル>` を使用。
-- ビルド・検証のコマンド: `npm run build`、`npm run typecheck`、`npm test`（ビルドを含む。E2E 以外）、`npm run test:e2e`（`npm test` の後。Chromium の場所は `KUMIE_E2E_CHROMIUM` で指定可）。部分実行と出力先は [doc/4.test_spec/README.md](doc/4.test_spec/README.md)。
-- ソースの構成と依存の向き（`src/core` ← `src/cli`・`src/server`、`ui/` は API 経由）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 2 章を正とし、ファイルを足したら同章を更新する。
+- ビルド・検証のコマンド: `npm run build`（UI。Rust のビルドより先に行う）、`npm run typecheck`、`cargo test --workspace`（E2E 以外）、`cargo clippy --workspace --all-targets`、`npm run test:e2e`（Chromium の場所は `KUMIE_E2E_CHROMIUM` で指定可）。部分実行と出力先は [doc/4.test_spec/README.md](doc/4.test_spec/README.md)。Linux で `src-tauri` をビルドするには WebKitGTK 4.1 等の開発パッケージが要る。
+- ソースの構成と依存の向き（`kumie-core` ← `kumie-cli`・`src-tauri`、`ui/` は IPC 経由）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 2 章を正とし、ファイルを足したら同章を更新する。
 - `agents-support-tools/` 等の補助スクリプトは CommonJS（`.cjs`）。
 
 ## 4. 版番号とリリース（`AGENTS.md` 1.9・`release` スキルの例外）
 
-- 製品の版番号は当面 `0.y.z` に保ち、`1.0.0`（正式リリース）にはしない。版管理ファイルは `package.json` の `version` とし、`README.md`・`README.en.md` の Version 表記を合わせる。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
-- `kumie --version` は開発中のビルドで `X.Y.Z`、リリースビルドで `X.Y.Z (build id: <run_id>)` を表示する（CI が `KUMIE_VERSION_OVERRIDE` で注入）。
-- 配布は **GitHub Release に付けた `kumie-<版>.tgz`**（ダウンロードして `npm install -g` で入れる）のみ。npm 12 は Git・URL 指定のインストールを既定で拒否するため、ファイルから入れる形にしている。GitHub Pages・Web デプロイ（`deploy.yml`）・npm への公開は行わない。
+- 製品の版番号は当面 `0.y.z` に保ち、`1.0.0`（正式リリース）にはしない。版管理ファイルは `Cargo.toml` の `[workspace.package] version`（`Cargo.lock` も追従）とし、`README.md`・`README.en.md` の Version 表記を合わせる。`package.json` は UI の開発用で版を持たない。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
+- `kumie --version` とアプリの画面は、開発中のビルドで `X.Y.Z`、リリースビルドで `X.Y.Z (build id: <run_id>)` を表示する（CI が `KUMIE_VERSION_OVERRIDE` をビルド時に渡し、`build.rs` が埋め込む）。
+- 配布は **GitHub Release に付けた `kumie-<版>-windows-x64.zip`**（`kumie.exe`・`kumie-app.exe` を含む。展開して `PATH` に加える）のみ。GitHub Pages・Web デプロイ（`deploy.yml`）・npm・crates.io への公開は行わない。
 - ワークフローは CI（`ci.yml`）、Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）、リリース（`release.yml`）を導入済み。`release/vX.Y.Z` の PR を `/self-approve` で `main` へ進めると `release.yml` がタグ `kumie-vX.Y.Z`・GitHub Release を作る。手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)。
 - GitHub の **Immutable releases は有効にしない**（ユーザーの指示）。
-- `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`（Linux で型検査・`npm test`・E2E）。`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない。
-- `test-windows`（Windows で `npm test`）は必須チェックではない。`canary` から `main` へ昇格する前に、成功していることを確認する。
+- `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`（Windows で型検査・UI のビルド・`cargo clippy`・`cargo test --workspace`・E2E・アプリのビルド）。`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない。
 
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 
@@ -62,7 +61,7 @@
 ## 6. 設計上の前提（製品仕様の確定までの指針）
 
 - Git 操作は原則 `git` CLI（`worktree`・`sparse-checkout`・`clone --filter=blob:none --bare`）をラップする。同一 Worktree への Git ロック競合を避ける（Worktree 単位で作業を分離する）ことを設計の前提とする。
-- UI は 3 ペイン（Worktree 一覧 / 作業状況・エージェント / 詳細）を基本とする。配色はダークモード前提のディープスカイ（藍）とクリアシアンのアクセント（詳細は DTP）。
+- UI は 3 ペイン（Worktree 一覧 / 作業状況・エージェント / 詳細）を基本とする。見た目は shadcn/ui のライトモードで、ディープスカイ（藍）とクリアシアンをアクセントに使う（詳細は DTP）。
 - 要求・設計の ID 体系は `doc` スキルに従う。製品固有の機能略称は `SRS` 作成時に定義し、本ファイルへは追記しない。
 
 ## 7. モデルの区分の対応（`AGENTS.md` 1.11）

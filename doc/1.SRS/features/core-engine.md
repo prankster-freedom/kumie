@@ -27,7 +27,7 @@ tags: ["Kumie", "SRS", "REPO", "WT", "SPC"]
   1. `git clone --bare --filter=blob:none <url> <dir>/.bare`
   2. `remote.origin.fetch` に `+refs/heads/*:refs/remotes/origin/*` を設定してフェッチする。
   3. `.shared-board/`・`.kumie/`・`worktrees/` とルートの `.git` ファイルを作る。
-  4. `.bare/info/exclude` に Kumie が Worktree に置くファイル（文脈ファイル、掲示板リンク）を登録する。
+  4. `.bare/info/exclude` に Kumie が Worktree に置くファイル（文脈ファイル）と `.shared-board` を登録する。
   5. プロジェクトを登録簿（FR-002）に追加する。
 - 既に `.bare` があるディレクトリを指定したときは、クローンせずに 2〜5 だけを行う（既存プロジェクトの取り込み）。
 - **背景・根拠**: ベアクローンの既定ではリモートブランチを追跡しないため、2 の設定がないと `git fetch` で `origin/*` が更新されない。ルートの `.git` ファイルは、利用者がプロジェクトのルートで `git` を打ったときにも同じリポジトリを指すようにするため。
@@ -62,13 +62,13 @@ tags: ["Kumie", "SRS", "REPO", "WT", "SPC"]
 
 ### FR-011 Worktree 作成
 
-- `kumie add <name> [--branch <b>] [--base <ref>] [--sparse <dir,...>] [--assignee ..] [--task ..] [--note ..] [--link-board]`
+- `kumie add <name> [--branch <b>] [--base <ref>] [--sparse <dir,...>] [--assignee ..] [--task ..] [--note ..]`
 - ブランチの決め方:
   - `--branch` のローカルブランチがあればそれを使う。
   - なければ `origin/<branch>` を追跡する新しいローカルブランチを作る。
   - どちらもなければ `--base`（既定はリモートの既定ブランチ）から新しいブランチを作る。
   - `--branch` を省略したときは `<name>` をブランチ名とする。
-- 手順: `git worktree add --no-checkout` → （対象があれば）`git sparse-checkout set --cone` → `git checkout` → メタデータ保存 → 文脈ファイル生成（FR-032）→（指定時）掲示板リンク作成（FR-041）。
+- 手順: `git worktree add --no-checkout` → （対象があれば）`git sparse-checkout set --cone` → `git checkout` → メタデータ保存 → 文脈ファイル生成（FR-032）。
 - 途中で失敗したときは、作りかけの Worktree を取り除いてから失敗を報告する。
 - **背景・根拠**: `--no-checkout` で作ってからスパースを設定することで、対象外のファイルを一度も書き出さず、その中身（Blob）も取得しない（NFR-002）。
 
