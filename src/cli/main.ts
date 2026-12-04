@@ -5,8 +5,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
-  SoratreeError,
-  Soratree,
+  KumieError,
+  Kumie,
   STATUSES,
   gitVersion,
   initProject,
@@ -18,7 +18,7 @@ import {
 } from '../core/index.js';
 import { formatRemote, formatTree, formatWorktree, formatWorktrees, table } from './format.js';
 
-// soratree CLI（ARC-002）。参照系は --json で JSON を出す（FR-034）。
+// kumie CLI（ARC-002）。参照系は --json で JSON を出す（FR-034）。
 
 const OPTIONS = {
   json: { type: 'boolean' },
@@ -65,9 +65,9 @@ export function packageVersion(): string {
   return pkg.version;
 }
 
-const HELP = `soratree — 人間と AI エージェントのための Git Worktree オーケストレーター
+const HELP = `kumie — 人間と AI エージェントのための Git Worktree オーケストレーター
 
-使い方: soratree <コマンド> [引数] [オプション]
+使い方: kumie <コマンド> [引数] [オプション]
 
 プロジェクト
   init <url> [dir]              ベア＋パーシャルクローンしてプロジェクトを作る（url 省略で既存の .bare を取り込む）
@@ -85,7 +85,7 @@ Worktree
 エージェント向け（Worktree の中で実行すると名前を省略できる）
   status                        自分の割り当てを表示する
   status set <${STATUSES.join('|')}> [--note N]
-  context [name]                作業文脈（.soratree-context.md と同じ内容）
+  context [name]                作業文脈（.kumie-context.md と同じ内容）
 
 スパースチェックアウト
   sparse tree [name] [--ref REF] [--depth N]   ディレクトリとファイル数・推定トークン
@@ -106,14 +106,14 @@ interface Ctx {
   out: (data: unknown, text?: string) => void;
 }
 
-function soratree(v: Values): Soratree {
-  return Soratree.open(v.root ?? process.cwd());
+function kumie(v: Values): Kumie {
+  return Kumie.open(v.root ?? process.cwd());
 }
 
 async function readText(v: Values): Promise<string> {
   if (v.text !== undefined) return v.text;
   if (v.file) return readFile(resolve(v.file), 'utf8');
-  if (process.stdin.isTTY) throw new SoratreeError('INVALID_ARGUMENT', '--text か --file、または標準入力で本文を渡してください');
+  if (process.stdin.isTTY) throw new KumieError('INVALID_ARGUMENT', '--text か --file、または標準入力で本文を渡してください');
   const chunks: Buffer[] = [];
   for await (const c of process.stdin) chunks.push(c as Buffer);
   return Buffer.concat(chunks).toString('utf8');
@@ -121,7 +121,7 @@ async function readText(v: Values): Promise<string> {
 
 function need(args: string[], i: number, what: string): string {
   const a = args[i];
-  if (!a) throw new SoratreeError('INVALID_ARGUMENT', `${what} を指定してください（soratree --help）`);
+  if (!a) throw new KumieError('INVALID_ARGUMENT', `${what} を指定してください（kumie --help）`);
   return a;
 }
 
@@ -136,7 +136,7 @@ function metaFrom(v: Values): WorktreeMeta {
 }
 
 /** 名前の指定がなければカレントディレクトリの Worktree */
-async function nameOrHere(s: Soratree, name: string | undefined): Promise<string> {
+async function nameOrHere(s: Kumie, name: string | undefined): Promise<string> {
   return name ?? (await s.worktreeAt(process.cwd())).name;
 }
 
@@ -145,9 +145,9 @@ const commands: Record<string, (c: Ctx) => Promise<void>> = {
     const url = args[0];
     const dir = resolve(args[1] ?? (url ? url.replace(/\/+$/, '').split(/[/:]/).pop()!.replace(/\.git$/, '') : '.'));
     const [maj, min] = await gitVersion();
-    if (maj < 2 || (maj === 2 && min < 38)) throw new SoratreeError('UNSUPPORTED', `Git 2.38 以降が必要です（現在 ${maj}.${min}）`);
+    if (maj < 2 || (maj === 2 && min < 38)) throw new KumieError('UNSUPPORTED', `Git 2.38 以降が必要です（現在 ${maj}.${min}）`);
     const p = await initProject(dir, url);
-    out({ root: p.root }, `プロジェクトを作成しました: ${p.root}\n次: cd ${p.root} && soratree add <name> --sparse <dir>`);
+    out({ root: p.root }, `プロジェクトを作成しました: ${p.root}\n次: cd ${p.root} && kumie add <name> --sparse <dir>`);
   },
   async projects({ args, out }) {
     const sub = args[0];
@@ -158,20 +158,20 @@ const commands: Record<string, (c: Ctx) => Promise<void>> = {
     out(list, table([['ID', 'NAME', 'ROOT'], ...list.map((p) => [String(p.id), p.name + (p.exists ? '' : ' (missing)'), p.root])]));
   },
   async fetch({ v, out }) {
-    await soratree(v).project.fetch();
+    await kumie(v).project.fetch();
     out({ ok: true }, 'フェッチしました。');
   },
   async list({ v, out }) {
-    const list = await soratree(v).list();
+    const list = await kumie(v).list();
     out(list, formatWorktrees(list));
   },
   async show({ v, args, out }) {
-    const s = soratree(v);
+    const s = kumie(v);
     const wt = await s.get(await nameOrHere(s, args[0]));
     out(wt, formatWorktree(wt));
   },
   async add({ v, args, out }) {
-    const wt = await soratree(v).add({
+    const wt = await kumie(v).add({
       name: need(args, 0, 'Worktree 名'),
       branch: v.branch,
       base: v.base,
@@ -184,15 +184,15 @@ const commands: Record<string, (c: Ctx) => Promise<void>> = {
   },
   async remove({ v, args, out }) {
     const name = need(args, 0, 'Worktree 名');
-    await soratree(v).remove(name, v.force);
+    await kumie(v).remove(name, v.force);
     out({ removed: name }, `削除しました: ${name}`);
   },
   async assign({ v, args, out }) {
-    const wt = await soratree(v).assign(need(args, 0, 'Worktree 名'), metaFrom(v));
+    const wt = await kumie(v).assign(need(args, 0, 'Worktree 名'), metaFrom(v));
     out(wt, formatWorktree(wt));
   },
   async status({ v, args, out }) {
-    const s = soratree(v);
+    const s = kumie(v);
     const here = await s.worktreeAt(process.cwd());
     if (args[0] === 'set') {
       const status = need(args, 1, '状態') as WorkStatus;
@@ -200,17 +200,17 @@ const commands: Record<string, (c: Ctx) => Promise<void>> = {
       out(wt, `${wt.name}: ${wt.meta.status}${wt.meta.note ? ` — ${wt.meta.note}` : ''}`);
       return;
     }
-    if (args[0]) throw new SoratreeError('INVALID_ARGUMENT', `不明なサブコマンド: status ${args[0]}`);
+    if (args[0]) throw new KumieError('INVALID_ARGUMENT', `不明なサブコマンド: status ${args[0]}`);
     out(here, formatWorktree(here));
   },
   async context({ v, args, out }) {
-    const s = soratree(v);
+    const s = kumie(v);
     const c = await s.context(await nameOrHere(s, args[0]));
     out(c, c.markdown);
   },
   sparse: sparseCommand,
   async remote({ v, out }) {
-    const list = await soratree(v).remote();
+    const list = await kumie(v).remote();
     out(list, formatRemote(list));
   },
   board: boardCommand,
@@ -218,14 +218,14 @@ const commands: Record<string, (c: Ctx) => Promise<void>> = {
   async ui({ v, out }) {
     const { startServer, openBrowser } = await import('../server/server.js');
     const srv = await startServer({ port: v.port ? Number(v.port) : 0, root: v.root });
-    out({ url: srv.url }, `Soratree UI: ${srv.url}\n（Ctrl+C で終了）`);
+    out({ url: srv.url }, `Kumie UI: ${srv.url}\n（Ctrl+C で終了）`);
     if (v.open) openBrowser(srv.url);
     await new Promise(() => undefined);
   },
 };
 
 async function sparseCommand({ v, args, out }: Ctx): Promise<void> {
-  const s = soratree(v);
+  const s = kumie(v);
   const sub = args[0] ?? 'list';
   if (sub === 'tree') {
     const name = args[1] ?? (v.ref ? undefined : await s.worktreeAt(process.cwd()).then((w) => w.name).catch(() => undefined));
@@ -237,17 +237,17 @@ async function sparseCommand({ v, args, out }: Ctx): Promise<void> {
   } else if (sub === 'set' || sub === 'disable') {
     const name = need(args, 1, 'Worktree 名');
     const dirs = sub === 'set' ? args.slice(2) : [];
-    if (sub === 'set' && dirs.length === 0) throw new SoratreeError('INVALID_ARGUMENT', 'ディレクトリを 1 つ以上指定してください（全体に戻すには sparse disable）');
+    if (sub === 'set' && dirs.length === 0) throw new KumieError('INVALID_ARGUMENT', 'ディレクトリを 1 つ以上指定してください（全体に戻すには sparse disable）');
     const wt = await s.setSparse(name, dirs, { stash: v.stash, force: v.force });
     out(wt.sparse, `${name}: ${wt.sparse ? wt.sparse.join(', ') : '(all)'}`);
   } else {
-    throw new SoratreeError('INVALID_ARGUMENT', `不明なサブコマンド: sparse ${sub}`);
+    throw new KumieError('INVALID_ARGUMENT', `不明なサブコマンド: sparse ${sub}`);
   }
 }
 
-async function defaultAuthor(s: Soratree, v: Values): Promise<string> {
+async function defaultAuthor(s: Kumie, v: Values): Promise<string> {
   if (v.author) return v.author;
-  if (process.env.SORATREE_AUTHOR) return process.env.SORATREE_AUTHOR;
+  if (process.env.KUMIE_AUTHOR) return process.env.KUMIE_AUTHOR;
   try {
     const wt = await s.worktreeAt(process.cwd());
     return `${wt.meta.assignee ?? 'human'} @ ${wt.name}`;
@@ -257,7 +257,7 @@ async function defaultAuthor(s: Soratree, v: Values): Promise<string> {
 }
 
 async function boardCommand({ v, args, out }: Ctx): Promise<void> {
-  const s = soratree(v);
+  const s = kumie(v);
   const sub = args[0] ?? 'list';
   if (sub === 'list') {
     const list = await s.board.list();
@@ -272,12 +272,12 @@ async function boardCommand({ v, args, out }: Ctx): Promise<void> {
     const e = sub === 'post' ? await s.board.post(name, text, v.overwrite) : await s.board.append(name, text, await defaultAuthor(s, v));
     out(e, `${sub === 'post' ? '作成' : '追記'}しました: ${join(s.board.dir, e.name)}`);
   } else {
-    throw new SoratreeError('INVALID_ARGUMENT', `不明なサブコマンド: board ${sub}`);
+    throw new KumieError('INVALID_ARGUMENT', `不明なサブコマンド: board ${sub}`);
   }
 }
 
 async function orphanCommand({ v, args, out }: Ctx): Promise<void> {
-  const s = soratree(v);
+  const s = kumie(v);
   const sub = args[0] ?? 'list';
   if (sub === 'list') {
     const list = await s.orphans();
@@ -292,7 +292,7 @@ async function orphanCommand({ v, args, out }: Ctx): Promise<void> {
       out(files, files.join('\n'));
     }
   } else {
-    throw new SoratreeError('INVALID_ARGUMENT', `不明なサブコマンド: orphan ${sub}`);
+    throw new KumieError('INVALID_ARGUMENT', `不明なサブコマンド: orphan ${sub}`);
   }
 }
 
@@ -320,11 +320,11 @@ export async function main(argv: string[]): Promise<number> {
   const out = (data: unknown, text?: string) =>
     process.stdout.write(v.json ? `${JSON.stringify(data, null, 2)}\n` : `${text ?? JSON.stringify(data, null, 2)}\n`);
   try {
-    if (!handler) throw new SoratreeError('INVALID_ARGUMENT', `不明なコマンド: ${cmd}（soratree --help）`);
+    if (!handler) throw new KumieError('INVALID_ARGUMENT', `不明なコマンド: ${cmd}（kumie --help）`);
     await handler({ v, args, out });
     return 0;
   } catch (e) {
-    const err = e instanceof SoratreeError ? e : new SoratreeError('GIT_FAILED', (e as Error).message);
+    const err = e instanceof KumieError ? e : new KumieError('GIT_FAILED', (e as Error).message);
     if (v.json) process.stdout.write(`${JSON.stringify({ error: err.toJSON() }, null, 2)}\n`);
     else {
       process.stderr.write(`エラー: ${err.message}\n`);

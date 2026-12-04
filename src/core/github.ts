@@ -55,7 +55,7 @@ export async function githubTreeSizes(
   treeSha: string,
   cacheDir: string,
 ): Promise<Map<string, number> | null> {
-  if (process.env.SORATREE_NO_GITHUB === '1') return null;
+  if (process.env.KUMIE_NO_GITHUB === '1') return null;
   const cacheFile = join(cacheDir, `sizes-${treeSha}.json`);
   try {
     return new Map(Object.entries(JSON.parse(await readFile(cacheFile, 'utf8')) as Record<string, number>));

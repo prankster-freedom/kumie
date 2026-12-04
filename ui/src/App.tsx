@@ -253,7 +253,7 @@ function Sidebar(props: {
     <nav className="flex min-h-0 flex-col gap-5 overflow-auto border-r border-line bg-panel px-3 py-4">
       <div className="flex items-center gap-2 px-1">
         <img src="./favicon.svg" alt="" className="h-7 w-7" />
-        <span className="text-lg font-semibold tracking-wide">Soratree</span>
+        <span className="text-lg font-semibold tracking-wide">Kumie</span>
       </div>
       <section>
         <h2 className="mb-1.5 px-1 text-[11px] font-semibold tracking-wider text-ink-dim">REPOSITORIES</h2>
@@ -330,7 +330,7 @@ function EmptyState() {
     <div className="m-auto max-w-md p-8 text-center text-ink-dim">
       <p className="mb-2 text-lg text-ink">プロジェクトがありません</p>
       <p className="text-sm">
-        左の「+ リポジトリを追加」から URL を指定するか、ターミナルで <code className="font-mono text-cyan">soratree init &lt;url&gt;</code> を実行してください。
+        左の「+ リポジトリを追加」から URL を指定するか、ターミナルで <code className="font-mono text-cyan">kumie init &lt;url&gt;</code> を実行してください。
       </p>
     </div>
   );

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { lstat, rm, symlink } from 'node:fs/promises';
 import { basename, join, relative, resolve, isAbsolute } from 'node:path';
-import { SoratreeError, invalid } from './errors.js';
+import { KumieError, invalid } from './errors.js';
 import { git, lines } from './git.js';
 import { realPath, type Project } from './project.js';
 import { listSparse, normalizeDirs } from './sparse.js';
@@ -114,7 +114,7 @@ async function worktreeAddArgs(p: Project, path: string, branch: string, base?: 
     };
   }
   const from = base ?? `origin/${await p.defaultBranch()}`;
-  if (!(await refExists(p, from))) throw new SoratreeError('NOT_FOUND', `ベースが見つかりません: ${from}`);
+  if (!(await refExists(p, from))) throw new KumieError('NOT_FOUND', `ベースが見つかりません: ${from}`);
   // 新しいブランチの上流をベースにすると Push 待ち数が誤解を招くため、上流は付けない
   return { args: ['worktree', 'add', '--no-checkout', '--no-track', '-b', branch, path, from], created: true };
 }
@@ -125,7 +125,7 @@ export async function addWorktree(p: Project, opts: AddOptions): Promise<string>
   const branch = opts.branch?.trim() || opts.name;
   const dirs = normalizeDirs(opts.sparse ?? []);
   const path = join(p.worktreesDir, opts.name);
-  if (existsSync(path)) throw new SoratreeError('ALREADY_EXISTS', `既に存在します: ${path}`);
+  if (existsSync(path)) throw new KumieError('ALREADY_EXISTS', `既に存在します: ${path}`);
 
   const { created } = await p.repoLock(async () => {
     const r = await worktreeAddArgs(p, path, branch, opts.base);
@@ -162,11 +162,11 @@ export async function removeWorktree(p: Project, path: string, force: boolean): 
   if (existsSync(path)) {
     const st = await gitState(path);
     if (st.dirty > 0 && !force) {
-      throw new SoratreeError('DIRTY_WORKTREE', `未コミットの変更があります（${st.dirty} 件）: ${basename(path)}`, {
+      throw new KumieError('DIRTY_WORKTREE', `未コミットの変更があります（${st.dirty} 件）: ${basename(path)}`, {
         dirty: st.dirty,
       });
     }
-    // Soratree が置いたファイルは先に消す（リンク先の掲示板を巻き込まないため）
+    // Kumie が置いたファイルは先に消す（リンク先の掲示板を巻き込まないため）
     const link = join(path, BOARD_DIR);
     const ls = await lstat(link).catch(() => null);
     if (ls?.isSymbolicLink()) await rm(link, { force: true });
@@ -176,7 +176,7 @@ export async function removeWorktree(p: Project, path: string, force: boolean): 
     const args = ['worktree', 'remove', ...(force ? ['--force'] : []), path];
     const r = await p.git(args, true);
     if (r.code !== 0 && existsSync(path)) {
-      throw new SoratreeError('GIT_FAILED', `Worktree を削除できません: ${r.stderr.trim()}`);
+      throw new KumieError('GIT_FAILED', `Worktree を削除できません: ${r.stderr.trim()}`);
     }
     await p.git(['worktree', 'prune'], true);
   });

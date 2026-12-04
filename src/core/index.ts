@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { basename, relative, resolve, isAbsolute } from 'node:path';
 import { Board } from './board.js';
 import { renderContext, writeContextFile, type ContextInput, type WorktreeContext } from './context.js';
-import { SoratreeError } from './errors.js';
+import { KumieError } from './errors.js';
 import { parseGitHubUrl, taskUrl, type GitHubRepo } from './github.js';
 import { MetadataStore, validateMeta } from './metadata.js';
 import { Project, openProject, realPath } from './project.js';
@@ -13,7 +13,7 @@ import { CONTEXT_FILE } from './types.js';
 import { addWorktree, gitState, isManaged, linkBoard, rawWorktrees, removeWorktree, type AddOptions } from './worktree.js';
 
 export * from './types.js';
-export { SoratreeError } from './errors.js';
+export { KumieError } from './errors.js';
 export { Board } from './board.js';
 export { Project, findProjectRoot, initProject, listProjects, registerProject, unregisterProject } from './project.js';
 export { inferAgent } from './remote.js';
@@ -23,7 +23,7 @@ export { taskUrl, parseGitHubUrl } from './github.js';
 export type { WorktreeContext } from './context.js';
 
 /** プロジェクト単位の操作の入口（ARC-001）。CLI とサーバーはこのクラスだけを使う。 */
-export class Soratree {
+export class Kumie {
   readonly meta: MetadataStore;
   readonly board: Board;
   private ghCache: GitHubRepo | null | undefined;
@@ -33,8 +33,8 @@ export class Soratree {
     this.board = new Board(project.boardDir);
   }
 
-  static open(start: string): Soratree {
-    return new Soratree(openProject(start));
+  static open(start: string): Kumie {
+    return new Kumie(openProject(start));
   }
 
   async github(): Promise<GitHubRepo | null> {
@@ -72,7 +72,7 @@ export class Soratree {
 
   async get(name: string): Promise<WorktreeInfo> {
     const wt = (await this.list()).find((w) => w.name === name);
-    if (!wt) throw new SoratreeError('NOT_FOUND', `Worktree が見つかりません: ${name}`);
+    if (!wt) throw new KumieError('NOT_FOUND', `Worktree が見つかりません: ${name}`);
     return wt;
   }
 
@@ -85,7 +85,7 @@ export class Soratree {
         return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
       })
       .sort((a, b) => b.path.length - a.path.length)[0];
-    if (!hit) throw new SoratreeError('NOT_FOUND', `Worktree の中ではありません: ${abs}`);
+    if (!hit) throw new KumieError('NOT_FOUND', `Worktree の中ではありません: ${abs}`);
     return hit;
   }
 

@@ -30,7 +30,7 @@ export interface WorktreeInfo {
   path: string;
   branch: string | null;
   head: string;
-  /** Soratree の worktrees/ 配下にあるか */
+  /** Kumie の worktrees/ 配下にあるか */
   managed: boolean;
   /** ディレクトリが存在しない（prunable）場合 true */
   missing: boolean;
@@ -94,8 +94,8 @@ export function estimateTokens(bytes: number): number {
   return Math.round(bytes / 4);
 }
 
-export const CONTEXT_FILE = '.soratree-context.md';
+export const CONTEXT_FILE = '.kumie-context.md';
 export const BOARD_DIR = '.shared-board';
-export const META_DIR = '.soratree';
+export const META_DIR = '.kumie';
 export const WORKTREES_DIR = 'worktrees';
 export const BARE_DIR = '.bare';

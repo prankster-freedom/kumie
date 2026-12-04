@@ -10,14 +10,14 @@ export type ErrorCode =
   | 'LOCK_TIMEOUT'
   | 'UNSUPPORTED';
 
-export class SoratreeError extends Error {
+export class KumieError extends Error {
   constructor(
     public readonly code: ErrorCode,
     message: string,
     public readonly details?: unknown,
   ) {
     super(message);
-    this.name = 'SoratreeError';
+    this.name = 'KumieError';
   }
 
   toJSON(): { code: ErrorCode; message: string; details?: unknown } {
@@ -25,6 +25,6 @@ export class SoratreeError extends Error {
   }
 }
 
-export function invalid(message: string, details?: unknown): SoratreeError {
-  return new SoratreeError('INVALID_ARGUMENT', message, details);
+export function invalid(message: string, details?: unknown): KumieError {
+  return new KumieError('INVALID_ARGUMENT', message, details);
 }

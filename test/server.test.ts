@@ -23,7 +23,7 @@ function call(port: number, method: string, path: string, opts: { token?: string
         path,
         headers: {
           Host: opts.host ?? `127.0.0.1:${port}`,
-          ...(opts.token ? { 'X-Soratree-Token': opts.token } : {}),
+          ...(opts.token ? { 'X-Kumie-Token': opts.token } : {}),
           ...(data !== undefined ? { 'Content-Type': opts.type ?? 'application/json' } : {}),
         },
       },
@@ -77,7 +77,7 @@ describe('API サーバー', () => {
   test('TC-SRV-004 UI の HTML にトークンを埋め込み、セキュリティヘッダーを付ける', async () => {
     const r = await call(port, 'GET', '/');
     assert.equal(r.status, 200);
-    assert.ok(r.body.includes(`<meta name="soratree-token" content="${t}">`));
+    assert.ok(r.body.includes(`<meta name="kumie-token" content="${t}">`));
     assert.match(String(r.headers['content-security-policy']), /default-src 'self'/);
     assert.equal(r.headers['x-frame-options'], 'DENY');
     const traversal = await call(port, 'GET', '/..%2f..%2fpackage.json');

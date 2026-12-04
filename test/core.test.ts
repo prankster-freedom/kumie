@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import {
   Board,
-  SoratreeError,
+  KumieError,
   initProject,
   inferAgent,
   listProjects,
@@ -19,7 +19,7 @@ import { MAIN_FILES, makeFixture, missingBlobs, sh, tempDir, type Fixture } from
 // テスト仕様: doc/4.test_spec/core.md
 
 function code(e: unknown): string | undefined {
-  return e instanceof SoratreeError ? e.code : undefined;
+  return e instanceof KumieError ? e.code : undefined;
 }
 
 describe('REPO: プロジェクト', () => {
@@ -28,12 +28,12 @@ describe('REPO: プロジェクト', () => {
   after(() => f.cleanup());
 
   test('TC-REPO-001 init でディレクトリ構成・追跡設定・除外設定・登録が行われ、Blob は取得されない', async () => {
-    for (const d of ['.bare', '.shared-board', '.soratree', 'worktrees']) assert.ok(existsSync(join(f.root, d)), d);
+    for (const d of ['.bare', '.shared-board', '.kumie', 'worktrees']) assert.ok(existsSync(join(f.root, d)), d);
     assert.match(readFileSync(join(f.root, '.git'), 'utf8'), /gitdir: \.\/\.bare/);
     assert.equal(sh(join(f.root, '.bare'), 'config', 'remote.origin.fetch'), '+refs/heads/*:refs/remotes/origin/*');
     assert.ok(sh(join(f.root, '.bare'), 'rev-parse', '--verify', 'refs/remotes/origin/claude/fix-login'));
     const exclude = readFileSync(join(f.root, '.bare', 'info', 'exclude'), 'utf8');
-    assert.match(exclude, /\/\.soratree-context\.md/);
+    assert.match(exclude, /\/\.kumie-context\.md/);
     assert.match(exclude, /\/\.shared-board/);
     assert.equal(missingBlobs(f.root), Object.keys(MAIN_FILES).length + 3 + 2, 'すべての Blob が未取得');
     const projects = await listProjects();
@@ -155,7 +155,7 @@ describe('WT・SPC・AGT: Worktree とスパース', () => {
     writeFileSync(join(path, 'apps/README.md'), 'edited\n');
     await assert.rejects(f.s.setSparse('wt-web', ['packages/types']), (e) => {
       assert.equal(code(e), 'DIRTY_PATHS');
-      assert.deepEqual((e as SoratreeError).details, { paths: ['apps/README.md', 'apps/web/src/app.ts'] });
+      assert.deepEqual((e as KumieError).details, { paths: ['apps/README.md', 'apps/web/src/app.ts'] });
       return true;
     });
     assert.deepEqual((await f.s.get('wt-web')).sparse, ['apps/web'], '止めたときは変更しない');
@@ -169,8 +169,8 @@ describe('WT・SPC・AGT: Worktree とスパース', () => {
     const after1 = await f.s.setSparse('wt-web', ['packages/types'], { stash: true });
     assert.deepEqual(after1.sparse, ['packages/types']);
     assert.ok(!existsSync(join(path, 'apps/web')));
-    assert.match(sh(path, 'stash', 'list'), /soratree: sparse apply/);
-    assert.match(readFileSync(join(path, '.soratree-context.md'), 'utf8'), /`packages\/types\/`/, '文脈ファイルも更新');
+    assert.match(sh(path, 'stash', 'list'), /kumie: sparse apply/);
+    assert.match(readFileSync(join(path, '.kumie-context.md'), 'utf8'), /`packages\/types\/`/, '文脈ファイルも更新');
   });
 
   test('TC-SPC-005 空の指定で全体に戻す', async () => {
@@ -217,9 +217,9 @@ describe('WT・SPC・AGT: Worktree とスパース', () => {
   test('TC-AGT-004 文脈ファイルの内容と、Git の変更として現れないこと', async () => {
     await f.s.assign('wt-login', { task: '#42', note: 'ログイン修正' });
     const ctx = await f.s.context('wt-login');
-    const file = readFileSync(join(f.root, 'worktrees', 'wt-login', '.soratree-context.md'), 'utf8');
+    const file = readFileSync(join(f.root, 'worktrees', 'wt-login', '.kumie-context.md'), 'utf8');
     assert.equal(file, ctx.markdown);
-    for (const s of ['claude/fix-login', 'claude-code', '#42', 'ログイン修正', f.s.project.boardDir, 'リポジトリ全体', 'soratree status set']) {
+    for (const s of ['claude/fix-login', 'claude-code', '#42', 'ログイン修正', f.s.project.boardDir, 'リポジトリ全体', 'kumie status set']) {
       assert.ok(file.includes(s), s);
     }
     assert.equal((await f.s.get('wt-login')).dirty, 0);

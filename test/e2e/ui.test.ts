@@ -6,7 +6,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { makeFixture, type Fixture } from '../helpers.js';
 
 // UI の E2E（Playwright）。テスト仕様: doc/4.test_spec/ui.md
-// ブラウザは Playwright の既定の場所から起動する。別の場所の Chromium を使うときは SORATREE_E2E_CHROMIUM で指定する。
+// ブラウザは Playwright の既定の場所から起動する。別の場所の Chromium を使うときは KUMIE_E2E_CHROMIUM で指定する。
 
 const SHOTS = resolve('work/test/ui');
 const T = 15_000;
@@ -52,7 +52,7 @@ describe('UI（E2E）', () => {
     f = await makeFixture();
     const mod = (await import(new URL('../../../dist/server/server.js', import.meta.url).href)) as typeof import('../../src/server/server.js');
     srv = await mod.startServer({ root: f.root });
-    browser = await chromium.launch({ executablePath: process.env.SORATREE_E2E_CHROMIUM || undefined });
+    browser = await chromium.launch({ executablePath: process.env.KUMIE_E2E_CHROMIUM || undefined });
     page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     page.setDefaultTimeout(T);
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

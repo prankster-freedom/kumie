@@ -7,8 +7,8 @@ import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  Soratree,
-  SoratreeError,
+  Kumie,
+  KumieError,
   findProjectRoot,
   initProject,
   listProjects,
@@ -51,16 +51,16 @@ interface Req {
 }
 type Handler = (r: Req) => Promise<unknown>;
 
-async function soratreeOf(id: string): Promise<Soratree> {
+async function kumieOf(id: string): Promise<Kumie> {
   const p = (await listProjects()).find((x) => String(x.id) === id);
-  if (!p) throw new SoratreeError('NOT_FOUND', `プロジェクトが見つかりません: ${id}`);
-  return Soratree.open(p.root);
+  if (!p) throw new KumieError('NOT_FOUND', `プロジェクトが見つかりません: ${id}`);
+  return Kumie.open(p.root);
 }
 
 function str(body: Json, key: string): string | undefined {
   const v = body[key];
   if (v === undefined || v === null) return undefined;
-  if (typeof v !== 'string') throw new SoratreeError('INVALID_ARGUMENT', `${key} は文字列で指定してください`);
+  if (typeof v !== 'string') throw new KumieError('INVALID_ARGUMENT', `${key} は文字列で指定してください`);
   return v;
 }
 
@@ -68,7 +68,7 @@ function strList(body: Json, key: string): string[] {
   const v = body[key];
   if (v === undefined || v === null) return [];
   if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) {
-    throw new SoratreeError('INVALID_ARGUMENT', `${key} は文字列の配列で指定してください`);
+    throw new KumieError('INVALID_ARGUMENT', `${key} は文字列の配列で指定してください`);
   }
   return v as string[];
 }
@@ -87,7 +87,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/projects$/, () => listProjects()],
   ['POST', /^\/api\/projects$/, async ({ body }) => {
     const dir = str(body, 'dir');
-    if (!dir) throw new SoratreeError('INVALID_ARGUMENT', 'dir を指定してください');
+    if (!dir) throw new KumieError('INVALID_ARGUMENT', 'dir を指定してください');
     const url = str(body, 'url');
     if (url) await initProject(resolve(dir), url);
     else await registerProject(resolve(dir));
@@ -95,15 +95,15 @@ const ROUTES: [string, RegExp, Handler][] = [
   }],
   ['DELETE', /^\/api\/projects\/(\d+)$/, async ({ params }) => {
     const p = (await listProjects()).find((x) => String(x.id) === params[0]);
-    if (!p) throw new SoratreeError('NOT_FOUND', 'プロジェクトが見つかりません');
+    if (!p) throw new KumieError('NOT_FOUND', 'プロジェクトが見つかりません');
     return unregisterProject(p.root);
   }],
   ['POST', /^\/api\/p\/(\d+)\/fetch$/, async ({ params }) => {
-    await (await soratreeOf(params[0])).project.fetch();
+    await (await kumieOf(params[0])).project.fetch();
     return { ok: true };
   }],
   ['GET', /^\/api\/p\/(\d+)\/info$/, async ({ params }) => {
-    const s = await soratreeOf(params[0]);
+    const s = await kumieOf(params[0]);
     return {
       root: s.project.root,
       boardDir: s.project.boardDir,
@@ -113,11 +113,11 @@ const ROUTES: [string, RegExp, Handler][] = [
       platform: process.platform,
     };
   }],
-  ['GET', /^\/api\/p\/(\d+)\/worktrees$/, async ({ params }) => (await soratreeOf(params[0])).list()],
+  ['GET', /^\/api\/p\/(\d+)\/worktrees$/, async ({ params }) => (await kumieOf(params[0])).list()],
   ['POST', /^\/api\/p\/(\d+)\/worktrees$/, async ({ params, body }) => {
     const name = str(body, 'name');
-    if (!name) throw new SoratreeError('INVALID_ARGUMENT', 'name を指定してください');
-    return (await soratreeOf(params[0])).add({
+    if (!name) throw new KumieError('INVALID_ARGUMENT', 'name を指定してください');
+    return (await kumieOf(params[0])).add({
       name,
       branch: str(body, 'branch'),
       base: str(body, 'base'),
@@ -127,36 +127,36 @@ const ROUTES: [string, RegExp, Handler][] = [
     });
   }],
   ['DELETE', /^\/api\/p\/(\d+)\/worktrees\/([^/]+)$/, async ({ params, query }) => {
-    await (await soratreeOf(params[0])).remove(params[1], query.get('force') === '1');
+    await (await kumieOf(params[0])).remove(params[1], query.get('force') === '1');
     return { removed: params[1] };
   }],
   ['PUT', /^\/api\/p\/(\d+)\/worktrees\/([^/]+)\/meta$/, async ({ params, body }) =>
-    (await soratreeOf(params[0])).assign(params[1], metaOf(body))],
+    (await kumieOf(params[0])).assign(params[1], metaOf(body))],
   ['GET', /^\/api\/p\/(\d+)\/worktrees\/([^/]+)\/context$/, async ({ params }) =>
-    (await soratreeOf(params[0])).context(params[1])],
+    (await kumieOf(params[0])).context(params[1])],
   ['PUT', /^\/api\/p\/(\d+)\/worktrees\/([^/]+)\/sparse$/, async ({ params, body }) =>
-    (await soratreeOf(params[0])).setSparse(params[1], strList(body, 'dirs'), {
+    (await kumieOf(params[0])).setSparse(params[1], strList(body, 'dirs'), {
       stash: body.stash === true,
       force: body.force === true,
     })],
-  ['GET', /^\/api\/p\/(\d+)\/branches$/, async ({ params }) => (await soratreeOf(params[0])).project.branches()],
+  ['GET', /^\/api\/p\/(\d+)\/branches$/, async ({ params }) => (await kumieOf(params[0])).project.branches()],
   ['GET', /^\/api\/p\/(\d+)\/tree$/, async ({ params, query }) =>
-    (await soratreeOf(params[0])).tree({ ref: query.get('ref') ?? undefined, worktree: query.get('worktree') ?? undefined })],
-  ['GET', /^\/api\/p\/(\d+)\/remote$/, async ({ params }) => (await soratreeOf(params[0])).remote()],
-  ['GET', /^\/api\/p\/(\d+)\/board$/, async ({ params }) => (await soratreeOf(params[0])).board.list()],
+    (await kumieOf(params[0])).tree({ ref: query.get('ref') ?? undefined, worktree: query.get('worktree') ?? undefined })],
+  ['GET', /^\/api\/p\/(\d+)\/remote$/, async ({ params }) => (await kumieOf(params[0])).remote()],
+  ['GET', /^\/api\/p\/(\d+)\/board$/, async ({ params }) => (await kumieOf(params[0])).board.list()],
   ['GET', /^\/api\/p\/(\d+)\/board\/(.+)$/, async ({ params }) => {
-    const s = await soratreeOf(params[0]);
+    const s = await kumieOf(params[0]);
     return { name: params[1], text: await s.board.show(params[1]) };
   }],
   ['POST', /^\/api\/p\/(\d+)\/board\/(.+)$/, async ({ params, body }) => {
-    const s = await soratreeOf(params[0]);
+    const s = await kumieOf(params[0]);
     const text = str(body, 'text') ?? '';
     if (body.mode === 'post') return s.board.post(params[1], text, body.overwrite === true);
     return s.board.append(params[1], text, str(body, 'author') || 'human');
   }],
-  ['GET', /^\/api\/p\/(\d+)\/orphans$/, async ({ params }) => (await soratreeOf(params[0])).orphans()],
+  ['GET', /^\/api\/p\/(\d+)\/orphans$/, async ({ params }) => (await kumieOf(params[0])).orphans()],
   ['GET', /^\/api\/p\/(\d+)\/orphans\/(.+)$/, async ({ params, query }) => {
-    const s = await soratreeOf(params[0]);
+    const s = await kumieOf(params[0]);
     const path = query.get('path');
     if (path) return { branch: params[1], path, text: await s.orphanShow(params[1], path) };
     return s.orphanFiles(params[1]);
@@ -174,12 +174,12 @@ async function readBody(req: IncomingMessage): Promise<Json> {
   let size = 0;
   for await (const c of req) {
     size += (c as Buffer).length;
-    if (size > MAX_BODY) throw new SoratreeError('INVALID_ARGUMENT', '要求が大きすぎます');
+    if (size > MAX_BODY) throw new KumieError('INVALID_ARGUMENT', '要求が大きすぎます');
     chunks.push(c as Buffer);
   }
   if (size === 0) return {};
   const data = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new SoratreeError('INVALID_ARGUMENT', 'JSON オブジェクトを送ってください');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new KumieError('INVALID_ARGUMENT', 'JSON オブジェクトを送ってください');
   return data as Json;
 }
 
@@ -191,7 +191,7 @@ function tokenOk(given: string | undefined, token: string): boolean {
 }
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, token: string): Promise<void> {
-  if (!tokenOk(req.headers['x-soratree-token'] as string | undefined, token)) {
+  if (!tokenOk(req.headers['x-kumie-token'] as string | undefined, token)) {
     send(res, 403, { error: { code: 'FORBIDDEN', message: 'トークンが一致しません' } });
     return;
   }
@@ -209,7 +209,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, to
       const body = method === 'GET' ? {} : await readBody(req);
       send(res, 200, (await handler({ method, params, query: url.searchParams, body })) ?? null);
     } catch (e) {
-      const err = e instanceof SoratreeError ? e : new SoratreeError('GIT_FAILED', (e as Error).message);
+      const err = e instanceof KumieError ? e : new KumieError('GIT_FAILED', (e as Error).message);
       send(res, STATUS_OF[err.code] ?? 500, { error: err.toJSON() });
     }
     return;
@@ -229,7 +229,7 @@ async function serveStatic(res: ServerResponse, pathname: string, token: string)
   }
   let data: Buffer | string = await readFile(file);
   if (file.endsWith('index.html')) {
-    data = data.toString('utf8').replace('</head>', `<meta name="soratree-token" content="${token}"></head>`);
+    data = data.toString('utf8').replace('</head>', `<meta name="kumie-token" content="${token}"></head>`);
   }
   res.writeHead(200, {
     'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',

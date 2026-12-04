@@ -3,15 +3,15 @@ import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { initProject, Soratree } from '../src/core/index.js';
+import { initProject, Kumie } from '../src/core/index.js';
 
 // テスト専用のリポジトリを作る（利用者向けのサンプルには依存しない）。
 
-process.env.GIT_AUTHOR_NAME = 'Soratree Test';
+process.env.GIT_AUTHOR_NAME = 'Kumie Test';
 process.env.GIT_AUTHOR_EMAIL = 'test@example.invalid';
-process.env.GIT_COMMITTER_NAME = 'Soratree Test';
+process.env.GIT_COMMITTER_NAME = 'Kumie Test';
 process.env.GIT_COMMITTER_EMAIL = 'test@example.invalid';
-process.env.SORATREE_NO_GITHUB = '1';
+process.env.KUMIE_NO_GITHUB = '1';
 // Windows の既定（core.autocrlf=true）で改行が変わると、サイズの期待値がずれるため無効にする
 process.env.GIT_CONFIG_COUNT = '1';
 process.env.GIT_CONFIG_KEY_0 = 'core.autocrlf';
@@ -49,7 +49,7 @@ export interface Fixture {
   src: string;
   root: string;
   url: string;
-  s: Soratree;
+  s: Kumie;
   cleanup(): void;
 }
 
@@ -82,14 +82,14 @@ export function makeSource(tmp: string): string {
 }
 
 /** 一時ディレクトリ（実パス。git が返すパスと比べられるように） */
-export function tempDir(prefix = 'soratree-test-'): string {
-  return realpathSync.native(mkdtempSync(join(process.env.SORATREE_TEST_TMP || tmpdir(), prefix)));
+export function tempDir(prefix = 'kumie-test-'): string {
+  return realpathSync.native(mkdtempSync(join(process.env.KUMIE_TEST_TMP || tmpdir(), prefix)));
 }
 
 /** ソースを作り、プロジェクトを初期化する。登録簿もテストごとに分ける。 */
 export async function makeFixture(): Promise<Fixture> {
   const tmp = tempDir();
-  process.env.SORATREE_HOME = join(tmp, 'home');
+  process.env.KUMIE_HOME = join(tmp, 'home');
   const src = makeSource(tmp);
   const url = pathToFileURL(src).href;
   const root = join(tmp, 'proj');
@@ -99,7 +99,7 @@ export async function makeFixture(): Promise<Fixture> {
     src,
     root,
     url,
-    s: Soratree.open(root),
+    s: Kumie.open(root),
     cleanup: () => rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }),
   };
 }

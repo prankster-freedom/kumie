@@ -1,4 +1,4 @@
-import { SoratreeError } from './errors.js';
+import { KumieError } from './errors.js';
 import { lines } from './git.js';
 import type { Project } from './project.js';
 import type { Assignee, RemoteWork } from './types.js';
@@ -65,7 +65,7 @@ export async function listOrphans(p: Project): Promise<RemoteBranch[]> {
 
 async function assertOrphan(p: Project, branch: string): Promise<void> {
   if (!(await listOrphans(p)).some((b) => b.branch === branch)) {
-    throw new SoratreeError('NOT_FOUND', `Orphan ブランチが見つかりません: ${branch}`);
+    throw new KumieError('NOT_FOUND', `Orphan ブランチが見つかりません: ${branch}`);
   }
 }
 
@@ -78,6 +78,6 @@ export async function orphanFiles(p: Project, branch: string): Promise<string[]>
 /** ファイルの内容（パーシャルクローンではこのファイルの中身だけが取得される） */
 export async function orphanShow(p: Project, branch: string, path: string): Promise<string> {
   const files = await orphanFiles(p, branch);
-  if (!files.includes(path)) throw new SoratreeError('NOT_FOUND', `ファイルが見つかりません: ${branch}:${path}`);
+  if (!files.includes(path)) throw new KumieError('NOT_FOUND', `ファイルが見つかりません: ${branch}:${path}`);
   return (await p.git(['show', `refs/remotes/origin/${branch}:${path}`])).stdout;
 }

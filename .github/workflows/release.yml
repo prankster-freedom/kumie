@@ -1,5 +1,5 @@
 name: Release
-# main の package.json の version に対応するタグ（soratree-vX.Y.Z）がまだなければ、リリースビルド・パッケージング・
+# main の package.json の version に対応するタグ（kumie-vX.Y.Z）がまだなければ、リリースビルド・パッケージング・
 # 注釈付きタグの作成・GitHub Release の公開を行う（手順: doc/9.運用資料_リリース手順.md）。
 # release/vX.Y.Z の PR は self-approve.yml が Actions のトークンで main へ進める。その更新では push のワークフローが
 # 起動しないため、Self Approve の完了を起動のきっかけにする。canary の昇格（Canary Auto Merge）ではリリースしない。
@@ -32,7 +32,7 @@ jobs:
       id: check
       run: |
         VERSION="$(node -p "require('./package.json').version")"
-        TAG="soratree-v${VERSION}"
+        TAG="kumie-v${VERSION}"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "tag=$TAG" >> "$GITHUB_OUTPUT"
         if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
@@ -55,19 +55,19 @@ jobs:
       env:
         VERSION: ${{ steps.check.outputs.version }}
         # 値に「: 」を含むため引用符で囲む（囲まないと YAML として読めない）
-        SORATREE_VERSION_OVERRIDE: "${{ steps.check.outputs.version }} (build id: ${{ github.run_id }})"
+        KUMIE_VERSION_OVERRIDE: "${{ steps.check.outputs.version }} (build id: ${{ github.run_id }})"
       run: |
         # 版の表記（X.Y.Z (build id: <run_id>)）を dist/version.json に埋め込んでビルドする（tools/stamp-version.cjs）
         npm run build
         # ビルド済みの dist/ をそのまま固める（package.json に prepare を置かないこと。pack で作り直され埋め込みが消える）
         npm pack --ignore-scripts
-        test -f "soratree-${VERSION}.tgz"
+        test -f "kumie-${VERSION}.tgz"
         # 配布ファイルから入れて、版の表記が埋め込まれていることを確かめる
-        prefix="$RUNNER_TEMP/soratree-global"
-        npm install -g --prefix "$prefix" "./soratree-${VERSION}.tgz"
-        actual="$("$prefix/bin/soratree" --version)"
-        echo "soratree --version: $actual"
-        [ "$actual" = "$SORATREE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }
+        prefix="$RUNNER_TEMP/kumie-global"
+        npm install -g --prefix "$prefix" "./kumie-${VERSION}.tgz"
+        actual="$("$prefix/bin/kumie" --version)"
+        echo "kumie --version: $actual"
+        [ "$actual" = "$KUMIE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }
     - name: Create tag and GitHub Release
       if: steps.check.outputs.exists == 'false'
       env:
@@ -83,7 +83,7 @@ jobs:
         git config user.name "$ACTOR"
         git config user.email "${ACTOR_ID}+${ACTOR}@users.noreply.github.com"
         # 注釈付きのタグを Release より先に作る（Release はタグを指すため）。注釈には埋め込んだ版の表記を書く
-        printf 'Soratree %s\n\nSORATREE_VERSION: %s\n' "$VERSION" "$BUILD_VERSION" > "$RUNNER_TEMP/tag-message.txt"
+        printf 'Kumie %s\n\nKUMIE_VERSION: %s\n' "$VERSION" "$BUILD_VERSION" > "$RUNNER_TEMP/tag-message.txt"
         git tag -a "$TAG" HEAD -F "$RUNNER_TEMP/tag-message.txt"
         git push origin "$TAG"
-        gh release create "$TAG" "soratree-${VERSION}.tgz" --verify-tag --title "Soratree ${VERSION}" --notes-file "$RUNNER_TEMP/release-body.md"
+        gh release create "$TAG" "kumie-${VERSION}.tgz" --verify-tag --title "Kumie ${VERSION}" --notes-file "$RUNNER_TEMP/release-body.md"

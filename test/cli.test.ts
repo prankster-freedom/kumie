@@ -39,7 +39,7 @@ describe('CLI', () => {
   let root: string;
   before(() => {
     tmp = tempDir();
-    process.env.SORATREE_HOME = join(tmp, 'home');
+    process.env.KUMIE_HOME = join(tmp, 'home');
   });
   after(() => {
     /* 一時ディレクトリは OS に任せる（Windows で git の子プロセスが残る場合に備える） */
@@ -48,7 +48,7 @@ describe('CLI', () => {
   test('TC-CLI-001 --version は package.json の版、--help は使い方、引数なしは終了コード 2', async () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
     assert.equal((await run(tmp, ['--version'])).stdout.trim(), pkg.version);
-    assert.match((await run(tmp, ['--help'])).stdout, /soratree <コマンド>/);
+    assert.match((await run(tmp, ['--help'])).stdout, /kumie <コマンド>/);
     assert.equal((await run(tmp, [])).code, 2);
     assert.equal((await run(tmp, ['nope'])).code, 2);
     assert.equal((await run(tmp, ['list', '--bogus'])).code, 2);
@@ -130,8 +130,8 @@ describe('CLI', () => {
     const cli = join(copy, 'dist', 'cli', 'main.js');
     const stamp = (override?: string) => {
       const env = { ...process.env };
-      delete env.SORATREE_VERSION_OVERRIDE;
-      if (override) env.SORATREE_VERSION_OVERRIDE = override;
+      delete env.KUMIE_VERSION_OVERRIDE;
+      if (override) env.KUMIE_VERSION_OVERRIDE = override;
       const r = spawnSync(process.execPath, [resolve('tools/stamp-version.cjs'), join(copy, 'dist')], { env, encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
     };

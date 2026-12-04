@@ -11,7 +11,7 @@ if (!version || !tag || !repo || !out) {
   process.exit(2);
 }
 
-const file = `soratree-${version}.tgz`;
+const file = `kumie-${version}.tgz`;
 const url = `https://github.com/${repo}/releases/download/${tag}/${file}`;
 
 /** `## <版>（日付）` から次の `## ` の手前までを取り出す */
@@ -46,7 +46,7 @@ const headerEn = [
   `npm install -g ./${file}`,
   '```',
   '',
-  `- \`soratree --version\` shows \`${version} (build id: <run_id>)\`.`,
+  `- \`kumie --version\` shows \`${version} (build id: <run_id>)\`.`,
   `- \`Source code (zip / tar.gz)\` below is the developer repository. Please use **\`${file}\`**.`,
   '',
 ];
@@ -66,7 +66,7 @@ const headerJa = [
   `npm install -g ./${file}`,
   '```',
   '',
-  `- \`soratree --version\` で \`${version} (build id: <run_id>)\` と表示されます。`,
+  `- \`kumie --version\` で \`${version} (build id: <run_id>)\` と表示されます。`,
   `- 下部の \`Source code (zip / tar.gz)\` は開発者向けのリポジトリ全体です。利用者は **\`${file}\`** をお使いください。`,
   '',
 ];

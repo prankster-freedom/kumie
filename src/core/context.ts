@@ -36,9 +36,9 @@ export function renderContext(c: ContextInput): string {
       ]
     : ['リポジトリ全体がチェックアウトされている。'];
   return [
-    `# Soratree 作業文脈: ${c.name}`,
+    `# Kumie 作業文脈: ${c.name}`,
     '',
-    'このファイルは Soratree が生成する（Git 管理外）。手で編集せず、`soratree assign` 等で更新する。',
+    'このファイルは Kumie が生成する（Git 管理外）。手で編集せず、`kumie assign` 等で更新する。',
     '',
     '## 割り当て',
     '',
@@ -57,17 +57,17 @@ export function renderContext(c: ContextInput): string {
     '## 共有掲示板',
     '',
     `- 場所: \`${c.boardDir}\`（全 Worktree 共通、Git 管理外）`,
-    `- 一覧: \`soratree board list\``,
-    `- 読む: \`soratree board show <ファイル名>\``,
-    `- 追記: \`soratree board append <ファイル名> --text ${q('本文')}\``,
+    `- 一覧: \`kumie board list\``,
+    `- 読む: \`kumie board show <ファイル名>\``,
+    `- 追記: \`kumie board append <ファイル名> --text ${q('本文')}\``,
     '',
     '## 状態の申告',
     '',
     'この Worktree の中で実行すると、自分の割り当てが更新される。',
     '',
-    '- 作業中: `soratree status set active --note "いまやっていること"`',
-    '- 確認待ち: `soratree status set review`',
-    '- 詰まった: `soratree status set blocked --note "理由"`',
+    '- 作業中: `kumie status set active --note "いまやっていること"`',
+    '- 確認待ち: `kumie status set review`',
+    '- 詰まった: `kumie status set blocked --note "理由"`',
     '',
   ].join('\n');
 }

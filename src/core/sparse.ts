@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SoratreeError, invalid } from './errors.js';
+import { KumieError, invalid } from './errors.js';
 import { git, gitOut } from './git.js';
 import { githubTreeSizes, parseGitHubUrl } from './github.js';
 import type { Project } from './project.js';
@@ -56,7 +56,7 @@ async function sizesFor(
 /** FR-020・021: ディレクトリ一覧と各ディレクトリ配下のファイル数・サイズ */
 export async function getTree(p: Project, ref: string, worktreePath?: string): Promise<TreeInfo> {
   const commit = await gitOut(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: p.bare }).catch(() => {
-    throw new SoratreeError('NOT_FOUND', `参照が見つかりません: ${ref}`);
+    throw new KumieError('NOT_FOUND', `参照が見つかりません: ${ref}`);
   });
   const treeSha = await p.gitOut(['rev-parse', `${commit}^{tree}`]);
   const dirs = splitZ((await p.git(['ls-tree', '-d', '-r', '-z', '--name-only', commit])).stdout);
@@ -133,9 +133,9 @@ export async function applySparse(worktreePath: string, dirsIn: string[], opts: 
   const outside = outsideCone(await changedPaths(worktreePath), dirs);
   if (outside.length > 0 && !opts.force) {
     if (!opts.stash) {
-      throw new SoratreeError('DIRTY_PATHS', '対象外になるパスに未コミットの変更があります', { paths: outside });
+      throw new KumieError('DIRTY_PATHS', '対象外になるパスに未コミットの変更があります', { paths: outside });
     }
-    await git(['stash', 'push', '--include-untracked', '-m', 'soratree: sparse apply', '--', ...outside], {
+    await git(['stash', 'push', '--include-untracked', '-m', 'kumie: sparse apply', '--', ...outside], {
       cwd: worktreePath,
     });
   }

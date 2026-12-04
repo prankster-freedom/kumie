@@ -18,7 +18,7 @@ export function table(rows: string[][]): string {
 }
 
 export function formatWorktrees(list: WorktreeInfo[]): string {
-  if (list.length === 0) return 'Worktree はまだありません。`soratree add <name>` で作成します。';
+  if (list.length === 0) return 'Worktree はまだありません。`kumie add <name>` で作成します。';
   const rows = [['NAME', 'BRANCH', 'ASSIGNEE', 'STATUS', 'CHANGES', 'PUSH', 'SPARSE', 'TASK']];
   for (const w of list) {
     rows.push([

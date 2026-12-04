@@ -1,5 +1,5 @@
 import { open, readFile, rm } from 'node:fs/promises';
-import { SoratreeError } from './errors.js';
+import { KumieError } from './errors.js';
 
 // プロセス間の排他ロック（ARC-011）。ロックファイルに PID と取得時刻を書く。
 
@@ -53,7 +53,7 @@ export async function withLock<T>(path: string, fn: () => Promise<T>, timeoutMs 
       continue;
     }
     if (Date.now() > deadline) {
-      throw new SoratreeError('LOCK_TIMEOUT', `ロックを取得できません: ${path}`, { path });
+      throw new KumieError('LOCK_TIMEOUT', `ロックを取得できません: ${path}`, { path });
     }
     await new Promise((r) => setTimeout(r, wait));
     wait = Math.min(wait * 2, 500);

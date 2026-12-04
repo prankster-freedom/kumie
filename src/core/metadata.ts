@@ -10,7 +10,7 @@ import {
   type WorktreeMeta,
 } from './types.js';
 
-// .soratree/metadata.json の読み書き（FR-030、ARC-010）。
+// .kumie/metadata.json の読み書き（FR-030、ARC-010）。
 
 export class MetadataStore {
   readonly file: string;

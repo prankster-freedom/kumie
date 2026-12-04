@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { SoratreeError } from './errors.js';
+import { KumieError } from './errors.js';
 
 export interface GitResult {
   code: number;
@@ -37,7 +37,7 @@ export function spawnGit(args: string[], opts: GitOptions): Promise<GitResult> {
     child.stdout.on('data', (d: Buffer) => out.push(d));
     child.stderr.on('data', (d: Buffer) => err.push(d));
     child.on('error', (e) =>
-      reject(new SoratreeError('GIT_FAILED', `git を起動できません: ${e.message}`)),
+      reject(new KumieError('GIT_FAILED', `git を起動できません: ${e.message}`)),
     );
     child.on('close', (code) =>
       resolve({
@@ -51,7 +51,7 @@ export function spawnGit(args: string[], opts: GitOptions): Promise<GitResult> {
   });
 }
 
-/** git を実行する。ロック競合は待って再試行し、それ以外の失敗は SoratreeError にする。 */
+/** git を実行する。ロック競合は待って再試行し、それ以外の失敗は KumieError にする。 */
 export async function git(args: string[], opts: GitOptions): Promise<GitResult> {
   let result: GitResult | undefined;
   for (let attempt = 0; attempt <= LOCK_RETRIES; attempt++) {
@@ -61,7 +61,7 @@ export async function git(args: string[], opts: GitOptions): Promise<GitResult> 
   }
   const r = result as GitResult;
   if (r.code !== 0 && !opts.allowFail) {
-    throw new SoratreeError('GIT_FAILED', `git ${args[0]} に失敗しました: ${r.stderr.trim()}`, {
+    throw new KumieError('GIT_FAILED', `git ${args[0]} に失敗しました: ${r.stderr.trim()}`, {
       args,
       stderr: r.stderr,
     });
@@ -82,6 +82,6 @@ export function lines(text: string): string[] {
 export async function gitVersion(): Promise<[number, number]> {
   const out = await gitOut(['version'], { cwd: process.cwd() });
   const m = /(\d+)\.(\d+)/.exec(out);
-  if (!m) throw new SoratreeError('GIT_FAILED', `git の版を読み取れません: ${out}`);
+  if (!m) throw new KumieError('GIT_FAILED', `git の版を読み取れません: ${out}`);
   return [Number(m[1]), Number(m[2])];
 }

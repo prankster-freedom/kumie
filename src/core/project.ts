@@ -2,7 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { SoratreeError, invalid } from './errors.js';
+import { KumieError, invalid } from './errors.js';
 import { git, gitOut, lines } from './git.js';
 import { withLock } from './lock.js';
 import { BARE_DIR, BOARD_DIR, CONTEXT_FILE, META_DIR, WORKTREES_DIR, type ProjectEntry } from './types.js';
@@ -10,7 +10,7 @@ import { BARE_DIR, BOARD_DIR, CONTEXT_FILE, META_DIR, WORKTREES_DIR, type Projec
 /** Worktree の中で Git 管理外にするパス（FR-032・041）。.bare/info/exclude に書く。 */
 const EXCLUDES = [`/${CONTEXT_FILE}`, `/${BOARD_DIR}`];
 
-/** Soratree が管理するプロジェクト（ルートのディレクトリ構成は SRS core-engine 1 章） */
+/** Kumie が管理するプロジェクト（ルートのディレクトリ構成は SRS core-engine 1 章） */
 export class Project {
   readonly root: string;
   readonly bare: string;
@@ -105,7 +105,7 @@ export function findProjectRoot(start: string): string | null {
 export function openProject(start: string): Project {
   const root = findProjectRoot(start);
   if (!root) {
-    throw new SoratreeError('NOT_A_PROJECT', `Soratree のプロジェクトが見つかりません: ${resolve(start)}`);
+    throw new KumieError('NOT_A_PROJECT', `Kumie のプロジェクトが見つかりません: ${resolve(start)}`);
   }
   return new Project(root);
 }
@@ -118,7 +118,7 @@ async function ensureExcludes(bare: string): Promise<void> {
   const add = EXCLUDES.filter((e) => !have.has(e));
   if (add.length === 0) return;
   const sep = current === '' || current.endsWith('\n') ? '' : '\n';
-  await writeFile(file, `${current}${sep}# Soratree\n${add.join('\n')}\n`);
+  await writeFile(file, `${current}${sep}# Kumie\n${add.join('\n')}\n`);
 }
 
 /** ベアクローン直後の古いローカルブランチを整理し、既定ブランチに上流を設定する */
@@ -135,7 +135,7 @@ async function tidyBranches(p: Project): Promise<void> {
 export async function initProject(dir: string, url?: string): Promise<Project> {
   const p = new Project(dir);
   if (url) {
-    if (existsSync(p.bare)) throw new SoratreeError('ALREADY_EXISTS', `既に存在します: ${p.bare}`);
+    if (existsSync(p.bare)) throw new KumieError('ALREADY_EXISTS', `既に存在します: ${p.bare}`);
     await mkdir(p.root, { recursive: true });
     await git(['clone', '--bare', '--filter=blob:none', url, p.bare], { cwd: p.root });
   } else if (!existsSync(p.bare)) {
@@ -160,7 +160,7 @@ interface Registry {
 }
 
 export function registryPath(): string {
-  const home = process.env.SORATREE_HOME || join(homedir(), META_DIR);
+  const home = process.env.KUMIE_HOME || join(homedir(), META_DIR);
   return join(home, 'projects.json');
 }
 
@@ -199,7 +199,7 @@ export async function listProjects(): Promise<ProjectEntry[]> {
 export async function registerProject(root: string): Promise<ProjectEntry[]> {
   const abs = resolve(root);
   if (!existsSync(join(abs, BARE_DIR))) {
-    throw new SoratreeError('NOT_A_PROJECT', `${BARE_DIR} がありません: ${abs}`);
+    throw new KumieError('NOT_A_PROJECT', `${BARE_DIR} がありません: ${abs}`);
   }
   await registryLock(async () => {
     const reg = await readRegistry();

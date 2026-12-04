@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { SoratreeError, invalid } from './errors.js';
+import { KumieError, invalid } from './errors.js';
 import type { BoardEntry } from './types.js';
 
 // 共有掲示板（FR-040）。.shared-board/ の外を指すパスは受け付けない（ARC-013）。
@@ -50,7 +50,7 @@ export class Board {
       return await readFile(this.resolve(name), 'utf8');
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new SoratreeError('NOT_FOUND', `掲示板のファイルがありません: ${name}`);
+        throw new KumieError('NOT_FOUND', `掲示板のファイルがありません: ${name}`);
       }
       throw e;
     }
@@ -64,7 +64,7 @@ export class Board {
       await writeFile(abs, text, { flag: overwrite ? 'w' : 'wx' });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new SoratreeError('ALREADY_EXISTS', `既に存在します: ${name}（追記は append）`);
+        throw new KumieError('ALREADY_EXISTS', `既に存在します: ${name}（追記は append）`);
       }
       throw e;
     }

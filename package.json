@@ -1,11 +1,11 @@
 {
-  "name": "soratree",
+  "name": "kumie",
   "version": "0.1.0",
-  "description": "Lightweight Git worktree orchestrator for humans and AI agents.",
+  "description": "Git worktree orchestrator for humans and AI agents.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "soratree": "dist/cli/main.js"
+    "kumie": "dist/cli/main.js"
   },
   "files": [
     "dist/"
