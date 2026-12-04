@@ -1,0 +1,77 @@
+name: Canary Release
+# canary への push（検証済みの PR の FF 統合）ごとに Windows でビルドし、GitHub Release のプレリリース
+# 「Kumie Canary」（タグ kumie-canary）に kumie-<版>-canary-windows-x64.zip を置く（AGENTS.repo.md 4・5 章）。
+# Canary の Release は 1 つだけを使い回し、push のたびに作り直す（最新の canary だけを置く）。
+# 正式な配布物ではないため、プレリリースとし「Latest」にはしない。版の表記は X.Y.Z-canary (build id: <run_id>)（AGENTS.md 1.9）。
+on:
+  push:
+    branches: [ canary ]
+  workflow_dispatch:
+permissions:
+  contents: write
+# 続けて push されたときは、古いビルドを取り消して最新だけを置く
+concurrency:
+  group: canary-release
+  cancel-in-progress: true
+jobs:
+  canary-release:
+    timeout-minutes: 45
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      TAG: kumie-canary
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - name: Resolve version
+      id: v
+      run: |
+        VERSION="$(node tools/workspace-version.cjs)"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "label=${VERSION}-canary (build id: ${{ github.run_id }})" >> "$GITHUB_OUTPUT"
+        echo "file=kumie-${VERSION}-canary-windows-x64.zip" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-node@v7.2.0
+      with:
+        node-version: 26
+        cache: npm
+    - name: Install Rust toolchain
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustc --version
+    - name: Build
+      env:
+        KUMIE_VERSION_OVERRIDE: ${{ steps.v.outputs.label }}
+      run: |
+        npm ci --ignore-scripts
+        # Tauri のビルドは ui/dist を読むため、Rust より先に UI をビルドする
+        npm run build
+        cargo build --release --locked -p kumie-cli -p kumie-app
+        actual="$(target/release/kumie.exe --version | tr -d '\r')"
+        echo "kumie --version: $actual"
+        [ "$actual" = "$KUMIE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }
+    - name: Package
+      shell: pwsh
+      env:
+        FILE: ${{ steps.v.outputs.file }}
+      run: |
+        $dir = "pkg/" + [IO.Path]::GetFileNameWithoutExtension($env:FILE)
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        Copy-Item target/release/kumie.exe, target/release/kumie-app.exe, LICENSE -Destination $dir
+        Compress-Archive -Path "$dir/*" -DestinationPath $env:FILE
+        Get-Item $env:FILE | Format-List Name, Length
+    - name: Publish canary prerelease
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ steps.v.outputs.version }}
+        LABEL: ${{ steps.v.outputs.label }}
+        FILE: ${{ steps.v.outputs.file }}
+      run: |
+        node tools/release-body.cjs "$VERSION" "$TAG" "${{ github.repository }}" "$RUNNER_TEMP/body.md" --canary "$FILE" "$LABEL" "${{ github.sha }}"
+        # 前回の Canary の Release とタグを消してから、今回のコミットで作り直す
+        gh release delete "$TAG" --cleanup-tag --yes || echo "前回の Canary の Release はありません。"
+        git push origin ":refs/tags/$TAG" 2>/dev/null || true
+        gh release create "$TAG" "$FILE" --target "${{ github.sha }}" --prerelease --latest=false \
+          --title "Kumie Canary ${VERSION}-canary (build id: ${{ github.run_id }})" --notes-file "$RUNNER_TEMP/body.md"
