@@ -1,21 +1,21 @@
 # AGENTS.repo.md
 
-本リポジトリ（Soratree）固有の規則・例外を定める。`AGENTS.md` や `.claude/skills/` と食い違うときは本ファイルを優先する（`AGENTS.md` 4 章）。共有ファイルではないため他リポジトリへ持ち出さない。常時ロードされるため **20 KB 以下**に保つ。
+本リポジトリ（Kumie）固有の規則・例外を定める。`AGENTS.md` や `.claude/skills/` と食い違うときは本ファイルを優先する（`AGENTS.md` 4 章）。共有ファイルではないため他リポジトリへ持ち出さない。常時ロードされるため **20 KB 以下**に保つ。
 
 ## 1. リポジトリの概要
 
-- **Soratree（ソラツリー）**: 人間と AI エージェントのための、軽量な Git Worktree オーケストレーター。ベアリポジトリ（`.bare`）とパーシャルクローン（`--filter=blob:none`）、スパースチェックアウト（Cone モード）で必要最小限のコンテキストだけを切り出し、複数エージェントの並行作業を 3 ペイン UI で一望できるようにする。
+- **Kumie（クミエ）**: 「精密に組み上げ、協働を編む構造の枝」をコンセプトとする、人間と AI エージェントのための Git Worktree オーケストレーター。ベアリポジトリ（`.bare`）とパーシャルクローン（`--filter=blob:none`）、スパースチェックアウト（Cone モード）で必要最小限のコンテキストだけを切り出し、複数エージェントの並行作業を 3 ペイン UI で一望できるようにする。
 - 当面は**スタンドアロンアプリ**として開発する。Web 版・クラウド版（リモート Worktree 連携）は将来の拡張とし、現時点では扱わない。
-- 名称・コンセプトの正は [doc/0.DTP/product-name-concept.md](doc/0.DTP/product-name-concept.md)。CLI コマンドは `soratree`、アプリ名は `Soratree`、メタデータ格納先は `.soratree/`。
-- **技術スタック**: Node.js（TypeScript）の CLI ＋ローカル Web UI（React・Vite・Tailwind CSS）。CLI を優先し、UI は `soratree ui` が起動するローカル API サーバー経由でコアを使う。根拠と採らなかった案（Tauri 等）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 1.1。
+- 名称・コンセプトの正は [doc/0.DTP/product-name-concept.md](doc/0.DTP/product-name-concept.md)。CLI コマンドは `kumie`、アプリ名は `Kumie`、メタデータ格納先は `.kumie/`。
+- **技術スタック**: Node.js（TypeScript）の CLI ＋ローカル Web UI（React・Vite・Tailwind CSS）。CLI を優先し、UI は `kumie ui` が起動するローカル API サーバー経由でコアを使う。根拠と採らなかった案（Tauri 等）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 1.1。
 - 対象 OS は Windows・macOS・Linux。Windows ではシンボリックリンク・ジャンクションを作らない（掲示板へは文脈ファイルの絶対パスと CLI で到達する）。
-- 対象プロジェクトのディレクトリ構成（Soratree が管理する側）:
+- 対象プロジェクトのディレクトリ構成（Kumie が管理する側）:
 
   ```text
   <project-root>/
   ├── .bare/          # ベアリポジトリ本体
   ├── .shared-board/  # ローカル共有掲示板（Git 管理外。Orphan ブランチとは別の手段）
-  ├── .soratree/      # Soratree のメタデータ・設定
+  ├── .kumie/         # Kumie のメタデータ・設定
   └── worktrees/      # 各作業環境（wt-<種別>-<名前>/）
   ```
 
@@ -38,16 +38,16 @@
 
 - **シェル経由のファイル書き込み禁止（厳守）**: ファイル作成・編集・追記・置換、コミットメッセージ・PR/Issue 本文の作成は**必ずエディタ系ツールで行う**。ヒアドキュメント、`node -e`、Python/sed 文字列埋め込みでの書き換えを禁止する（コミット・PR/Issue は一時ファイルへ書いて `git commit -F` / `--body-file` で渡す）。
 - **Markdown 表整形**: `node agents-support-tools/md-table-align/align-tables.cjs <ファイル>` を使用。
-- ビルド・検証のコマンド: `npm run build`、`npm run typecheck`、`npm test`（ビルドを含む。E2E 以外）、`npm run test:e2e`（`npm test` の後。Chromium の場所は `SORATREE_E2E_CHROMIUM` で指定可）。部分実行と出力先は [doc/4.test_spec/README.md](doc/4.test_spec/README.md)。
+- ビルド・検証のコマンド: `npm run build`、`npm run typecheck`、`npm test`（ビルドを含む。E2E 以外）、`npm run test:e2e`（`npm test` の後。Chromium の場所は `KUMIE_E2E_CHROMIUM` で指定可）。部分実行と出力先は [doc/4.test_spec/README.md](doc/4.test_spec/README.md)。
 - ソースの構成と依存の向き（`src/core` ← `src/cli`・`src/server`、`ui/` は API 経由）は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 2 章を正とし、ファイルを足したら同章を更新する。
 - `agents-support-tools/` 等の補助スクリプトは CommonJS（`.cjs`）。
 
 ## 4. 版番号とリリース（`AGENTS.md` 1.9・`release` スキルの例外）
 
 - 製品の版番号は当面 `0.y.z` に保ち、`1.0.0`（正式リリース）にはしない。版管理ファイルは `package.json` の `version` とし、`README.md`・`README.en.md` の Version 表記を合わせる。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
-- `soratree --version` は開発中のビルドで `X.Y.Z`、リリースビルドで `X.Y.Z (build id: <run_id>)` を表示する（CI が `SORATREE_VERSION_OVERRIDE` で注入）。
-- 配布は **GitHub Release に付けた `soratree-<版>.tgz`**（ダウンロードして `npm install -g` で入れる）のみ。npm 12 は Git・URL 指定のインストールを既定で拒否するため、ファイルから入れる形にしている。GitHub Pages・Web デプロイ（`deploy.yml`）・npm への公開は行わない。
-- ワークフローは CI（`ci.yml`）、Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）、リリース（`release.yml`）を導入済み。`release/vX.Y.Z` の PR を `/self-approve` で `main` へ進めると `release.yml` がタグ `soratree-vX.Y.Z`・GitHub Release を作る。手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)。
+- `kumie --version` は開発中のビルドで `X.Y.Z`、リリースビルドで `X.Y.Z (build id: <run_id>)` を表示する（CI が `KUMIE_VERSION_OVERRIDE` で注入）。
+- 配布は **GitHub Release に付けた `kumie-<版>.tgz`**（ダウンロードして `npm install -g` で入れる）のみ。npm 12 は Git・URL 指定のインストールを既定で拒否するため、ファイルから入れる形にしている。GitHub Pages・Web デプロイ（`deploy.yml`）・npm への公開は行わない。
+- ワークフローは CI（`ci.yml`）、Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）、リリース（`release.yml`）を導入済み。`release/vX.Y.Z` の PR を `/self-approve` で `main` へ進めると `release.yml` がタグ `kumie-vX.Y.Z`・GitHub Release を作る。手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)。
 - GitHub の **Immutable releases は有効にしない**（ユーザーの指示）。
 - `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`（Linux で型検査・`npm test`・E2E）。`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない。
 - `test-windows`（Windows で `npm test`）は必須チェックではない。`canary` から `main` へ昇格する前に、成功していることを確認する。
@@ -57,7 +57,7 @@
 - 当面関係者はユーザー本人のみ。`main` を基点に `feature/*` / `fix/*` で作業し、`branch-strategy` スキルの Canary / Official の 2 段階運用を使う。デプロイがないため、Canary 検証は「`canary` への PR で CI を通す」ことを指し、テスト用 URL へのデプロイは行わない。
 - `canary` 昇格 PR（`main` 向け・オーナー作成・Draft でない）は CI 通過後に `canary-auto-merge.yml` が自動で FF マージして `canary` を削除する。`release/vX.Y.Z` の PR はオーナーが `/self-approve` とコメントして FF マージする。
 - ツール別ブランチ名は、Claude Code が `feature/Claude-Code-<変更内容>`、Antigravity（Gemini）が `feature/Gemini-<変更内容>`（ケバブケース）とする。
-- エージェント間の引き継ぎは `agent-notes/<対象>` の Orphan ブランチ（`AGENTS.md` 3 章）を使う。これは Soratree が製品として扱う `.shared-board` の発想と同じ（実装上の混同に注意: 本ブランチは開発用、`.shared-board` は製品機能）。
+- エージェント間の引き継ぎは `agent-notes/<対象>` の Orphan ブランチ（`AGENTS.md` 3 章）を使う。これは Kumie が製品として扱う `.shared-board` の発想と同じ（実装上の混同に注意: 本ブランチは開発用、`.shared-board` は製品機能）。
 
 ## 6. 設計上の前提（製品仕様の確定までの指針）
 

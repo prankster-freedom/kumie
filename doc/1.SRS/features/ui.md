@@ -1,12 +1,12 @@
 ---
-title: Soratree 要求仕様 画面（UI）
+title: Kumie 要求仕様 画面（UI）
 description: 3 ペインのダッシュボード、新規 Worktree ウィザード、コピー操作の機能要求。
-tags: ["Soratree", "SRS", "UI"]
+tags: ["Kumie", "SRS", "UI"]
 ---
 
 # 要求仕様: 画面（UI）
 
-全体は [1.SRS.md](../../1.SRS.md) を参照。画面は `soratree ui` で起動するローカル Web UI とし、ブラウザで開く。配色はダークモード前提のディープスカイ（藍）とクリアシアンのアクセント（[product-name-concept.md](../../0.DTP/product-name-concept.md)）。
+全体は [1.SRS.md](../../1.SRS.md) を参照。画面は `kumie ui` で起動するローカル Web UI とし、ブラウザで開く。配色はダークモード前提のディープスカイ（藍）とクリアシアンのアクセント（[product-name-concept.md](../../0.DTP/product-name-concept.md)）。
 
 ## FR-050 3 ペインのダッシュボード
 
@@ -29,4 +29,4 @@ tags: ["Soratree", "SRS", "UI"]
 ## FR-052 ワンクリックのコピー
 
 - Worktree のパスをコピーする。
-- エージェントに渡す文脈（文脈ファイルの内容、または「`<パス>/.soratree-context.md` を読んでから作業して」という短い指示）をコピーする。
+- エージェントに渡す文脈（文脈ファイルの内容、または「`<パス>/.kumie-context.md` を読んでから作業して」という短い指示）をコピーする。

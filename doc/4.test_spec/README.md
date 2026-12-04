@@ -1,7 +1,7 @@
 ---
-title: Soratree テスト仕様 目次
-description: Soratree のテスト仕様一覧と、自動テストの実行方法・部分実行・出力先。
-tags: ["Soratree", "テスト仕様", "E2E", "単体テスト"]
+title: Kumie テスト仕様 目次
+description: Kumie のテスト仕様一覧と、自動テストの実行方法・部分実行・出力先。
+tags: ["Kumie", "テスト仕様", "E2E", "単体テスト"]
 ---
 
 # テスト仕様 目次
@@ -20,11 +20,11 @@ tags: ["Soratree", "テスト仕様", "E2E", "単体テスト"]
 | :--------------- | :---------------------------------------------------------------- |
 | 初期設定         | `npm install` と `npx playwright install chromium`                |
 | 全体（E2E 以外） | `npm test`（前処理 `pretest` でビルドとテストのコンパイルを行う） |
-| E2E              | `npm run test:e2e`（`npm test` の後に実行する。別の場所の Chromium を使うときは `SORATREE_E2E_CHROMIUM=<実行ファイル>`） |
+| E2E              | `npm run test:e2e`（`npm test` の後に実行する。別の場所の Chromium を使うときは `KUMIE_E2E_CHROMIUM=<実行ファイル>`） |
 | 部分実行         | `node --test --test-name-pattern="TC-SPC-00[34]" "build-test/test/*.test.js"`（TC ID の正規表現で絞る） |
 | 型検査           | `npm run typecheck`                                               |
 
-- テストはテスト専用の Git リポジトリを OS の一時ディレクトリ（`SORATREE_TEST_TMP` で変更可）に作り、`file://` でパーシャル・ベアクローンする。ネットワークと GitHub には接続しない（`SORATREE_NO_GITHUB=1`）。
+- テストはテスト専用の Git リポジトリを OS の一時ディレクトリ（`KUMIE_TEST_TMP` で変更可）に作り、`file://` でパーシャル・ベアクローンする。ネットワークと GitHub には接続しない（`KUMIE_NO_GITHUB=1`）。
 - E2E の画面写真は `work/test/ui/`（git 管理外）に出す。
 - CI（`.github/workflows/ci.yml`）では、必須チェック `test` が Linux で型検査・全体・E2E を、`test-windows` が Windows で全体（E2E 以外）を実行する。
 

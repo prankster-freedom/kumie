@@ -1,7 +1,7 @@
 ---
-title: Soratree テスト仕様 CLI と API サーバー
-description: soratree CLI（配布物）と、ローカル API サーバーのテストケース。
-tags: ["Soratree", "テスト仕様", "CLI", "API"]
+title: Kumie テスト仕様 CLI と API サーバー
+description: kumie CLI（配布物）と、ローカル API サーバーのテストケース。
+tags: ["Kumie", "テスト仕様", "CLI", "API"]
 ---
 
 # テスト仕様: CLI と API サーバー（CLI・SRV）
@@ -26,7 +26,7 @@ tags: ["Soratree", "テスト仕様", "CLI", "API"]
 | `TC-CLI-004` | スパースの CLI         | Boundary             | `sparse tree`、変更のあるパスを外す `sparse set`、`--json`、`--stash` | 保護は終了コード 3 とパス一覧（JSON では `DIRTY_PATHS`）。`--stash` で適用 | 自動 | `FR-020`〜`023`       |
 | `TC-CLI-005` | 掲示板の CLI           | Behavior             | `board post`・`append`（標準入力）・`show`・`list`、外を指す名前   | 投稿者は Worktree の担当から付く。外は終了コード 2       | 自動     | `FR-040`                               |
 | `TC-CLI-006` | その他のコマンド       | Integration Contract | `remote`・`orphan`・`projects`・`remove`、プロジェクトの外         | 推測・閲覧・登録簿が正しく、存在しないものは終了コード 4 | 自動     | `FR-002`, `FR-012`, `FR-033`, `FR-042` |
-| `TC-CLI-007` | 版の表記の埋め込み     | Integration Contract | `dist` の写しに `SORATREE_VERSION_OVERRIDE` ありで `tools/stamp-version.cjs` を実行して `--version`、なしで再実行して `--version` | ありは `X.Y.Z (build id: …)` を表示。なしは `version.json` が消え、`package.json` の版を表示 | 自動 | `ARC-002` |
+| `TC-CLI-007` | 版の表記の埋め込み     | Integration Contract | `dist` の写しに `KUMIE_VERSION_OVERRIDE` ありで `tools/stamp-version.cjs` を実行して `--version`、なしで再実行して `--version` | ありは `X.Y.Z (build id: …)` を表示。なしは `version.json` が消え、`package.json` の版を表示 | 自動 | `ARC-002` |
 | `TC-SRV-001` | トークン               | Boundary             | トークンなし・誤り・正しいトークン                                 | 403・403・200                                            | 自動     | `NFR-004`, `ARC-012`                   |
 | `TC-SRV-002` | Host の検査            | Boundary             | ループバック以外の Host、`localhost`                               | 421、200                                                 | 自動     | `NFR-004`, `ARC-012`                   |
 | `TC-SRV-003` | Content-Type           | Boundary             | フォーム形式・JSON で変更系を送る                                  | 415、200                                                 | 自動     | `NFR-004`, `ARC-012`                   |

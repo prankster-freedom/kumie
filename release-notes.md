@@ -1,6 +1,6 @@
 # リリースノート
 
-Soratree の全版のリリースノートです。最新の 2 版は [README.md](README.md#リリースノート) にも載せています。（[English](release-notes.en.md)）
+Kumie の全版のリリースノートです。最新の 2 版は [README.md](README.md#リリースノート) にも載せています。（[English](release-notes.en.md)）
 
 ## 0.1.0（2026-12-04）
 

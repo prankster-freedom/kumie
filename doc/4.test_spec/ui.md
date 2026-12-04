@@ -1,7 +1,7 @@
 ---
-title: Soratree テスト仕様 画面
+title: Kumie テスト仕様 画面
 description: ローカル Web UI（3 ペイン、ウィザード、スパース、割り当て、掲示板、Orphan）の E2E テストケース。
-tags: ["Soratree", "テスト仕様", "UI", "E2E"]
+tags: ["Kumie", "テスト仕様", "UI", "E2E"]
 ---
 
 # テスト仕様: 画面（UI）

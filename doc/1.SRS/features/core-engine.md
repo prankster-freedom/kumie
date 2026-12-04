@@ -1,7 +1,7 @@
 ---
-title: Soratree 要求仕様 コアエンジン（REPO・WT・SPC）
+title: Kumie 要求仕様 コアエンジン（REPO・WT・SPC）
 description: リポジトリ初期化、Worktree 管理、スパースチェックアウトの詳細な機能要求と背景・根拠。
-tags: ["Soratree", "SRS", "REPO", "WT", "SPC"]
+tags: ["Kumie", "SRS", "REPO", "WT", "SPC"]
 ---
 
 # 要求仕様: コアエンジン（REPO・WT・SPC）
@@ -15,7 +15,7 @@ tags: ["Soratree", "SRS", "REPO", "WT", "SPC"]
 ├── .git            # ファイル。gitdir: ./.bare（ルートでも git コマンドが動くように）
 ├── .bare/          # ベアリポジトリ本体
 ├── .shared-board/  # ローカル共有掲示板（Git 管理外）
-├── .soratree/      # Soratree のメタデータ・設定・キャッシュ
+├── .kumie/      # Kumie のメタデータ・設定・キャッシュ
 └── worktrees/      # 各作業環境（wt-<名前>/）
 ```
 
@@ -23,30 +23,30 @@ tags: ["Soratree", "SRS", "REPO", "WT", "SPC"]
 
 ### FR-001 プロジェクト初期化
 
-- `soratree init <url> [dir]` で次を行う。
+- `kumie init <url> [dir]` で次を行う。
   1. `git clone --bare --filter=blob:none <url> <dir>/.bare`
   2. `remote.origin.fetch` に `+refs/heads/*:refs/remotes/origin/*` を設定してフェッチする。
-  3. `.shared-board/`・`.soratree/`・`worktrees/` とルートの `.git` ファイルを作る。
-  4. `.bare/info/exclude` に Soratree が Worktree に置くファイル（文脈ファイル、掲示板リンク）を登録する。
+  3. `.shared-board/`・`.kumie/`・`worktrees/` とルートの `.git` ファイルを作る。
+  4. `.bare/info/exclude` に Kumie が Worktree に置くファイル（文脈ファイル、掲示板リンク）を登録する。
   5. プロジェクトを登録簿（FR-002）に追加する。
 - 既に `.bare` があるディレクトリを指定したときは、クローンせずに 2〜5 だけを行う（既存プロジェクトの取り込み）。
 - **背景・根拠**: ベアクローンの既定ではリモートブランチを追跡しないため、2 の設定がないと `git fetch` で `origin/*` が更新されない。ルートの `.git` ファイルは、利用者がプロジェクトのルートで `git` を打ったときにも同じリポジトリを指すようにするため。
 
 ### FR-002 プロジェクトの登録と一覧
 
-- 登録簿は利用者のホーム（`~/.soratree/projects.json`、環境変数 `SORATREE_HOME` で変更可）に置き、プロジェクトのパスと表示名を持つ。
-- `soratree projects` で一覧、`soratree projects add <dir>` / `remove <dir>` で登録・解除する。
+- 登録簿は利用者のホーム（`~/.kumie/projects.json`、環境変数 `KUMIE_HOME` で変更可）に置き、プロジェクトのパスと表示名を持つ。
+- `kumie projects` で一覧、`kumie projects add <dir>` / `remove <dir>` で登録・解除する。
 - CLI は登録簿を使わなくても、カレントディレクトリから上位へ `.bare` を探してプロジェクトを特定できる（`--root` で明示も可）。
 
 ### FR-003 フェッチ
 
-- `soratree fetch` で `git fetch --prune origin` を行う。Worktree 作成（FR-011）とリモート作業の推測（FR-033）の前に使う。
+- `kumie fetch` で `git fetch --prune origin` を行う。Worktree 作成（FR-011）とリモート作業の推測（FR-033）の前に使う。
 
 ## 3. WT: Worktree 管理
 
 ### FR-010 Worktree 一覧と Git 状態
 
-各 Worktree について次を取得する（`soratree list`）。
+各 Worktree について次を取得する（`kumie list`）。
 
 | 項目           | 内容                                                                 |
 | :------------- | :------------------------------------------------------------------- |
@@ -58,11 +58,11 @@ tags: ["Soratree", "SRS", "REPO", "WT", "SPC"]
 | スパース対象   | Cone モードの対象ディレクトリ一覧（スパースでなければ「全体」）      |
 | 割り当て       | FR-030 のメタデータ                                                  |
 
-- `worktrees/` 以外に作られた Worktree も一覧に含める（Soratree 外で作られたものを見落とさないため）。
+- `worktrees/` 以外に作られた Worktree も一覧に含める（Kumie 外で作られたものを見落とさないため）。
 
 ### FR-011 Worktree 作成
 
-- `soratree add <name> [--branch <b>] [--base <ref>] [--sparse <dir,...>] [--assignee ..] [--task ..] [--note ..] [--link-board]`
+- `kumie add <name> [--branch <b>] [--base <ref>] [--sparse <dir,...>] [--assignee ..] [--task ..] [--note ..] [--link-board]`
 - ブランチの決め方:
   - `--branch` のローカルブランチがあればそれを使う。
   - なければ `origin/<branch>` を追跡する新しいローカルブランチを作る。
@@ -74,7 +74,7 @@ tags: ["Soratree", "SRS", "REPO", "WT", "SPC"]
 
 ### FR-012 Worktree 削除
 
-- `soratree remove <name> [--force]`。未コミット変更があれば `--force` なしでは削除しない（NFR-005）。削除時はメタデータも消す。
+- `kumie remove <name> [--force]`。未コミット変更があれば `--force` なしでは削除しない（NFR-005）。削除時はメタデータも消す。
 
 ## 4. SPC: スパースチェックアウト
 
@@ -94,7 +94,7 @@ tags: ["Soratree", "SRS", "REPO", "WT", "SPC"]
 
 ### FR-022 スパース適用
 
-- `soratree sparse set <name> <dir...>` で `git sparse-checkout set --cone <dir...>` を実行する。`soratree sparse disable <name>` で全体に戻す。`soratree sparse list <name>` で現在の対象を表示する。
+- `kumie sparse set <name> <dir...>` で `git sparse-checkout set --cone <dir...>` を実行する。`kumie sparse disable <name>` で全体に戻す。`kumie sparse list <name>` で現在の対象を表示する。
 - Cone モードでは、ルート直下のファイルは常にチェックアウトされる（Git の仕様）。画面と出力でその旨を示す。
 
 ### FR-023 未コミット変更の保護
