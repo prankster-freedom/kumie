@@ -11,7 +11,8 @@ if (!version || !tag || !repo || !out) {
   process.exit(2);
 }
 
-const file = `kumie-${version}.tgz`;
+const file = `kumie-${version}-windows-x64.zip`;
+const dir = `$env:LOCALAPPDATA\\Programs\\Kumie`;
 const url = `https://github.com/${repo}/releases/download/${tag}/${file}`;
 
 /** `## <版>（日付）` から次の `## ` の手前までを取り出す */
@@ -31,21 +32,23 @@ if (!ja) {
 }
 const en = section('release-notes.en.md');
 
+// 展開して PATH に加える手順（PowerShell）。kumie.exe と kumie-app.exe は同じフォルダに置く（kumie ui が隣のアプリを起動するため）
+const install = [
+  '```powershell',
+  `Invoke-WebRequest ${url} -OutFile ${file}`,
+  `Expand-Archive .\\${file} -DestinationPath "${dir}" -Force`,
+  `[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";${dir}", 'User')`,
+  '```',
+];
+
 const headerEn = [
   '## How to install',
   '',
-  `Download [**${file}**](${url}) and install it with npm (Git 2.38+ and Node.js 22+ are required).`,
+  `Windows (x64) only. Download [**${file}**](${url}), extract it, and add the folder to \`PATH\` (Git 2.38+ and the Microsoft Edge WebView2 Runtime are required; Windows 11 includes WebView2).`,
   '',
-  '```powershell',
-  `Invoke-WebRequest ${url} -OutFile ${file}`,
-  `npm install -g .\\${file}`,
-  '```',
+  ...install,
   '',
-  '```bash',
-  `curl -fLO ${url}`,
-  `npm install -g ./${file}`,
-  '```',
-  '',
+  '- Open a new terminal, then run `kumie ui` in a project folder to start the desktop app.',
   `- \`kumie --version\` shows \`${version} (build id: <run_id>)\`.`,
   `- \`Source code (zip / tar.gz)\` below is the developer repository. Please use **\`${file}\`**.`,
   '',
@@ -54,18 +57,11 @@ const headerEn = [
 const headerJa = [
   '## インストール方法',
   '',
-  `[**${file}**](${url}) をダウンロードし、npm でインストールしてください（Git 2.38 以降と Node.js 22 以降が必要です）。`,
+  `Windows（x64）専用です。[**${file}**](${url}) をダウンロードして展開し、そのフォルダを \`PATH\` に加えてください（Git 2.38 以降と Microsoft Edge WebView2 ランタイムが必要です。Windows 11 には WebView2 が入っています）。`,
   '',
-  '```powershell',
-  `Invoke-WebRequest ${url} -OutFile ${file}`,
-  `npm install -g .\\${file}`,
-  '```',
+  ...install,
   '',
-  '```bash',
-  `curl -fLO ${url}`,
-  `npm install -g ./${file}`,
-  '```',
-  '',
+  '- 新しいターミナルを開き、プロジェクトのフォルダで `kumie ui` を実行するとデスクトップアプリが起動します。',
   `- \`kumie --version\` で \`${version} (build id: <run_id>)\` と表示されます。`,
   `- 下部の \`Source code (zip / tar.gz)\` は開発者向けのリポジトリ全体です。利用者は **\`${file}\`** をお使いください。`,
   '',

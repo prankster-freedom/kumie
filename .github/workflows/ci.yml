@@ -33,39 +33,46 @@ jobs:
           status=1
         fi
         exit $status
+  # 対象 OS は Windows のみ（SRS 1.2・NFR-001）のため、Windows で型検査・UI のビルド・clippy・テスト・E2E・アプリのビルドを行う。
   # ワークフローやジョブをスキップすると必須チェック test が待機のままになるため、ステップ単位でスキップする
   test:
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
     steps:
     - uses: actions/checkout@v7.0.1
     - uses: actions/setup-node@v7.2.0
       with:
         node-version: 26
         cache: npm
-    # 依存のインストールスクリプトは不要（ビルドは pretest で行う）
+    - name: Install Rust toolchain
+      run: |
+        rustup toolchain install stable --profile minimal --component clippy
+        rustup default stable
+        rustc --version
+    - uses: Swatinem/rust-cache@v2
+    # 依存のインストールスクリプトは不要
     - name: Install dependencies
       run: npm ci --ignore-scripts
     - name: Type check
       run: npm run typecheck
-    # ビルド、コア・CLI・API サーバーのテスト（doc/4.test_spec/）
+    # Tauri のビルドは ui/dist を読むため、Rust より先に UI をビルドする
+    - name: Build UI
+      run: npm run build
+    - name: Clippy
+      run: cargo clippy --workspace --all-targets -- -D warnings
+    # CLI・デスクトップアプリ（kumie-app.exe）がリンクまで通ることを確かめる
+    - name: Build workspace
+      run: cargo build --workspace
+    # コア・IPC・CLI のテスト（doc/4.test_spec/）
     - name: Unit and integration tests
-      run: npm test
+      run: cargo test --workspace
     - name: Install Chromium for E2E
-      run: npx playwright install --with-deps chromium
+      run: npx playwright install chromium
     - name: UI E2E tests
       run: npm run test:e2e
-  # Windows での動作確認（NFR-001）。必須チェック（lint・test）ではないため、昇格前に結果を確認する
-  test-windows:
-    timeout-minutes: 30
-    runs-on: windows-latest
-    steps:
-    - uses: actions/checkout@v7.0.1
-    - uses: actions/setup-node@v7.2.0
-      with:
-        node-version: 26
-        cache: npm
-    - name: Install dependencies
-      run: npm ci --ignore-scripts
-    - name: Unit and integration tests
-      run: npm test
