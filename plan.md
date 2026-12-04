@@ -3,8 +3,9 @@
 - 対象リポジトリ: https://github.com/prankster-freedom/kumie
 - 作業ブランチ: `feature/Gemini-tauri-v2-redesign`（`main` の 18ea26e から分岐。7 コミット）
 - カナリー検証の PR: https://github.com/prankster-freedom/kumie/pull/7（`feature/Gemini-tauri-v2-redesign` → `canary`）。Windows CI 通過、`canary` へ FF で統合済み（マージ済み）
-- `canary`: ffb2fba（作業ブランチと同じ）。`main` は 18ea26e のまま（ユーザーの指示で `main` には入れない）
-- 最終更新: 2026-12-05 02:08 JST
+- Canary のプレリリース: PR #8（`canary-release.yml` の追加）を CI 通過後に統合。https://github.com/prankster-freedom/kumie/releases/tag/kumie-canary に `kumie-0.1.0-canary-windows-x64.zip`（`kumie.exe`・`kumie-app.exe`・`LICENSE`）。版の表記 `0.1.0-canary (build id: 47385952336)` を CI で確認済み
+- `canary`: 4d03a0e（作業ブランチと同じ）。`main` は 18ea26e のまま（ユーザーの指示で `main` には入れない）
+- 最終更新: 2026-12-05 02:30 JST
 - 進め方の正: `AGENTS.md`・`AGENTS.repo.md`・`doc/1.SRS.md`・`doc/2.ARCHITECTURE.md`・`doc/4.test_spec/`
 
 ## ユーザーの確定方針
