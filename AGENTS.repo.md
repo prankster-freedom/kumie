@@ -45,15 +45,15 @@
 ## 4. 版番号とリリース（`AGENTS.md` 1.9・`release` スキルの例外）
 
 - 製品の版番号は当面 `0.y.z` に保ち、`1.0.0`（正式リリース）にはしない。版管理ファイルは `Cargo.toml` の `[workspace.package] version`（`Cargo.lock` も追従）とし、`README.md`・`README.en.md` の Version 表記を合わせる。`package.json` は UI の開発用で版を持たない。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
-- `kumie --version` とアプリの画面は、開発中のビルドで `X.Y.Z`、リリースビルドで `X.Y.Z (build id: <run_id>)` を表示する（CI が `KUMIE_VERSION_OVERRIDE` をビルド時に渡し、`build.rs` が埋め込む）。
-- 配布は **GitHub Release に付けた `kumie-<版>-windows-x64.zip`**（`kumie.exe`・`kumie-app.exe` を含む。展開して `PATH` に加える）のみ。GitHub Pages・Web デプロイ（`deploy.yml`）・npm・crates.io への公開は行わない。
-- ワークフローは CI（`ci.yml`）、Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）、リリース（`release.yml`）を導入済み。`release/vX.Y.Z` の PR を `/self-approve` で `main` へ進めると `release.yml` がタグ `kumie-vX.Y.Z`・GitHub Release を作る。手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)。
+- `kumie --version` とアプリの画面は、開発中のビルドで `X.Y.Z`、リリースビルドで `X.Y.Z (build id: <run_id>)`、Canary ビルドで `X.Y.Z-canary (build id: <run_id>)` を表示する（CI が `KUMIE_VERSION_OVERRIDE` をビルド時に渡し、`build.rs` が埋め込む）。
+- 配布は **GitHub Release に付けた `kumie-<版>-windows-x64.zip`**（`kumie.exe`・`kumie-app.exe` を含む。展開して `PATH` に加える）のみ。検証用に、`canary` の最新ビルドをプレリリース「Kumie Canary」（タグ `kumie-canary`。push のたびに作り直す）に `kumie-<版>-canary-windows-x64.zip` として置く（ユーザーの指示）。GitHub Pages・Web デプロイ（`deploy.yml`）・npm・crates.io への公開は行わない。
+- ワークフローは CI（`ci.yml`）、Canary 運用の自動マージ（`canary-auto-merge.yml`・`self-approve.yml`）、リリース（`release.yml`）、Canary のプレリリース（`canary-release.yml`。`canary` への push で起動）を導入済み。`release/vX.Y.Z` の PR を `/self-approve` で `main` へ進めると `release.yml` がタグ `kumie-vX.Y.Z`・GitHub Release を作る。手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)。
 - GitHub の **Immutable releases は有効にしない**（ユーザーの指示）。
 - `ci.yml` の必須チェックは `lint`（BOM・ゼロ幅文字・制御文字の検出）と `test`（Windows で型検査・UI のビルド・`cargo clippy`・`cargo test --workspace`・E2E・アプリのビルド）。`canary-auto-merge.yml`・`self-approve.yml` はこの 2 つのチェック名を参照するため、名前は変えない。
 
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 
-- 当面関係者はユーザー本人のみ。`main` を基点に `feature/*` / `fix/*` で作業し、`branch-strategy` スキルの Canary / Official の 2 段階運用を使う。デプロイがないため、Canary 検証は「`canary` への PR で CI を通す」ことを指し、テスト用 URL へのデプロイは行わない。
+- 当面関係者はユーザー本人のみ。`main` を基点に `feature/*` / `fix/*` で作業し、`branch-strategy` スキルの Canary / Official の 2 段階運用を使う。デプロイがないため、Canary 検証は「`canary` への PR で CI を通し、`canary` へ FF で統合する」ことを指し、テスト用 URL へのデプロイは行わない。統合（push）すると `canary-release.yml` が Canary のプレリリースを作り直す。
 - `canary` 昇格 PR（`main` 向け・オーナー作成・Draft でない）は CI 通過後に `canary-auto-merge.yml` が自動で FF マージして `canary` を削除する。`release/vX.Y.Z` の PR はオーナーが `/self-approve` とコメントして FF マージする。
 - ツール別ブランチ名は、Claude Code が `feature/Claude-Code-<変更内容>`、Antigravity（Gemini）が `feature/Gemini-<変更内容>`（ケバブケース）とする。
 - エージェント間の引き継ぎは `agent-notes/<対象>` の Orphan ブランチ（`AGENTS.md` 3 章）を使う。これは Kumie が製品として扱う `.shared-board` の発想と同じ（実装上の混同に注意: 本ブランチは開発用、`.shared-board` は製品機能）。
