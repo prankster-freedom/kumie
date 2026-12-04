@@ -162,4 +162,16 @@ fn tc_ipc_006_app_capabilities_and_csp() {
     assert!(!rest.contains("http:") && !rest.contains("https:") && !rest.contains("unsafe-eval"), "外部・eval を許さない: {csp}");
     assert!(conf.get("version").is_none(), "版は Cargo.toml を正とする");
     assert_eq!(conf["app"]["withGlobalTauri"], json!(false));
+    // 配布用のビルドは UI を埋め込む（custom-protocol なしだと開発サーバーを読みに行き、画面が出ない）
+    let manifest = fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    assert!(manifest.contains("custom-protocol = [\"tauri/custom-protocol\"]"));
+    let workflows = dir.join("../.github/workflows");
+    for wf in ["release.yml", "canary-release.yml"] {
+        let text = fs::read_to_string(workflows.join(wf)).unwrap();
+        let builds: Vec<&str> = text.lines().filter(|l| l.contains("cargo build") && l.contains("kumie-app")).collect();
+        assert!(!builds.is_empty(), "{wf} がアプリをビルドする");
+        for line in builds {
+            assert!(line.contains("--features kumie-app/custom-protocol"), "{wf}: {line}");
+        }
+    }
 }

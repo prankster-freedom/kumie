@@ -48,7 +48,8 @@ jobs:
         npm ci --ignore-scripts
         # Tauri のビルドは ui/dist を読むため、Rust より先に UI をビルドする
         npm run build
-        cargo build --release --locked -p kumie-cli -p kumie-app
+        # custom-protocol を付けないと UI が埋め込まれず、アプリが開発サーバー（localhost:5173）を読みに行く
+        cargo build --release --locked -p kumie-cli -p kumie-app --features kumie-app/custom-protocol
         actual="$(target/release/kumie.exe --version | tr -d '\r')"
         echo "kumie --version: $actual"
         [ "$actual" = "$KUMIE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }

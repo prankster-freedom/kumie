@@ -12,6 +12,12 @@ publish = false
 name = "kumie-app"
 path = "src/main.rs"
 
+[features]
+# 配布用のビルドで必ず付ける。付けると ui/dist を実行ファイルに埋め込み、付けないと開発用に
+# tauri.conf.json の devUrl（Vite の開発サーバー）を読みに行く（tauri build は自動で付けるが、
+# cargo build を直接使うときは --features custom-protocol が要る。2.ARCHITECTURE.md 4 章）
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
