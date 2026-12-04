@@ -1,0 +1,265 @@
+//! プロジェクト単位の操作の入口（ARC-001）。CLI と IPC はこの型だけを使う。
+
+use crate::board::Board;
+use crate::context::{ContextInput, WorktreeContext, render_context, write_context_file};
+use crate::error::{KumieError, Result};
+use crate::github::{GitHubRepo, parse_github_url, task_url};
+use crate::metadata::{MetadataStore, validate_meta};
+use crate::project::{Project, open_project};
+use crate::remote::{infer_agent, list_orphans, orphan_files, orphan_show, remote_work};
+use crate::sparse::{ApplyOptions, get_tree, apply_sparse};
+use crate::types::{CONTEXT_FILE, RemoteBranch, RemoteWork, TreeInfo, WorktreeInfo, WorktreeMeta};
+use crate::util::{parse_time, path_str, real_path};
+use crate::worktree::{AddOptions, GitState, add_worktree, git_state, is_managed, raw_worktrees, remove_worktree};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::OnceLock;
+
+/// GitHub の補完を使うか（`KUMIE_NO_GITHUB=1` で使わない）
+pub fn github_enabled_by_env() -> bool {
+    std::env::var("KUMIE_NO_GITHUB").map(|v| v != "1").unwrap_or(true)
+}
+
+/// 新しい Worktree の作成指定（FR-011）
+#[derive(Debug, Clone, Default)]
+pub struct NewWorktree {
+    pub name: String,
+    pub branch: Option<String>,
+    pub base: Option<String>,
+    pub sparse: Vec<String>,
+    pub meta: WorktreeMeta,
+}
+
+/// ツリーの対象（FR-020）
+#[derive(Debug, Clone, Default)]
+pub struct TreeQuery {
+    pub reference: Option<String>,
+    pub worktree: Option<String>,
+}
+
+/// プロジェクトの概要（UI の表示用）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectInfo {
+    pub name: String,
+    pub root: String,
+    pub board_dir: String,
+    pub default_branch: String,
+    pub remote_url: Option<String>,
+    pub github: Option<GitHubRepo>,
+}
+
+pub struct Kumie {
+    pub project: Project,
+    pub meta: MetadataStore,
+    pub board: Board,
+    use_github: bool,
+    gh_cache: OnceLock<Option<GitHubRepo>>,
+}
+
+impl Kumie {
+    pub fn new(project: Project) -> Self {
+        Kumie {
+            meta: MetadataStore::new(&project.meta_dir),
+            board: Board::new(&project.board_dir),
+            project,
+            use_github: github_enabled_by_env(),
+            gh_cache: OnceLock::new(),
+        }
+    }
+
+    pub fn open(start: &Path) -> Result<Self> {
+        Ok(Kumie::new(open_project(start)?))
+    }
+
+    /// GitHub API によるサイズ補完を使うか
+    pub fn with_github(mut self, enabled: bool) -> Self {
+        self.use_github = enabled;
+        self
+    }
+
+    pub fn github(&self) -> Option<&GitHubRepo> {
+        self.gh_cache.get_or_init(|| parse_github_url(self.project.remote_url().as_deref())).as_ref()
+    }
+
+    pub fn info(&self) -> Result<ProjectInfo> {
+        Ok(ProjectInfo {
+            name: self.project.name(),
+            root: path_str(&self.project.root),
+            board_dir: path_str(&self.project.board_dir),
+            default_branch: self.project.default_branch()?,
+            remote_url: self.project.remote_url(),
+            github: self.github().cloned(),
+        })
+    }
+
+    /// FR-010
+    pub fn list(&self) -> Result<Vec<WorktreeInfo>> {
+        let raws = raw_worktrees(&self.project)?;
+        let meta_file = self.meta.read()?;
+        // Worktree ごとの git の実行は並行して行う
+        let states: Vec<Result<GitState>> = std::thread::scope(|s| {
+            let handles: Vec<_> = raws
+                .iter()
+                .map(|w| s.spawn(move || if w.missing { Ok(GitState::default()) } else { git_state(&w.path) }))
+                .collect();
+            handles.into_iter().map(|h| h.join().expect("git_state thread panicked")).collect()
+        });
+        raws.iter()
+            .zip(states)
+            .map(|(w, st)| {
+                let st = st?;
+                let name = w.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let meta = meta_file.worktrees.get(&name).cloned().unwrap_or_default();
+                let last_updated_at = [st.last_commit_at.clone(), meta.updated_at.clone()]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|t| parse_time(&t).map(|d| (d, t)))
+                    .max_by_key(|(d, _)| *d)
+                    .map(|(_, t)| t);
+                Ok(WorktreeInfo {
+                    managed: is_managed(&self.project, &w.path),
+                    path: path_str(&w.path),
+                    branch: w.branch.clone(),
+                    head: w.head.clone(),
+                    missing: w.missing,
+                    dirty: st.dirty,
+                    ahead: st.ahead,
+                    behind: st.behind,
+                    upstream: st.upstream,
+                    sparse: st.sparse,
+                    last_commit_at: st.last_commit_at,
+                    last_updated_at,
+                    meta,
+                    context_file: path_str(&w.path.join(CONTEXT_FILE)),
+                    name,
+                })
+            })
+            .collect()
+    }
+
+    pub fn get(&self, name: &str) -> Result<WorktreeInfo> {
+        self.list()?
+            .into_iter()
+            .find(|w| w.name == name)
+            .ok_or_else(|| KumieError::not_found(format!("Worktree が見つかりません: {name}")))
+    }
+
+    /// `dir` を含む Worktree（FR-031: エージェントが自分の Worktree を特定する）
+    pub fn worktree_at(&self, dir: &Path) -> Result<WorktreeInfo> {
+        let abs = real_path(dir);
+        self.list()?
+            .into_iter()
+            .filter(|w| abs.starts_with(Path::new(&w.path)))
+            .max_by_key(|w| w.path.len())
+            .ok_or_else(|| KumieError::not_found(format!("Worktree の中ではありません: {}", path_str(&abs))))
+    }
+
+    /// FR-011
+    pub fn add(&self, opts: NewWorktree) -> Result<WorktreeInfo> {
+        // 作業主体の指定がなければ、ブランチ名から推測する（FR-033 と同じ規則）。推測できなければ human
+        let branch_or_name = opts.branch.as_deref().map(str::trim).filter(|b| !b.is_empty()).unwrap_or(&opts.name);
+        let inferred = infer_agent(branch_or_name).unwrap_or("human");
+        let given = &opts.meta;
+        let meta = WorktreeMeta {
+            assignee: Some(given.assignee.clone().unwrap_or_else(|| inferred.to_string())),
+            environment: Some(given.environment.clone().unwrap_or_else(|| "local".into())),
+            status: Some(given.status.clone().unwrap_or_else(|| "active".into())),
+            task: given.task.clone(),
+            note: given.note.clone(),
+            updated_at: None,
+        };
+        validate_meta(&meta)?;
+        add_worktree(
+            &self.project,
+            &AddOptions { name: opts.name.clone(), branch: opts.branch, base: opts.base, sparse: opts.sparse },
+        )?;
+        self.meta.update(&opts.name, &meta)?;
+        self.refresh_context(&opts.name)?;
+        self.get(&opts.name)
+    }
+
+    /// FR-012
+    pub fn remove(&self, name: &str, force: bool) -> Result<()> {
+        let wt = self.get(name)?;
+        remove_worktree(&self.project, Path::new(&wt.path), force)?;
+        self.meta.remove(name)
+    }
+
+    /// FR-030・031
+    pub fn assign(&self, name: &str, patch: &WorktreeMeta) -> Result<WorktreeInfo> {
+        validate_meta(patch)?;
+        self.get(name)?;
+        self.meta.update(name, patch)?;
+        self.refresh_context(name)?;
+        self.get(name)
+    }
+
+    fn context_input(&self, wt: &WorktreeInfo) -> ContextInput {
+        ContextInput {
+            name: wt.name.clone(),
+            path: wt.path.clone(),
+            branch: wt.branch.clone(),
+            sparse: wt.sparse.clone(),
+            meta: wt.meta.clone(),
+            task_url: task_url(wt.meta.task.as_deref(), self.github()),
+            board_dir: path_str(&self.project.board_dir),
+            project_root: path_str(&self.project.root),
+        }
+    }
+
+    /// FR-032
+    pub fn context(&self, name: &str) -> Result<WorktreeContext> {
+        let input = self.context_input(&self.get(name)?);
+        let markdown = render_context(&input);
+        Ok(WorktreeContext { input, markdown })
+    }
+
+    pub fn refresh_context(&self, name: &str) -> Result<()> {
+        let wt = self.get(name)?;
+        if !wt.missing && Path::new(&wt.path).exists() {
+            write_context_file(&self.context_input(&wt))?;
+        }
+        Ok(())
+    }
+
+    /// FR-020・021: `worktree` があればその Worktree の HEAD、なければ `reference`（既定は origin の既定ブランチ）
+    pub fn tree(&self, q: &TreeQuery) -> Result<TreeInfo> {
+        if let Some(name) = q.worktree.as_deref().filter(|n| !n.is_empty()) {
+            let wt = self.get(name)?;
+            return get_tree(&self.project, &wt.head, Some(Path::new(&wt.path)), self.use_github);
+        }
+        let reference = match q.reference.as_deref().filter(|r| !r.is_empty()) {
+            Some(r) => r.to_string(),
+            None => format!("refs/remotes/origin/{}", self.project.default_branch()?),
+        };
+        get_tree(&self.project, &reference, None, self.use_github)
+    }
+
+    /// FR-022・023
+    pub fn set_sparse<S: AsRef<str>>(&self, name: &str, dirs: &[S], opts: ApplyOptions) -> Result<WorktreeInfo> {
+        let wt = self.get(name)?;
+        apply_sparse(Path::new(&wt.path), dirs, opts)?;
+        self.refresh_context(name)?;
+        self.get(name)
+    }
+
+    /// FR-033
+    pub fn remote(&self) -> Result<Vec<RemoteWork>> {
+        let checked_out: HashSet<String> = self.list()?.into_iter().filter_map(|w| w.branch).collect();
+        remote_work(&self.project, &checked_out)
+    }
+
+    pub fn orphans(&self) -> Result<Vec<RemoteBranch>> {
+        list_orphans(&self.project)
+    }
+
+    pub fn orphan_files(&self, branch: &str) -> Result<Vec<String>> {
+        orphan_files(&self.project, branch)
+    }
+
+    pub fn orphan_show(&self, branch: &str, path: &str) -> Result<String> {
+        orphan_show(&self.project, branch, path)
+    }
+}

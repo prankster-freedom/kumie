@@ -6,6 +6,8 @@ work/
 # ビルド出力
 dist/
 build-test/
+target/
+src-tauri/gen/
 
 # エディタのローカル設定
 .vscode/

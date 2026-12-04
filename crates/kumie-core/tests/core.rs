@@ -1,0 +1,460 @@
+//! テスト仕様: doc/4.test_spec/core.md（テスト名の先頭が TC ID）
+
+mod common;
+
+use chrono::{Local, TimeZone};
+use common::*;
+use kumie_core::lock::with_lock;
+use kumie_core::{
+    ApplyOptions, Board, ErrorCode, KumieError, NewWorktree, SizeSource, TreeQuery, WorktreeInfo, WorktreeMeta,
+    infer_agent, init_project, normalize_dirs, outside_cone, parse_github_url, task_url, GitHubRepo,
+};
+use serde_json::json;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+fn code<T: std::fmt::Debug>(r: Result<T, KumieError>) -> ErrorCode {
+    r.expect_err("エラーになるはず").code
+}
+
+fn meta(assignee: Option<&str>, task: Option<&str>) -> WorktreeMeta {
+    WorktreeMeta { assignee: assignee.map(String::from), task: task.map(String::from), ..Default::default() }
+}
+
+fn add(f: &Fixture, name: &str, branch: Option<&str>, base: Option<&str>, sparse: &[&str], m: WorktreeMeta) -> kumie_core::Result<WorktreeInfo> {
+    f.k.add(NewWorktree {
+        name: name.into(),
+        branch: branch.map(String::from),
+        base: base.map(String::from),
+        sparse: sparse.iter().map(|s| s.to_string()).collect(),
+        meta: m,
+    })
+}
+
+/// `apps/web` だけを対象にした Worktree（多くのケースの前提）
+fn add_web(f: &Fixture) -> WorktreeInfo {
+    add(f, "wt-web", None, None, &["apps/web"], meta(Some("claude-code"), Some("#5"))).unwrap()
+}
+
+fn add_login(f: &Fixture) -> WorktreeInfo {
+    add(f, "wt-login", Some("claude/fix-login"), None, &[], WorktreeMeta::default()).unwrap()
+}
+
+fn sparse_of(f: &Fixture, name: &str) -> Option<Vec<String>> {
+    f.k.get(name).unwrap().sparse
+}
+
+fn strs(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+// ---- REPO ----
+
+#[test]
+fn tc_repo_001_init_creates_layout_tracking_excludes_registry_without_blobs() {
+    let f = make_fixture();
+    for d in [".bare", ".shared-board", ".kumie", "worktrees"] {
+        assert!(f.root.join(d).exists(), "{d}");
+    }
+    assert!(fs::read_to_string(f.root.join(".git")).unwrap().contains("gitdir: ./.bare"));
+    let bare = f.root.join(".bare");
+    assert_eq!(sh(&bare, &["config", "remote.origin.fetch"]), "+refs/heads/*:refs/remotes/origin/*");
+    assert!(!sh(&bare, &["rev-parse", "--verify", "refs/remotes/origin/claude/fix-login"]).is_empty());
+    let exclude = fs::read_to_string(bare.join("info").join("exclude")).unwrap();
+    assert!(exclude.contains("/.kumie-context.md"));
+    assert!(exclude.contains("/.shared-board"));
+    let blobs = MAIN_FILES.len() + AGENT_BRANCHES.len() + ORPHAN_FILES.len();
+    assert_eq!(missing_blobs(&f.root), blobs, "すべての Blob が未取得");
+    let projects = f.registry.list();
+    assert_eq!(projects.len(), 1);
+    assert_eq!(Path::new(&projects[0].root), f.root);
+}
+
+#[test]
+fn tc_repo_002_init_keeps_only_default_branch_with_upstream() {
+    let f = make_fixture();
+    let bare = f.root.join(".bare");
+    assert_eq!(sh(&bare, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main");
+    assert_eq!(sh(&bare, &["rev-parse", "--abbrev-ref", "main@{upstream}"]), "origin/main");
+}
+
+#[test]
+fn tc_repo_003_init_without_url_imports_existing_and_rejects_empty() {
+    let f = make_fixture();
+    assert!(init_project(&f.root, None, &f.registry).is_ok());
+    let empty = temp_dir();
+    assert_eq!(code(init_project(empty.path(), None, &f.registry)), ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn tc_repo_004_fetch_brings_new_remote_branches() {
+    let f = make_fixture();
+    sh(&f.src, &["branch", "antigravity/new-ui"]);
+    f.k.project.fetch().unwrap();
+    assert!(f.k.project.branches().unwrap().remote.contains(&"antigravity/new-ui".to_string()));
+}
+
+// ---- WT ----
+
+#[test]
+fn tc_wt_001_sparse_add_writes_only_cone_and_fetches_only_those_blobs() {
+    let f = make_fixture();
+    let before = missing_blobs(&f.root);
+    let wt = add_web(&f);
+    let p = Path::new(&wt.path);
+    assert!(p.join("apps/web/src/app.ts").exists());
+    assert!(p.join("README.md").exists(), "ルート直下は常に対象");
+    assert!(p.join("apps/README.md").exists(), "祖先ディレクトリ直下は対象");
+    assert!(!p.join("apps/api").exists());
+    assert!(!p.join("packages").exists());
+    assert_eq!(wt.sparse, Some(strs(&["apps/web"])));
+    assert_eq!(wt.branch.as_deref(), Some("wt-web"));
+    assert_eq!(wt.upstream, None, "新しいブランチには上流を付けない");
+    assert_eq!(wt.meta.assignee.as_deref(), Some("claude-code"));
+    assert_eq!(wt.meta.status.as_deref(), Some("active"));
+    let checked_out = ["README.md", "package.json", "apps/README.md", "apps/web/index.ts", "apps/web/src/app.ts", "apps/web/src/view.ts"];
+    assert_eq!(before - missing_blobs(&f.root), checked_out.len(), "取得した Blob はチェックアウトした分だけ");
+}
+
+#[test]
+fn tc_wt_002_remote_only_branch_is_tracked_and_assignee_inferred() {
+    let f = make_fixture();
+    let wt = add_login(&f);
+    assert_eq!(wt.branch.as_deref(), Some("claude/fix-login"));
+    assert_eq!(wt.upstream.as_deref(), Some("origin/claude/fix-login"));
+    assert_eq!(wt.ahead, Some(0));
+    assert_eq!(wt.meta.assignee.as_deref(), Some("claude-code"));
+    assert_eq!(wt.sparse, None);
+    assert!(Path::new(&wt.path).join("apps/web/login.ts").exists());
+}
+
+#[test]
+fn tc_wt_003_base_option_and_cleanup_on_missing_base() {
+    let f = make_fixture();
+    let wt = add(&f, "wt-base", Some("feat/x"), Some("origin/feature/plain"), &[], WorktreeMeta::default()).unwrap();
+    assert!(Path::new(&wt.path).join("docs/plain.md").exists());
+    assert_eq!(code(add(&f, "wt-bad", None, Some("origin/nope"), &[], WorktreeMeta::default())), ErrorCode::NotFound);
+    assert!(!f.wt_path("wt-bad").exists(), "失敗時は作りかけを残さない");
+}
+
+#[test]
+fn tc_wt_004_rejects_bad_name_duplicate_and_bad_assignee() {
+    let f = make_fixture();
+    add_web(&f);
+    let none = WorktreeMeta::default;
+    assert_eq!(code(add(&f, "../evil", None, None, &[], none())), ErrorCode::InvalidArgument);
+    assert_eq!(code(add(&f, "wt-web", None, None, &[], none())), ErrorCode::AlreadyExists);
+    assert_eq!(code(add(&f, "wt-z", None, None, &[], meta(Some("robot"), None))), ErrorCode::InvalidArgument);
+    assert!(!f.wt_path("wt-z").exists());
+}
+
+#[test]
+fn tc_wt_005_list_shows_changes_push_count_and_last_update() {
+    let f = make_fixture();
+    add_web(&f);
+    add_login(&f);
+    let path = f.wt_path("wt-login");
+    fs::write(path.join("apps/web/login.ts"), "changed\n").unwrap();
+    fs::write(path.join("new.txt"), "x\n").unwrap();
+    let list = f.k.list().unwrap();
+    assert_eq!(list.iter().find(|w| w.name == "wt-login").unwrap().dirty, 2);
+    assert!(list.iter().all(|w| w.managed));
+    sh(&path, &["add", "."]);
+    sh(&path, &["commit", "-qm", "local"]);
+    let after = f.k.get("wt-login").unwrap();
+    assert_eq!(after.dirty, 0);
+    assert_eq!(after.ahead, Some(1));
+    assert!(after.last_updated_at.as_deref().and_then(kumie_core::util::parse_time).is_some());
+}
+
+#[test]
+fn tc_wt_006_dirty_worktree_needs_force_and_metadata_is_removed() {
+    let f = make_fixture();
+    add_web(&f);
+    let path = f.wt_path("wt-web");
+    fs::write(path.join("dirty.txt"), "x\n").unwrap();
+    assert_eq!(code(f.k.remove("wt-web", false)), ErrorCode::DirtyWorktree);
+    assert!(path.exists());
+    f.k.remove("wt-web", true).unwrap();
+    assert!(!path.exists());
+    assert!(!f.k.meta.read().unwrap().worktrees.contains_key("wt-web"));
+    assert!(!f.k.list().unwrap().iter().any(|w| w.name == "wt-web"));
+}
+
+// ---- SPC ----
+
+#[test]
+fn tc_spc_001_tree_counts_without_fetching_blobs() {
+    let f = make_fixture();
+    let before = missing_blobs(&f.root);
+    let t = f.k.tree(&TreeQuery { reference: Some("origin/main".into()), worktree: None }).unwrap();
+    assert_eq!(missing_blobs(&f.root), before);
+    let files: Vec<&str> = MAIN_FILES.iter().map(|(p, _)| *p).collect();
+    let count = |dir: &str| files.iter().filter(|p| p.starts_with(&format!("{dir}/"))).count() as u64;
+    assert_eq!(t.total_files, files.len() as u64);
+    assert_eq!(t.root_files.files, files.iter().filter(|p| !p.contains('/')).count() as u64);
+    for d in ["apps", "apps/web", "apps/web/src", "apps/api", "apps/api/handler", "packages/types", "docs"] {
+        assert_eq!(t.dirs.iter().find(|x| x.path == d).unwrap().files, count(d), "{d}");
+    }
+    assert_eq!(t.size_source, SizeSource::None);
+}
+
+#[test]
+fn tc_spc_002_worktree_tree_measures_only_checked_out_files() {
+    let f = make_fixture();
+    add_web(&f);
+    let t = f.k.tree(&TreeQuery { reference: None, worktree: Some("wt-web".into()) }).unwrap();
+    assert_eq!(t.size_source, SizeSource::Local);
+    let web = t.dirs.iter().find(|d| d.path == "apps/web").unwrap();
+    let bytes: u64 = MAIN_FILES.iter().filter(|(p, _)| p.starts_with("apps/web/")).map(|(_, c)| c.len() as u64).sum();
+    assert_eq!(web.bytes, bytes);
+    assert_eq!(web.sized_files, web.files);
+    assert_eq!(t.dirs.iter().find(|d| d.path == "apps/api").unwrap().sized_files, 0, "未取得部分はサイズ不明");
+}
+
+#[test]
+fn tc_spc_003_dirty_paths_outside_new_cone_stop_apply() {
+    let f = make_fixture();
+    add_web(&f);
+    let path = f.wt_path("wt-web");
+    fs::write(path.join("apps/web/src/app.ts"), "edited\n").unwrap();
+    fs::write(path.join("apps/README.md"), "edited\n").unwrap();
+    let e = f.k.set_sparse("wt-web", &["packages/types"], ApplyOptions::default()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::DirtyPaths);
+    assert_eq!(e.details, Some(json!({ "paths": ["apps/README.md", "apps/web/src/app.ts"] })));
+    assert_eq!(sparse_of(&f, "wt-web"), Some(strs(&["apps/web"])), "止めたときは変更しない");
+}
+
+#[test]
+fn tc_spc_004_widening_does_not_stop_and_stash_allows_narrowing() {
+    let f = make_fixture();
+    add_web(&f);
+    let path = f.wt_path("wt-web");
+    fs::write(path.join("apps/web/src/app.ts"), "edited\n").unwrap();
+    let wt = f.k.set_sparse("wt-web", &["apps/web", "packages/types"], ApplyOptions::default()).unwrap();
+    assert_eq!(wt.sparse, Some(strs(&["apps/web", "packages/types"])));
+    assert!(path.join("packages/types/index.ts").exists());
+    let after = f.k.set_sparse("wt-web", &["packages/types"], ApplyOptions { stash: true, force: false }).unwrap();
+    assert_eq!(after.sparse, Some(strs(&["packages/types"])));
+    assert!(!path.join("apps/web").exists());
+    assert!(sh(&path, &["stash", "list"]).contains("kumie: sparse apply"));
+    let ctx = fs::read_to_string(path.join(".kumie-context.md")).unwrap();
+    assert!(ctx.contains("`packages/types/`"), "文脈ファイルも更新");
+}
+
+#[test]
+fn tc_spc_005_empty_dirs_restore_full_checkout() {
+    let f = make_fixture();
+    add_web(&f);
+    let empty: [&str; 0] = [];
+    let wt = f.k.set_sparse("wt-web", &empty, ApplyOptions::default()).unwrap();
+    assert_eq!(wt.sparse, None);
+    assert!(Path::new(&wt.path).join("apps/api/main.go").exists());
+}
+
+#[test]
+fn tc_spc_006_normalizes_dirs_and_rejects_bad_ones() {
+    assert_eq!(normalize_dirs(&["./apps/web/", "apps\\web", " docs ", ""]).unwrap(), strs(&["apps/web", "docs"]));
+    for bad in ["../x", "a/../b", "-rf", "C:/x"] {
+        assert_eq!(code(normalize_dirs(&[bad])), ErrorCode::InvalidArgument, "{bad}");
+    }
+}
+
+#[test]
+fn tc_spc_007_cone_mode_membership() {
+    let paths = ["a.txt", "apps/x.ts", "apps/web/y.ts", "apps/api/z.go", "docs/d.md", "apps/webx/q.ts"];
+    assert_eq!(outside_cone(&paths, &["apps/web"]), strs(&["apps/api/z.go", "docs/d.md", "apps/webx/q.ts"]));
+    let none: [&str; 0] = [];
+    assert!(outside_cone(&paths, &none).is_empty());
+}
+
+// ---- AGT ----
+
+#[test]
+fn tc_agt_001_assign_updates_partially_clears_and_validates() {
+    let f = make_fixture();
+    add_web(&f);
+    let patch = WorktreeMeta {
+        status: Some("review".into()),
+        note: Some("確認して".into()),
+        task: Some("https://example.com/t/1".into()),
+        ..Default::default()
+    };
+    let wt = f.k.assign("wt-web", &patch).unwrap();
+    assert_eq!(wt.meta.status.as_deref(), Some("review"));
+    assert_eq!(wt.meta.assignee.as_deref(), Some("claude-code"), "指定しない属性は保つ");
+    let cleared = f.k.assign("wt-web", &WorktreeMeta { note: Some(String::new()), ..Default::default() }).unwrap();
+    assert_eq!(cleared.meta.note, None);
+    let bad = WorktreeMeta { status: Some("done".into()), ..Default::default() };
+    assert_eq!(code(f.k.assign("wt-web", &bad)), ErrorCode::InvalidArgument);
+    let idle = WorktreeMeta { status: Some("idle".into()), ..Default::default() };
+    assert_eq!(code(f.k.assign("nope", &idle)), ErrorCode::NotFound);
+    let custom = f.k.assign("wt-web", &meta(Some("custom:my-bot"), None)).unwrap();
+    assert_eq!(custom.meta.assignee.as_deref(), Some("custom:my-bot"));
+}
+
+#[test]
+fn tc_agt_002_concurrent_updates_are_not_lost() {
+    let f = make_fixture();
+    std::thread::scope(|s| {
+        for i in 0..12 {
+            let k = &f.k;
+            s.spawn(move || {
+                k.meta.update(&format!("concurrent-{i}"), &WorktreeMeta { note: Some(i.to_string()), ..Default::default() }).unwrap();
+            });
+        }
+    });
+    let data = f.k.meta.read().unwrap();
+    for i in 0..12 {
+        assert_eq!(data.worktrees[&format!("concurrent-{i}")].note.as_deref(), Some(i.to_string().as_str()));
+    }
+}
+
+#[test]
+fn tc_agt_003_finds_own_worktree_from_subdirectory() {
+    let f = make_fixture();
+    add_web(&f);
+    let wt = f.k.worktree_at(&f.wt_path("wt-web").join("apps").join("web")).unwrap();
+    assert_eq!(wt.name, "wt-web");
+    assert_eq!(code(f.k.worktree_at(&f.root)), ErrorCode::NotFound);
+}
+
+#[test]
+fn tc_agt_004_context_file_content_and_not_a_git_change() {
+    let f = make_fixture();
+    add_login(&f);
+    f.k.assign("wt-login", &WorktreeMeta { task: Some("#42".into()), note: Some("ログイン修正".into()), ..Default::default() })
+        .unwrap();
+    let ctx = f.k.context("wt-login").unwrap();
+    let file = fs::read_to_string(f.wt_path("wt-login").join(".kumie-context.md")).unwrap();
+    assert_eq!(file, ctx.markdown);
+    let board = f.k.project.board_dir.to_string_lossy().into_owned();
+    for s in ["claude/fix-login", "claude-code", "#42", "ログイン修正", board.as_str(), "リポジトリ全体", "kumie status set"] {
+        assert!(file.contains(s), "{s}");
+    }
+    assert_eq!(f.k.get("wt-login").unwrap().dirty, 0);
+}
+
+#[test]
+fn tc_agt_005_remote_work_follows_prefix_table_and_skips_checked_out() {
+    assert_eq!(infer_agent("claude/x"), Some("claude-code"));
+    assert_eq!(infer_agent("feature/Claude-Code-mvp"), Some("claude-code"));
+    assert_eq!(infer_agent("Gemini/x"), Some("antigravity"));
+    assert_eq!(infer_agent("antigravity/x"), Some("antigravity"));
+    assert_eq!(infer_agent("feature/gemini-y"), Some("antigravity"));
+    assert_eq!(infer_agent("copilot/z"), Some("copilot"));
+    assert_eq!(infer_agent("cursor/z"), Some("cursor"));
+    assert_eq!(infer_agent("feature/plain"), None);
+    let f = make_fixture();
+    add_login(&f);
+    let remote = f.k.remote().unwrap();
+    let pairs: Vec<(&str, &str)> = remote.iter().map(|r| (r.branch.as_str(), r.agent.as_str())).collect();
+    assert_eq!(pairs, vec![("copilot/add-tests", "copilot")]);
+    assert_eq!(remote[0].subject, "work on copilot/add-tests");
+}
+
+#[test]
+fn tc_agt_006_github_url_parsing_and_task_url() {
+    let gh = GitHubRepo { owner: "o".into(), repo: "r".into() };
+    for u in ["https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r", "https://github.com/o/r/"] {
+        assert_eq!(parse_github_url(Some(u)), Some(gh.clone()), "{u}");
+    }
+    assert_eq!(parse_github_url(Some("https://gitlab.com/o/r.git")), None);
+    assert_eq!(task_url(Some("#12"), Some(&gh)).as_deref(), Some("https://github.com/o/r/issues/12"));
+    assert_eq!(task_url(Some("12"), Some(&gh)).as_deref(), Some("https://github.com/o/r/issues/12"));
+    assert_eq!(task_url(Some("#12"), None), None);
+    assert_eq!(task_url(Some("https://x.test/1"), None).as_deref(), Some("https://x.test/1"));
+}
+
+// ---- BRD ----
+
+#[test]
+fn tc_brd_001_board_reached_by_absolute_path_without_links() {
+    let f = make_fixture();
+    fs::write(f.root.join(".shared-board").join("keep.md"), "keep\n").unwrap();
+    let wt = add(&f, "wt-link", None, None, &["docs"], WorktreeMeta::default()).unwrap();
+    assert!(!Path::new(&wt.path).join(".shared-board").exists(), "Worktree にリンクを作らない");
+    let ctx = fs::read_to_string(&wt.context_file).unwrap();
+    assert!(ctx.contains(&f.k.project.board_dir.to_string_lossy().into_owned()), "掲示板の絶対パス");
+    f.k.remove("wt-link", false).unwrap();
+    assert!(f.root.join(".shared-board").join("keep.md").exists());
+}
+
+#[test]
+fn tc_brd_002_post_append_list_show() {
+    let f = make_fixture();
+    let b = &f.k.board;
+    b.post("handoff.md", "# Handoff\n", false).unwrap();
+    assert_eq!(code(b.post("handoff.md", "x", false)), ErrorCode::AlreadyExists);
+    let at = Local.with_ymd_and_hms(2026, 12, 3, 9, 5, 0).unwrap();
+    b.append_at("handoff.md", "最初のメモ", "claude-code @ wt-a", at).unwrap();
+    b.append("notes/day.md", "新規ファイルへの追記", "human").unwrap();
+    let text = b.show("handoff.md").unwrap();
+    let offset = at.format("%:z").to_string();
+    assert_eq!(text, format!("# Handoff\n\n## 2026-12-03 09:05 {offset} — claude-code @ wt-a\n\n最初のメモ\n"));
+    let mut names: Vec<String> = b.list().unwrap().into_iter().map(|e| e.name).collect();
+    names.sort();
+    assert_eq!(names, strs(&["handoff.md", "notes/day.md"]));
+    assert_eq!(code(b.show("none.md")), ErrorCode::NotFound);
+}
+
+#[test]
+fn tc_brd_003_rejects_names_outside_board() {
+    let f = make_fixture();
+    let b = Board::new(&f.root.join(".shared-board"));
+    for bad in ["../x.md", "..\\x.md", "/etc/passwd", "C:/x", "a/../../x", ""] {
+        assert_eq!(code(b.show(bad)), ErrorCode::InvalidArgument, "{bad}");
+        assert_eq!(code(b.post(bad, "x", false)), ErrorCode::InvalidArgument, "{bad}");
+    }
+}
+
+#[test]
+fn tc_brd_004_orphan_branches_list_files_and_show() {
+    let f = make_fixture();
+    let orphans: Vec<String> = f.k.orphans().unwrap().into_iter().map(|o| o.branch).collect();
+    assert_eq!(orphans, strs(&["agent-board"]));
+    let mut files = f.k.orphan_files("agent-board").unwrap();
+    files.sort();
+    assert_eq!(files, strs(&["logs/day1.txt", "notes.md"]));
+    assert!(f.k.orphan_show("agent-board", "notes.md").unwrap().contains("hello from orphan"));
+    assert_eq!(code(f.k.orphan_files("feature/plain")), ErrorCode::NotFound);
+    assert_eq!(code(f.k.orphan_show("agent-board", "../x")), ErrorCode::NotFound);
+    assert!(f.k.list().unwrap().is_empty(), "Worktree を作らない");
+}
+
+// ---- LCK ----
+
+#[test]
+fn tc_lck_001_lock_serializes_and_removes_stale_locks() {
+    let dir = temp_dir();
+    let lock = dir.path().join("x.lock");
+    let running = Arc::new(AtomicUsize::new(0));
+    let max = Arc::new(AtomicUsize::new(0));
+    std::thread::scope(|s| {
+        for _ in 0..5 {
+            let (running, max, lock) = (running.clone(), max.clone(), lock.clone());
+            s.spawn(move || {
+                with_lock(&lock, Duration::from_secs(30), || {
+                    let n = running.fetch_add(1, Ordering::SeqCst) + 1;
+                    max.fetch_max(n, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(20));
+                    running.fetch_sub(1, Ordering::SeqCst);
+                    Ok(())
+                })
+                .unwrap();
+            });
+        }
+    });
+    assert_eq!(max.load(Ordering::SeqCst), 1);
+    assert!(!lock.exists(), "使い終わったロックは消える");
+
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    fs::write(&lock, json!({ "pid": (1u64 << 22) + 12345, "at": now }).to_string()).unwrap();
+    assert_eq!(with_lock(&lock, Duration::from_secs(3), || Ok("ok")).unwrap(), "ok", "所有者のいないロックは取り除く");
+
+    fs::write(&lock, json!({ "pid": std::process::id(), "at": now }).to_string()).unwrap();
+    assert_eq!(code(with_lock(&lock, Duration::from_millis(300), || Ok("x"))), ErrorCode::LockTimeout);
+}

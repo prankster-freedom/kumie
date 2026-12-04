@@ -1,0 +1,153 @@
+//! コア全体で共有する型と定数（ARC-001）。UI は同じ形の JSON を IPC から受け取る。
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const ASSIGNEES: &[&str] = &["human", "claude-code", "antigravity", "copilot", "cursor"];
+pub const STATUSES: &[&str] = &["active", "review", "blocked", "idle"];
+pub const ENVIRONMENTS: &[&str] = &["local", "remote"];
+
+pub const CONTEXT_FILE: &str = ".kumie-context.md";
+pub const BOARD_DIR: &str = ".shared-board";
+pub const META_DIR: &str = ".kumie";
+pub const WORKTREES_DIR: &str = "worktrees";
+pub const BARE_DIR: &str = ".bare";
+
+/// Worktree に紐づく運用メタデータ（FR-030、ARC-010）。
+///
+/// 更新（パッチ）にも使い、`None` は「変えない」、空文字は「消す」を表す。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataFile {
+    pub version: u32,
+    #[serde(default)]
+    pub worktrees: BTreeMap<String, WorktreeMeta>,
+}
+
+impl Default for MetadataFile {
+    fn default() -> Self {
+        MetadataFile { version: 1, worktrees: BTreeMap::new() }
+    }
+}
+
+/// Worktree 一覧の 1 件（FR-010）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeInfo {
+    pub name: String,
+    pub path: String,
+    pub branch: Option<String>,
+    pub head: String,
+    /// Kumie の worktrees/ 配下にあるか
+    pub managed: bool,
+    /// ディレクトリが存在しない（prunable）場合 true
+    pub missing: bool,
+    pub dirty: u32,
+    /// 上流がなければ null
+    pub ahead: Option<u32>,
+    pub behind: Option<u32>,
+    pub upstream: Option<String>,
+    /// スパースでなければ null（＝全体）
+    pub sparse: Option<Vec<String>>,
+    pub last_commit_at: Option<String>,
+    pub last_updated_at: Option<String>,
+    pub meta: WorktreeMeta,
+    /// 文脈ファイル（FR-032）のパス
+    pub context_file: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TreeDirStat {
+    pub path: String,
+    /// 配下（再帰）のファイル数
+    pub files: u64,
+    /// 配下のサイズ合計。不明な分は含まない
+    pub bytes: u64,
+    /// 配下のうちサイズが分かったファイル数
+    pub sized_files: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SizeSource {
+    /// GitHub API
+    Github,
+    /// チェックアウト済みのファイルだけ実測
+    Local,
+    /// サイズ不明
+    None,
+}
+
+/// ディレクトリツリーと集計（FR-020・021）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TreeInfo {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub commit: String,
+    pub size_source: SizeSource,
+    pub root_files: TreeDirStat,
+    pub dirs: Vec<TreeDirStat>,
+    pub total_files: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteWork {
+    pub branch: String,
+    pub agent: String,
+    pub last_commit_at: String,
+    pub subject: String,
+}
+
+/// origin のブランチ（Orphan ブランチの一覧に使う）
+#[derive(Debug, Clone, Serialize)]
+pub struct RemoteBranch {
+    pub branch: String,
+    pub date: String,
+    pub subject: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardEntry {
+    pub name: String,
+    pub size: u64,
+    pub modified_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectEntry {
+    pub id: usize,
+    pub name: String,
+    pub root: String,
+    pub exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Branches {
+    pub local: Vec<String>,
+    pub remote: Vec<String>,
+}
+
+/// トークン数の目安（FR-021）: バイト数 ÷ 4
+pub fn estimate_tokens(bytes: u64) -> u64 {
+    (bytes as f64 / 4.0).round() as u64
+}
