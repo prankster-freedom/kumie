@@ -19,22 +19,22 @@ tags: ["Kumie", "テスト仕様", "CLI", "IPC"]
 
 ## テストケース
 
-| ID           | 観点                   | 分類                 | 手順                                                               | 期待結果                                                                 | 確認方法 | 対応 ID                                |
-| :----------- | :--------------------- | :------------------- | :----------------------------------------------------------------- | :----------------------------------------------------------------------- | :------- | :------------------------------------- |
-| `TC-CLI-001` | 版・使い方・終了コード | Boundary             | `--version`、`--help`、引数なし、不明なコマンド・オプション        | 版は `Cargo.toml` のワークスペースの版と一致。誤りは終了コード 2         | 自動     | `ARC-002`                              |
-| `TC-CLI-002` | 基本の流れ             | Behavior             | `init` → `add`（スパース・割り当て）→ `list`                       | JSON と表の両方で作成結果が分かる                                        | 自動     | `FR-001`, `FR-010`, `FR-011`, `FR-034` |
-| `TC-CLI-003` | エージェントの申告     | Behavior             | Worktree の中で `status set`・`status`・`context`、不正な状態、Worktree の外 | 名前なしで更新・取得できる。不正は 2、外は 4                   | 自動     | `FR-031`, `FR-032`                     |
-| `TC-CLI-004` | スパースの CLI         | Boundary             | `sparse tree`、変更のあるパスを外す `sparse set`、`--json`、`--stash` | 保護は終了コード 3 とパス一覧（JSON では `DIRTY_PATHS`）。`--stash` で適用 | 自動 | `FR-020`〜`023`                       |
-| `TC-CLI-005` | 掲示板の CLI           | Behavior             | `board post`・`append`（標準入力）・`show`・`list`、外を指す名前   | 投稿者は Worktree の担当から付く。外は終了コード 2                       | 自動     | `FR-040`                               |
-| `TC-CLI-006` | その他のコマンド       | Integration Contract | `remote`・`orphan`・`projects`・`remove`、プロジェクトの外         | 推測・閲覧・登録簿が正しく、存在しないものは終了コード 4                 | 自動     | `FR-002`, `FR-012`, `FR-033`, `FR-042` |
-| `TC-CLI-007` | 版の表記               | Unit                 | 版の表記を作る関数に、ビルド時の指定あり・なしを与える             | ありは指定どおり（`X.Y.Z (build id: …)`）、なしは `X.Y.Z`                | 自動     | `ARC-002`, `AGENTS.md` 1.9             |
-| `TC-CLI-008` | `kumie ui`             | Boundary             | アプリの実行ファイルが見つからない状態で `kumie ui`                | `UNSUPPORTED` で終了コード 1。アプリの場所を示す                         | 自動     | `FR-053`, `ARC-014`                    |
-| `TC-IPC-001` | コマンドと引数の検査   | Boundary             | 未知のコマンド、引数の型の誤り、必須の引数なし、`app.info`         | 前 3 つは `INVALID_ARGUMENT`。`app.info` は版を返す                      | 自動     | `ARC-012`                              |
-| `TC-IPC-002` | Worktree の IPC        | Behavior             | 作成・一覧・割り当て・不正な値・スパース・文脈・ツリー・重複・削除 | すべて期待どおり。不正な値は `INVALID_ARGUMENT`、重複は `ALREADY_EXISTS` | 自動     | `FR-010`〜`032`                        |
-| `TC-IPC-003` | 保護の IPC             | Boundary             | 変更のあるパスを外す適用、変更のある Worktree の削除               | `DIRTY_PATHS` とパス一覧、`DIRTY_WORKTREE`。削除は `force` で可能        | 自動     | `FR-012`, `FR-023`                     |
-| `TC-IPC-004` | 掲示板の IPC           | Boundary             | 追記・閲覧・外を指すパス                                           | 投稿者つきで追記、外は `INVALID_ARGUMENT`                                | 自動     | `FR-040`, `ARC-013`                    |
-| `TC-IPC-005` | 参照系の IPC           | Integration Contract | リモート作業・Orphan・ファイル内容・プロジェクト情報・ブランチ・存在しないプロジェクト | 正しい内容を返し、存在しないものは `NOT_FOUND`       | 自動     | `FR-033`, `FR-042`, `FR-051`           |
-| `TC-IPC-006` | アプリの権限と CSP     | Boundary             | `src-tauri` の権限（capabilities）と設定を読む                     | 許す IPC は `kumie` だけで、プラグインの権限がない。CSP が外部の読み込みを禁じる | 自動 | `NFR-004`, `ARC-012`               |
+| ID           | 観点                 | 分類                 | 手順                                                                  | 期待結果                                                                   | 確認方法 | 対応 ID                                |
+| :----------- | :------------------- | :------------------- | :-------------------------------------------------------------------- | :------------------------------------------------------------------------- | :------- | :------------------------------------- |
+| `TC-CLI-001` | 版・使い方・終了コード | Boundary           | `--version`、`--help`、引数なし、不明なコマンド・オプション           | 版は `Cargo.toml` のワークスペースの版と一致。誤りは終了コード 2           | 自動     | `ARC-002`                              |
+| `TC-CLI-002` | 基本の流れ           | Behavior             | `init` → `add`（スパース・割り当て）→ `list`                          | JSON と表の両方で作成結果が分かる                                          | 自動     | `FR-001`, `FR-010`, `FR-011`, `FR-034` |
+| `TC-CLI-003` | エージェントの申告   | Behavior             | Worktree の中で `status set`・`status`・`context`、不正な状態、Worktree の外 | 名前なしで更新・取得できる。不正は 2、外は 4                        | 自動     | `FR-031`, `FR-032`                     |
+| `TC-CLI-004` | スパースの CLI       | Boundary             | `sparse tree`、変更のあるパスを外す `sparse set`、`--json`、`--stash` | 保護は終了コード 3 とパス一覧（JSON では `DIRTY_PATHS`）。`--stash` で適用 | 自動     | `FR-020`〜`023`                        |
+| `TC-CLI-005` | 掲示板の CLI         | Behavior             | `board post`・`append`（標準入力）・`show`・`list`、外を指す名前      | 投稿者は Worktree の担当から付く。外は終了コード 2                         | 自動     | `FR-040`                               |
+| `TC-CLI-006` | その他のコマンド     | Integration Contract | `remote`・`orphan`・`projects`・`remove`、プロジェクトの外            | 推測・閲覧・登録簿が正しく、存在しないものは終了コード 4                   | 自動     | `FR-002`, `FR-012`, `FR-033`, `FR-042` |
+| `TC-CLI-007` | 版の表記             | Unit                 | 版の表記を作る関数に、ビルド時の指定あり・なしを与える                | ありは指定どおり（`X.Y.Z (build id: …)`）、なしは `X.Y.Z`                  | 自動     | `ARC-002`, `AGENTS.md` 1.9             |
+| `TC-CLI-008` | `kumie ui`           | Boundary             | アプリの実行ファイルが見つからない状態で `kumie ui`                   | `UNSUPPORTED` で終了コード 1。アプリの場所を示す                           | 自動     | `FR-053`, `ARC-014`                    |
+| `TC-IPC-001` | コマンドと引数の検査 | Boundary             | 未知のコマンド、引数の型の誤り、必須の引数なし、`app.info`            | 前 3 つは `INVALID_ARGUMENT`。`app.info` は版を返す                        | 自動     | `ARC-012`                              |
+| `TC-IPC-002` | Worktree の IPC      | Behavior             | 作成・一覧・割り当て・不正な値・スパース・文脈・ツリー・重複・削除    | すべて期待どおり。不正な値は `INVALID_ARGUMENT`、重複は `ALREADY_EXISTS`   | 自動     | `FR-010`〜`032`                        |
+| `TC-IPC-003` | 保護の IPC           | Boundary             | 変更のあるパスを外す適用、変更のある Worktree の削除                  | `DIRTY_PATHS` とパス一覧、`DIRTY_WORKTREE`。削除は `force` で可能          | 自動     | `FR-012`, `FR-023`                     |
+| `TC-IPC-004` | 掲示板の IPC         | Boundary             | 追記・閲覧・外を指すパス                                              | 投稿者つきで追記、外は `INVALID_ARGUMENT`                                  | 自動     | `FR-040`, `ARC-013`                    |
+| `TC-IPC-005` | 参照系の IPC         | Integration Contract | リモート作業・Orphan・ファイル内容・プロジェクト情報・ブランチ・存在しないプロジェクト | 正しい内容を返し、存在しないものは `NOT_FOUND`            | 自動     | `FR-033`, `FR-042`, `FR-051`           |
+| `TC-IPC-006` | アプリの権限・CSP・配布用ビルド | Boundary  | `src-tauri` の権限（capabilities）と設定、リリース用ワークフローを読む | 許す IPC は `kumie` だけで、プラグインの権限がない。CSP が外部の読み込みを禁じる。配布用のビルドが `custom-protocol` で UI を埋め込む | 自動 | `NFR-004`, `ARC-012`, `FR-053` |
 
 ## 廃止・置き換えたテストケース
 
