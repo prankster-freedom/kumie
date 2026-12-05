@@ -67,7 +67,7 @@ tags: ["Kumie", "ネーミング", "ブランド", "DTP"]
 ```text
 <project-root>/
 ├── .bare/                  # ベアリポジトリ本体（主幹）
-├── .shared-board/          # ローカル共有掲示板（組み紐の結び目）
+├── .shared-board/          # ローカルホワイトボード（組み紐の結び目）
 ├── .kumie/                 # Kumie のメタデータ・設定保存用
 └── worktrees/              # 各作業環境（構造の枝）
     ├── wt-feat-auth/       # Claude Code 作業用
