@@ -15,7 +15,7 @@ tags: ["Kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 Kumie combines a single bare repository (`--bare`) as a core trunk with multiple worktrees (branches) and sparse checkout of only the directories you need, in a CLI and a three-pane UI. See which worktree, which agent and which task at a glance in a clear, interlocking structure.
 
 <p align="center">
-  <img src="doc/images/readme/dashboard.png" alt="Kumie dashboard (worktree cards, remote work, inspector)" width="90%">
+  <img src="doc/images/readme/dashboard.png" alt="Kumie dashboard (worktree cards, remote branches without a worktree, inspector)" width="90%">
 </p>
 
 ## Features
@@ -26,7 +26,7 @@ Kumie combines a single bare repository (`--bare`) as a core trunk with multiple
 | Agent token usage           | Sparse checkout per worktree, with file counts and estimated tokens shown before you apply |
 | Reconfiguring sparse checkout | Toggle folders in a tree and apply. Uncommitted changes that would fall outside are detected, with a stash option |
 | Visibility of parallel work | Assignee, task, status and note per worktree; agents report their own status from the CLI |
-| Asynchronous communication  | A local shared board (`.shared-board/`, not tracked by Git), an orphan-branch viewer, and remote work inferred from branch names |
+| Asynchronous communication  | A local shared board (`.shared-board/`, not tracked by Git), an orphan-branch viewer, and a list of remote branches without a worktree |
 
 **CLI first**: AI agents cannot click a GUI, so everything is available from the `kumie` CLI (with `--json`), and the UI is built on top of it.
 
@@ -68,7 +68,9 @@ kumie ui
 
 `kumie ui` opens the desktop app (`kumie-app.exe`). It does not listen on the network.
 
-Each worktree gets a `.kumie-context.md` (assignment, visible scope, shared board location and commands). Tell your agent: "Read `.kumie-context.md` before you start and follow it." Inside a worktree, agents can run `kumie status set review --note "..."`, `kumie context` and `kumie board append <file> --text "..."` without naming the worktree.
+Each worktree gets a `.kumie-context.md` (assignment, visible scope, shared board location and commands). Tell your agent: "Read `.kumie-context.md` before you start and follow it." Inside a worktree, agents can run `kumie status set review --note "..."`, `kumie context` and `kumie board append <file> --text "..."` without naming the worktree. If a worktree has no assignee (none given and none guessed from the branch name), `board append` also needs `--author <name>`.
+
+`kumie remote` lists `origin` branches that no local worktree has checked out and that were updated within the last 90 days. Branches with a known prefix (`claude/*`, `copilot/*`, etc.) also show a guessed assignee.
 
 Run `kumie --help` for all commands. See the Japanese [README](README.md) for the full command table and [doc/](doc/) for specifications (in Japanese).
 

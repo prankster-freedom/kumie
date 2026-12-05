@@ -15,7 +15,7 @@ tags: ["Kumie", "Git", "Worktree", "AI エージェント", "スパースチェ�
 Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分岐した複数の Worktree（枝）と、必要なディレクトリだけを切り出すスパースチェックアウトを、CLI と直感的な UI に統合します。「どの Worktree で・誰が・どのタスクを進めているか」を視覚的・論理的に整理された構造として 1 つの視界に収めます。
 
 <p align="center">
-  <img src="doc/images/readme/dashboard.png" alt="Kumie のダッシュボード（Worktree カード、リモート作業、インスペクター）" width="90%">
+  <img src="doc/images/readme/dashboard.png" alt="Kumie のダッシュボード（Worktree カード、Worktree に紐づいていないリモートブランチ、インスペクター）" width="90%">
 </p>
 
 ## 特長
@@ -26,7 +26,7 @@ Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分�
 | エージェントのトークン消費 | Worktree ごとにスパースチェックアウトで見せるフォルダを絞る。ファイル数・推定トークンを事前に表示   |
 | スパースの再構成         | ツリーでフォルダを ON/OFF して Apply。対象外になる未コミット変更は検知して止め、退避（stash）を選べる |
 | 並行作業の見える化       | 作業主体・タスク・状態・メモを Worktree に紐づけ、エージェント自身が CLI で状態を申告する             |
-| 非同期コミュニケーション | Git 管理外の共有掲示板（`.shared-board/`）、Orphan ブランチの閲覧、ブランチ名からのリモート作業の推測 |
+| 非同期コミュニケーション | Git 管理外の共有掲示板（`.shared-board/`）、Orphan ブランチの閲覧、Worktree に紐づいていないリモートブランチの一覧 |
 
 **CLI 優先**: AI エージェントは GUI を操作できないため、すべての機能を `kumie` CLI（`--json` 出力つき）で提供し、UI はその上に載せています。
 
@@ -110,12 +110,12 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | `remove <name> [--force]`                     | Worktree を削除（未コミット変更があれば `--force` が必要）         |
 | `assign <name> [--assignee A] [--env local\|remote] [--task T] [--status S] [--note N]` | 割り当てを更新           |
 | `sparse tree [name] [--ref REF]` / `sparse set <name> <dir...> [--stash\|--force]` / `sparse disable <name>` | スパースチェックアウト |
-| `remote`                                      | エージェントのリモートブランチ（`claude/*`・`copilot/*` 等）を推測表示 |
+| `remote`                                      | Worktree に紐づいていないリモートブランチ（90 日以内に更新があるもの）。`claude/*`・`copilot/*` 等は作業主体の推測を併記 |
 | `board list\|show\|post\|append`              | 共有掲示板                                                         |
 | `orphan list` / `orphan show <branch> [path]` | Orphan ブランチの閲覧                                              |
 | `ui [--root DIR]`                             | ダッシュボード（デスクトップアプリ）を起動                         |
 
-作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`、状態は `active`・`review`・`blocked`・`idle` です。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
+作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から掲示板に追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
 
 ## 開発
 
