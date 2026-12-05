@@ -117,9 +117,11 @@ fn tc_ipc_005_reference_commands_and_missing_project() {
     let f = make_fixture();
     let c = ctx(&f);
     let remote = call(&c, "remote", json!({ "project": 1 }));
-    let mut agents: Vec<String> = remote.as_array().unwrap().iter().map(|r| r["agent"].as_str().unwrap().to_string()).collect();
-    agents.sort();
-    assert_eq!(agents, vec!["claude-code", "copilot"]);
+    let mut pairs: Vec<(String, Value)> =
+        remote.as_array().unwrap().iter().map(|r| (r["branch"].as_str().unwrap().to_string(), r["agent"].clone())).collect();
+    pairs.sort_by(|a, b| a.0.cmp(&b.0));
+    let expected = [("claude/fix-login", json!("claude-code")), ("copilot/add-tests", json!("copilot")), ("feature/plain", Value::Null)];
+    assert_eq!(pairs, expected.map(|(b, a)| (b.to_string(), a)).to_vec());
     assert_eq!(call(&c, "orphans.list", json!({ "project": 1 }))[0]["branch"], "agent-board");
     let mut files: Vec<Value> = call(&c, "orphans.files", json!({ "project": 1, "branch": "agent-board" })).as_array().unwrap().clone();
     files.sort_by_key(|v| v.as_str().unwrap().to_string());

@@ -65,7 +65,7 @@ pub fn render_context(c: &ContextInput) -> String {
         String::new(),
         format!("- Worktree: `{}`", c.path),
         format!("- ブランチ: `{}`", c.branch.as_deref().unwrap_or("(detached)")),
-        format!("- 担当: {}", m.assignee.as_deref().unwrap_or("（未設定）")),
+        format!("- 担当: {}", m.assignee.as_deref().unwrap_or("（未指定）")),
         format!("- 実行環境: {}", m.environment.as_deref().unwrap_or("local")),
         format!("- タスク: {task}"),
         format!("- 状態: {}", m.status.as_deref().unwrap_or("（未設定）")),
@@ -82,7 +82,12 @@ pub fn render_context(c: &ContextInput) -> String {
         format!("- 場所: `{}`（全 Worktree 共通、Git 管理外）", c.board_dir),
         "- 一覧: `kumie board list`".into(),
         "- 読む: `kumie board show <ファイル名>`".into(),
-        format!("- 追記: `kumie board append <ファイル名> --text {}`", q("本文")),
+        // 担当が未指定の Worktree からの追記は、投稿者名の指定が要る（FR-040）
+        format!(
+            "- 追記: `kumie board append <ファイル名> --text {}{}`",
+            q("本文"),
+            if m.assignee.is_none() { " --author <投稿者名>" } else { "" }
+        ),
         String::new(),
         "## 状態の申告".into(),
         String::new(),

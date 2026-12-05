@@ -128,9 +128,11 @@ pub fn format_tree(t: &TreeInfo, depth: usize) -> String {
 
 pub fn format_remote(list: &[RemoteWork]) -> String {
     if list.is_empty() {
-        return s("エージェントのリモートブランチは見つかりません。");
+        return s("Worktree に紐づいていないリモートブランチはありません。");
     }
-    let mut rows = vec![["BRANCH", "AGENT", "LAST COMMIT", "SUBJECT"].map(s).to_vec()];
-    rows.extend(list.iter().map(|r| vec![r.branch.clone(), r.agent.clone(), r.last_commit_at.clone(), r.subject.clone()]));
+    let mut rows = vec![["BRANCH", "AGENT (推測)", "LAST COMMIT", "SUBJECT"].map(s).to_vec()];
+    rows.extend(list.iter().map(|r| {
+        vec![r.branch.clone(), r.agent.clone().unwrap_or_else(|| s("-")), r.last_commit_at.clone(), r.subject.clone()]
+    }));
     table(&rows)
 }

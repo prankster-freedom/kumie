@@ -12,6 +12,20 @@ export const AGENTS: { id: string; label: string; short: string; color: string }
   { id: 'cursor', label: 'Cursor', short: 'CU', color: '#047857' },
 ];
 
+/** ブランチ名の接頭辞と推測する作業主体。コア（remote.rs）と同じ表にする（FR-033） */
+const AGENT_PREFIXES: [string[], string][] = [
+  [['claude/', 'feature/claude-code-'], 'claude-code'],
+  [['antigravity/', 'gemini/', 'feature/gemini-'], 'antigravity'],
+  [['copilot/'], 'copilot'],
+  [['cursor/'], 'cursor'],
+];
+
+/** ブランチ名から作業主体を推測する。推測できなければ空文字（未指定） */
+export function inferAgent(branch: string): string {
+  const b = branch.toLowerCase();
+  return AGENT_PREFIXES.find(([prefixes]) => prefixes.some((p) => b.startsWith(p)))?.[1] ?? '';
+}
+
 export const STATUSES: { id: string; label: string; color: string }[] = [
   { id: 'active', label: '作業中', color: '#0b6d86' },
   { id: 'review', label: '確認待ち', color: '#a15c07' },
@@ -20,7 +34,7 @@ export const STATUSES: { id: string; label: string; color: string }[] = [
 ];
 
 export function agentOf(id?: string) {
-  if (!id) return { id: '', label: '未割り当て', short: '—', color: '#5b6b80' };
+  if (!id) return { id: '', label: '未指定', short: '—', color: '#5b6b80' };
   const known = AGENTS.find((a) => a.id === id);
   if (known) return known;
   const name = id.replace(/^custom:/, '');

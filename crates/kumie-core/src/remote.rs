@@ -1,10 +1,15 @@
-//! リモート作業の推測（FR-033）と Orphan ブランチの閲覧（FR-042）。
+//! Worktree に紐づいていないリモートブランチの一覧（FR-033）と Orphan ブランチの閲覧（FR-042）。
 
 use crate::error::{KumieError, Result};
 use crate::git::lines;
 use crate::project::Project;
 use crate::types::{RemoteBranch, RemoteWork};
+use crate::util::parse_time;
+use chrono::{DateTime, Duration, Utc};
 use std::collections::HashSet;
+
+/// 最新コミットがこの日数より前のブランチは stale とみなして一覧から除く（FR-033。固定）
+const STALE_DAYS: i64 = 90;
 
 /// ブランチ名の接頭辞（小文字で比べる）と推測する作業主体（SRS agent-hub FR-033 の表）
 const AGENT_PREFIXES: &[(&[&str], &str)] = &[
@@ -42,44 +47,54 @@ fn remote_branches(p: &Project) -> Result<Vec<RemoteBranch>> {
         .collect())
 }
 
-/// `checked_out`: ローカルの Worktree でチェックアウト中のブランチ（除外する）
-pub fn remote_work(p: &Project, checked_out: &HashSet<String>) -> Result<Vec<RemoteWork>> {
-    Ok(remote_branches(p)?
+/// Worktree に紐づいていないリモートブランチ（FR-033）。既定ブランチ・Orphan・stale は除く。
+///
+/// `checked_out`: ローカルの Worktree でチェックアウト中のブランチ（除外する）。`now`: stale の基準の時刻
+pub fn remote_work(p: &Project, checked_out: &HashSet<String>, now: DateTime<Utc>) -> Result<Vec<RemoteWork>> {
+    let def = p.default_branch()?;
+    let all = remote_branches(p)?;
+    let orphans = orphan_names(p, &def, &all)?;
+    let cutoff = now - Duration::days(STALE_DAYS);
+    Ok(all
         .into_iter()
-        .filter_map(|b| {
-            let agent = infer_agent(&b.branch)?;
-            (!checked_out.contains(&b.branch)).then(|| RemoteWork {
-                agent: agent.to_string(),
-                last_commit_at: b.date,
-                subject: b.subject,
-                branch: b.branch,
-            })
+        .filter(|b| b.branch != def && !checked_out.contains(&b.branch) && !orphans.contains(&b.branch))
+        // 日時が読めないブランチは、隠さずに表示する
+        .filter(|b| parse_time(&b.date).is_none_or(|d| d >= cutoff))
+        .map(|b| RemoteWork {
+            agent: infer_agent(&b.branch).map(String::from),
+            last_commit_at: b.date,
+            subject: b.subject,
+            branch: b.branch,
         })
         .collect())
+}
+
+/// `all` のうち、既定ブランチと共通の祖先を持たないブランチの名前。既定ブランチが origin になければ空。
+///
+/// 共通の祖先があるブランチは、既定ブランチの根のコミット（親のないコミット）のどれかを含む。
+/// 画面が一定間隔で呼ぶため、ブランチごとに `merge-base` を実行せず、git の実行は 2 回にする。
+fn orphan_names(p: &Project, def: &str, all: &[RemoteBranch]) -> Result<HashSet<String>> {
+    if !all.iter().any(|b| b.branch == def) {
+        return Ok(HashSet::new());
+    }
+    let roots = p.git_out(["rev-list".to_string(), "--max-parents=0".into(), format!("refs/remotes/origin/{def}")])?;
+    let mut args: Vec<String> = vec!["for-each-ref".into(), "--format=%(refname)".into()];
+    for root in lines(&roots) {
+        args.push("--contains".into());
+        args.push(root.to_string());
+    }
+    args.push("refs/remotes/origin".into());
+    let out = p.git_out(args)?;
+    let related: HashSet<&str> = lines(&out).into_iter().filter_map(|r| r.strip_prefix("refs/remotes/origin/")).collect();
+    Ok(all.iter().filter(|b| !related.contains(b.branch.as_str())).map(|b| b.branch.clone()).collect())
 }
 
 /// 既定ブランチと共通の祖先を持たない origin のブランチ
 pub fn list_orphans(p: &Project) -> Result<Vec<RemoteBranch>> {
     let def = p.default_branch()?;
     let all = remote_branches(p)?;
-    if !all.iter().any(|b| b.branch == def) {
-        return Ok(Vec::new());
-    }
-    let mut result = Vec::new();
-    for b in all {
-        if b.branch == def {
-            continue;
-        }
-        let r = p.git_allow([
-            "merge-base".to_string(),
-            format!("refs/remotes/origin/{def}"),
-            format!("refs/remotes/origin/{}", b.branch),
-        ])?;
-        if r.code == 1 && r.stdout.trim().is_empty() {
-            result.push(b);
-        }
-    }
-    Ok(result)
+    let orphans = orphan_names(p, &def, &all)?;
+    Ok(all.into_iter().filter(|b| orphans.contains(&b.branch)).collect())
 }
 
 fn assert_orphan(p: &Project, branch: &str) -> Result<()> {

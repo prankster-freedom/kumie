@@ -11,6 +11,7 @@ use crate::sparse::{ApplyOptions, get_tree, apply_sparse};
 use crate::types::{CONTEXT_FILE, RemoteBranch, RemoteWork, TreeInfo, WorktreeInfo, WorktreeMeta};
 use crate::util::{parse_time, path_str, real_path};
 use crate::worktree::{AddOptions, GitState, add_worktree, git_state, is_managed, raw_worktrees, remove_worktree};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::Path;
@@ -158,12 +159,12 @@ impl Kumie {
 
     /// FR-011
     pub fn add(&self, opts: NewWorktree) -> Result<WorktreeInfo> {
-        // 作業主体の指定がなければ、ブランチ名から推測する（FR-033 と同じ規則）。推測できなければ human
+        // 作業主体の指定がなければ、ブランチ名から推測する（FR-033 と同じ規則）。推測できなければ未指定
+        // （空文字の指定は「未指定」の指定なので、推測しない）
         let branch_or_name = opts.branch.as_deref().map(str::trim).filter(|b| !b.is_empty()).unwrap_or(&opts.name);
-        let inferred = infer_agent(branch_or_name).unwrap_or("human");
         let given = &opts.meta;
         let meta = WorktreeMeta {
-            assignee: Some(given.assignee.clone().unwrap_or_else(|| inferred.to_string())),
+            assignee: given.assignee.clone().or_else(|| infer_agent(branch_or_name).map(String::from)),
             environment: Some(given.environment.clone().unwrap_or_else(|| "local".into())),
             status: Some(given.status.clone().unwrap_or_else(|| "active".into())),
             task: given.task.clone(),
@@ -247,8 +248,13 @@ impl Kumie {
 
     /// FR-033
     pub fn remote(&self) -> Result<Vec<RemoteWork>> {
+        self.remote_at(Utc::now())
+    }
+
+    /// 時刻を指定した `remote`（stale の基準。テスト用にも使う）
+    pub fn remote_at(&self, now: DateTime<Utc>) -> Result<Vec<RemoteWork>> {
         let checked_out: HashSet<String> = self.list()?.into_iter().filter_map(|w| w.branch).collect();
-        remote_work(&self.project, &checked_out)
+        remote_work(&self.project, &checked_out, now)
     }
 
     pub fn orphans(&self) -> Result<Vec<RemoteBranch>> {

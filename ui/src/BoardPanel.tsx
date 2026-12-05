@@ -7,12 +7,19 @@ import { Markdown, timeAgo } from './util';
 
 // 共有掲示板（FR-040）。一覧・プレビュー・追記・新規作成。
 
-export function BoardPanel({ project, author, toast }: { project: number; author: string; toast: (m: string) => void }) {
+export function BoardPanel({ project, worktree, assignee, toast }: { project: number; worktree?: string; assignee?: string; toast: (m: string) => void }) {
   const [files, setFiles] = useState<BoardEntry[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [draft, setDraft] = useState('');
   const [newName, setNewName] = useState('');
+  // 担当が未指定の Worktree では投稿者名を入力させる（FR-040）。入力は Worktree ごとで、別の Worktree には引き継がない
+  const [typed, setTyped] = useState({ worktree: '', name: '' });
+  const needsName = worktree !== undefined && !assignee;
+  const typedName = typed.worktree === worktree ? typed.name : '';
+  const who = needsName ? typedName.trim() : (assignee ?? '');
+  // Worktree を選んでいないときは human。空文字は投稿者が決まっていない状態
+  const author = worktree === undefined ? 'human' : who && `${who} @ ${worktree}`;
 
   const reload = useCallback(async () => {
     const list = await api.board(project);
@@ -36,7 +43,7 @@ export function BoardPanel({ project, author, toast }: { project: number; author
   }, [project, current, files]);
 
   const append = async () => {
-    if (!current || !draft.trim()) return;
+    if (!current || !draft.trim() || !author) return;
     try {
       await api.boardAppend(project, current, draft, author);
       setDraft('');
@@ -92,9 +99,18 @@ export function BoardPanel({ project, author, toast }: { project: number; author
           </div>
           <div className="grid gap-2">
             <Textarea placeholder={`${current} に追記（Markdown）`} value={draft} onChange={(e) => setDraft(e.target.value)} data-testid="board-draft" />
+            {needsName && (
+              <Input
+                placeholder="投稿者名（この Worktree は担当が未指定のため必須）"
+                aria-label="投稿者名"
+                value={typedName}
+                onChange={(e) => setTyped({ worktree: worktree!, name: e.target.value })}
+                data-testid="board-author"
+              />
+            )}
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>投稿者: {author}</span>
-              <Button size="sm" onClick={append} disabled={!draft.trim()} data-testid="board-append">
+              <span>投稿者: {author || '（名前を入力してください）'}</span>
+              <Button size="sm" onClick={append} disabled={!draft.trim() || !author} data-testid="board-append">
                 追記
               </Button>
             </div>

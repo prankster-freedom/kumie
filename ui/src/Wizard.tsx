@@ -9,11 +9,10 @@ import { Label } from './components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { cn } from './lib/utils';
 import { SparseTree } from './SparseTree';
-import { AGENTS, STATUSES } from './util';
+import { AGENTS, STATUSES, agentOf, inferAgent } from './util';
 
 // 新規 Worktree ウィザード（FR-051）: ブランチ → 割り当て → 対象フォルダ → 確認
 
-const AGENT_PREFIX: Record<string, string> = { 'claude-code': 'claude/', antigravity: 'antigravity/', copilot: 'copilot/', cursor: 'cursor/' };
 const STEPS = ['ブランチ', '割り当て', '対象フォルダ', '確認'];
 
 const worktreeName = (branch: string) => `wt-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}`.slice(0, 100);
@@ -49,7 +48,8 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
   const [branch, setBranch] = useState('');
   const [base, setBase] = useState('');
   const [basePicked, setBasePicked] = useState(false);
-  const [assignee, setAssignee] = useState('human');
+  // 利用者が選んだ作業主体。選んでいなければ null（空文字は「未指定」を選んだ状態）
+  const [pickedAssignee, setPickedAssignee] = useState<string | null>(null);
   const [status, setStatus] = useState('active');
   const [task, setTask] = useState('');
   const [note, setNote] = useState('');
@@ -76,7 +76,12 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
   const newBase = tracked ? `origin/${typed}` : base;
   const branchSuggestion = basePicked ? base.replace(/^origin\//, '') : '';
   const nameSuggestion = typed ? worktreeName(typed) : '';
-  const ref = mode === 'existing' ? (branches.remote.includes(branch) ? `origin/${branch}` : branch) : newBase;
+  // 作業主体の初期値は未指定。既存のブランチで接頭辞が一致するときは推測を初期選択にする（FR-051）
+  const guessed = mode === 'existing' ? inferAgent(branch) : '';
+  const assignee = pickedAssignee ?? guessed;
+  const isGuess = pickedAssignee === null && guessed !== '';
+  const assigneeLabel = `${agentOf(assignee).label}${isGuess ? '（推測）' : ''}`;
+  const ref = mode === 'existing'? (branches.remote.includes(branch) ? `origin/${branch}` : branch) : newBase;
   const nameOk = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name);
   const step1Ok = nameOk && (mode === 'new' ? !!newBase : !!branch);
   const newBranchNote = branches.local.includes(typed) ? '既存のローカルブランチ' : tracked ? `${newBase} を追跡` : `新規 / ${newBase}`;
@@ -90,8 +95,6 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
   const pickExisting = (b: string) => {
     setBranch(b);
     if (!name) setName(worktreeName(b));
-    const agent = Object.entries(AGENT_PREFIX).find(([, p]) => b.toLowerCase().startsWith(p));
-    if (agent) setAssignee(agent[0]);
   };
 
   const create = async () => {
@@ -194,13 +197,19 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
             <>
               <Label>
                 作業主体
-                <NativeSelect value={assignee} onChange={(e) => setAssignee(e.target.value)} data-testid="wizard-assignee">
+                <NativeSelect value={assignee} onChange={(e) => setPickedAssignee(e.target.value)} data-testid="wizard-assignee">
+                  <option value="">未指定</option>
                   {AGENTS.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.label}
                     </option>
                   ))}
                 </NativeSelect>
+                {isGuess && (
+                  <span className="font-normal" data-testid="wizard-assignee-guess">
+                    ブランチ名からの推測です
+                  </span>
+                )}
               </Label>
               <div className="grid grid-cols-2 gap-3">
                 <Label>
@@ -237,7 +246,7 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
               <dt className="text-muted-foreground">ブランチ</dt>
               <dd className="font-mono">{mode === 'new' ? `${typed || name}（${newBranchNote}）` : branch}</dd>
               <dt className="text-muted-foreground">作業主体</dt>
-              <dd>{AGENTS.find((a) => a.id === assignee)?.label}</dd>
+              <dd>{assigneeLabel}</dd>
               <dt className="text-muted-foreground">タスク</dt>
               <dd>{task || '—'}</dd>
               <dt className="text-muted-foreground">対象フォルダ</dt>

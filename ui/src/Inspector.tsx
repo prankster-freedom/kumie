@@ -67,7 +67,7 @@ export function Inspector({
           {wt ? <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} toast={toast} /> : empty}
         </TabsContent>
         <TabsContent value="board" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
-          <BoardPanel project={project} author={wt ? `${wt.meta.assignee ?? 'human'} @ ${wt.name}` : 'human'} toast={toast} />
+          <BoardPanel project={project} assignee={wt?.meta.assignee} worktree={wt?.name} toast={toast} />
         </TabsContent>
       </Tabs>
     </aside>
@@ -202,7 +202,7 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
             onChange={(e) => set('assignee', e.target.value === 'custom' ? 'custom:agent' : e.target.value)}
             data-testid="meta-assignee"
           >
-            <option value="">未割り当て</option>
+            <option value="">未指定</option>
             {AGENTS.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.label}

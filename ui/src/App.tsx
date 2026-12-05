@@ -154,12 +154,19 @@ export function App() {
               {shown.length === 0 && <p className="text-sm text-muted-foreground">表示する Worktree はありません。「New Worktree」で作成します。</p>}
               {shownRemote.length > 0 && (
                 <section className="mt-8" data-testid="remote-section">
-                  <SectionTitle className="px-0">Remote Worktrees（ブランチ名から推測）</SectionTitle>
+                  <SectionTitle className="px-0">Worktree に紐づいていないリモートブランチ</SectionTitle>
                   <Card className="divide-y border-dashed shadow-none">
                     {shownRemote.map((r) => (
-                      <div key={r.branch} className="flex items-center gap-3 px-3 py-2 text-sm">
-                        <AgentBadge id={r.agent} />
-                        <span className="min-w-0 flex-1 truncate font-mono">{r.branch}</span>
+                      <div key={r.branch} className="flex items-center gap-3 px-3 py-2 text-sm" data-testid="remote-row">
+                        <span className="min-w-0 flex-1 truncate font-mono" data-testid="remote-branch">
+                          {r.branch}
+                        </span>
+                        {r.agent && (
+                          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            推測
+                            <AgentBadge id={r.agent} />
+                          </span>
+                        )}
                         <span className="hidden min-w-0 max-w-[40%] truncate text-xs text-muted-foreground lg:block">{r.subject}</span>
                         <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(r.lastCommitAt)}</span>
                       </div>

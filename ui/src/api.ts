@@ -56,9 +56,11 @@ export interface TreeInfo {
   totalFiles: number;
 }
 
+/** Worktree に紐づいていないリモートブランチ（FR-033） */
 export interface RemoteWork {
   branch: string;
-  agent: string;
+  /** ブランチ名から推測した作業主体。推測できなければ null */
+  agent: string | null;
   lastCommitAt: string;
   subject: string;
 }

@@ -108,11 +108,13 @@ pub struct TreeInfo {
     pub total_files: u64,
 }
 
+/// Worktree に紐づいていないリモートブランチの 1 件（FR-033）
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteWork {
     pub branch: String,
-    pub agent: String,
+    /// ブランチ名から推測した作業主体。推測できなければ null
+    pub agent: Option<String>,
     pub last_commit_at: String,
     pub subject: String,
 }

@@ -2,9 +2,10 @@
 
 mod common;
 
-use chrono::{Local, TimeZone};
+use chrono::{Local, TimeDelta, TimeZone};
 use common::*;
 use kumie_core::lock::with_lock;
+use kumie_core::util::parse_time;
 use kumie_core::{
     ApplyOptions, Board, ErrorCode, KumieError, NewWorktree, SizeSource, TreeQuery, WorktreeInfo, WorktreeMeta,
     infer_agent, init_project, normalize_dirs, outside_cone, parse_github_url, task_url, GitHubRepo,
@@ -147,6 +148,17 @@ fn tc_wt_003_base_option_and_cleanup_on_missing_base() {
     assert!(Path::new(&wt.path).join("docs/plain.md").exists());
     assert_eq!(code(add(&f, "wt-bad", None, Some("origin/nope"), &[], WorktreeMeta::default())), ErrorCode::NotFound);
     assert!(!f.wt_path("wt-bad").exists(), "失敗時は作りかけを残さない");
+}
+
+#[test]
+fn tc_wt_007_assignee_stays_unspecified_without_hint() {
+    let f = make_fixture();
+    let plain = add(&f, "wt-plain", None, None, &["docs"], WorktreeMeta::default()).unwrap();
+    assert_eq!(plain.meta.assignee, None, "推測できなければ未指定");
+    let ctx = fs::read_to_string(&plain.context_file).unwrap();
+    assert!(ctx.contains("担当: （未指定）") && ctx.contains("--author"), "{ctx}");
+    let cleared = add(&f, "wt-login", Some("claude/fix-login"), None, &[], meta(Some(""), None)).unwrap();
+    assert_eq!(cleared.meta.assignee, None, "空文字の指定は未指定で、推測しない");
 }
 
 #[test]
@@ -360,9 +372,26 @@ fn tc_agt_005_remote_work_follows_prefix_table_and_skips_checked_out() {
     let f = make_fixture();
     add_login(&f);
     let remote = f.k.remote().unwrap();
-    let pairs: Vec<(&str, &str)> = remote.iter().map(|r| (r.branch.as_str(), r.agent.as_str())).collect();
-    assert_eq!(pairs, vec![("copilot/add-tests", "copilot")]);
-    assert_eq!(remote[0].subject, "work on copilot/add-tests");
+    // チェックアウト済み（claude/fix-login）・既定ブランチ（main）・Orphan（agent-board）は出ない
+    let mut pairs: Vec<(&str, Option<&str>)> = remote.iter().map(|r| (r.branch.as_str(), r.agent.as_deref())).collect();
+    pairs.sort();
+    assert_eq!(pairs, vec![("copilot/add-tests", Some("copilot")), ("feature/plain", None)]);
+    for r in &remote {
+        assert_eq!(r.subject, format!("work on {}", r.branch));
+    }
+}
+
+#[test]
+fn tc_agt_007_stale_branches_are_excluded_after_90_days() {
+    let f = make_fixture();
+    let all = f.k.remote().unwrap();
+    for branch in ["claude/fix-login", "feature/plain"] {
+        let date = &all.iter().find(|r| r.branch == branch).unwrap().last_commit_at;
+        let committed = parse_time(date).unwrap();
+        let shown = |now| f.k.remote_at(now).unwrap().iter().any(|r| r.branch == branch);
+        assert!(shown(committed + TimeDelta::days(90)), "{branch}: 90 日ちょうどは表示する");
+        assert!(!shown(committed + TimeDelta::days(90) + TimeDelta::seconds(1)), "{branch}: 90 日を超えたら除く");
+    }
 }
 
 #[test]

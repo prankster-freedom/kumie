@@ -51,7 +51,7 @@ Worktree
   sparse disable <name>
 
 コミュニケーション
-  remote                        エージェントのリモートブランチ（推測）
+  remote                        Worktree に紐づいていないリモートブランチ（90 日以内に更新。担当は名前からの推測）
   board list | show <f> | post <f> [--text T|--file F] | append <f> [--text T] [--author A]
   orphan list | orphan show <branch> [path]
 
@@ -216,18 +216,25 @@ fn cmd_sparse(a: &Args, args: &[String]) -> Result<Out> {
     }
 }
 
-fn default_author(k: &Kumie, a: &Args) -> String {
-    if let Some(au) = a.get("author") {
-        return au.to_string();
+/// 掲示板の投稿者名（FR-040）。担当が未指定の Worktree の中では、指定がなければ引数の誤りにする
+fn default_author(k: &Kumie, a: &Args) -> Result<String> {
+    if let Some(au) = a.get("author").map(str::trim).filter(|s| !s.is_empty()) {
+        return Ok(au.to_string());
     }
     if let Ok(au) = std::env::var("KUMIE_AUTHOR") {
-        if !au.is_empty() {
-            return au;
+        if !au.trim().is_empty() {
+            return Ok(au);
         }
     }
     match cwd().and_then(|d| k.worktree_at(&d)) {
-        Ok(wt) => format!("{} @ {}", wt.meta.assignee.as_deref().unwrap_or("human"), wt.name),
-        Err(_) => "human".into(),
+        Ok(wt) => match wt.meta.assignee.as_deref() {
+            Some(assignee) => Ok(format!("{assignee} @ {}", wt.name)),
+            None => Err(KumieError::invalid(format!(
+                "担当が未指定の Worktree です。--author（または KUMIE_AUTHOR）で投稿者名を指定するか、kumie assign {} --assignee で担当を設定してください",
+                wt.name
+            ))),
+        },
+        Err(_) => Ok("human".into()),
     }
 }
 
@@ -256,7 +263,7 @@ fn cmd_board(a: &Args, args: &[String]) -> Result<Out> {
             let (e, verb) = if sub == "post" {
                 (k.board.post(name, &text, a.flag("overwrite"))?, "作成")
             } else {
-                (k.board.append(name, &text, &default_author(&k, a))?, "追記")
+                (k.board.append(name, &text, &default_author(&k, a)?)?, "追記")
             };
             let msg = format!("{verb}しました: {}", path_str(&k.board.dir.join(&e.name)));
             out(e, msg)

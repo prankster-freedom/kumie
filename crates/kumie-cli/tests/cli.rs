@@ -161,15 +161,28 @@ fn tc_cli_005_board_post_append_from_stdin_show_list() {
     assert_eq!(list[0]["name"], "plan.md");
     assert_eq!(list.as_array().unwrap().len(), 1);
     assert_eq!(c.run(&c.root, &["board", "show", "../x"]).code, 2);
+    // 担当が未指定の Worktree からは、投稿者名の指定がないと追記できない
+    assert_eq!(c.run(&c.root, &["add", "wt-b"]).code, 0);
+    let wt_b = c.root.join("worktrees").join("wt-b");
+    let r = c.run(&wt_b, &["board", "append", "plan.md", "--text", "指定なし"]);
+    assert_eq!(r.code, 2, "{}", r.stdout);
+    assert!(r.stderr.contains("--author"), "{}", r.stderr);
+    assert_eq!(c.run(&wt_b, &["board", "append", "plan.md", "--text", "指定あり", "--author", "taro @ wt-b"]).code, 0);
+    let shown = c.run(&c.root, &["board", "show", "plan.md"]).stdout;
+    assert!(shown.contains("taro @ wt-b\n\n指定あり") && !shown.contains("指定なし"), "{shown}");
 }
 
 #[test]
 fn tc_cli_006_remote_orphan_projects_remove() {
     let c = Cli::new().with_project();
     let remote = c.json(&c.root, &["remote"]);
-    let mut agents: Vec<&str> = remote.as_array().unwrap().iter().map(|r| r["agent"].as_str().unwrap()).collect();
-    agents.sort();
-    assert_eq!(agents, vec!["claude-code", "copilot"]);
+    let mut pairs: Vec<(&str, Option<&str>)> =
+        remote.as_array().unwrap().iter().map(|r| (r["branch"].as_str().unwrap(), r["agent"].as_str())).collect();
+    pairs.sort();
+    assert_eq!(pairs, vec![("claude/fix-login", Some("claude-code")), ("copilot/add-tests", Some("copilot")), ("feature/plain", None)]);
+    let text = c.run(&c.root, &["remote"]).stdout;
+    let row: Vec<&str> = text.lines().find(|l| l.starts_with("feature/plain")).unwrap().split_whitespace().collect();
+    assert_eq!(row[1], "-", "推測がないブランチ");
     assert_eq!(c.json(&c.root, &["orphan", "list"])[0]["branch"], "agent-board");
     assert!(c.run(&c.root, &["orphan", "show", "agent-board", "notes.md"]).stdout.contains("hello from orphan"));
     let projects = c.json(&c.base, &["projects"]);

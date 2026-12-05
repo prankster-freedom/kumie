@@ -125,6 +125,7 @@ describe('UI（E2E）', () => {
     await page.getByTestId('wizard-branch').fill('feat/ui');
     await page.getByTestId('wizard-name').fill('wt-ui');
     await page.getByTestId('wizard-next').click();
+    assert.equal(await page.getByTestId('wizard-assignee').inputValue(), '', '作業主体の初期値は未指定');
     await page.getByTestId('wizard-assignee').selectOption('claude-code');
     await page.getByTestId('wizard-task').fill('#7');
     await page.getByTestId('wizard-next').click();
@@ -202,13 +203,22 @@ describe('UI（E2E）', () => {
     await page.screenshot({ path: join(SHOTS, '05-board.png') });
   });
 
-  test('TC-UI-006 リモート作業と Orphan ブランチを表示する', async () => {
+  test('TC-UI-006 リモートブランチと Orphan ブランチを表示する', async () => {
     const remote = page.getByTestId('remote-section');
     await remote.waitFor();
-    const text = (await remote.textContent()) ?? '';
-    assert.match(text, /claude\/fix-login/);
-    assert.match(text, /copilot\/add-tests/);
-    assert.doesNotMatch(text, /feature\/plain/);
+    const branches = async () => (await remote.getByTestId('remote-branch').allTextContents()).sort();
+    // 接頭辞のないブランチも出る。既定ブランチと Orphan は出ない
+    assert.deepEqual(await branches(), ['claude/fix-login', 'copilot/add-tests', 'feature/plain']);
+    const row = (name: string) => remote.getByTestId('remote-row').filter({ hasText: name });
+    assert.match((await row('claude/fix-login').textContent()) ?? '', /推測.*Claude Code/);
+    assert.equal(await row('feature/plain').getByTestId('agent-badge').count(), 0, '推測がなければ何も付けない');
+    await page.getByTestId('filter-copilot').click();
+    assert.deepEqual(await branches(), ['copilot/add-tests']);
+    await page.getByTestId('filter-human').click();
+    await remote.waitFor({ state: 'detached' });
+    await page.getByTestId('filter-remote').click();
+    assert.equal((await branches()).length, 3);
+    await page.getByTestId('filter-all').click();
     await page.getByTestId('open-orphans').click();
     await page.getByTestId('orphan-view').getByRole('button', { name: 'agent-board' }).click();
     await page.getByTestId('orphan-view').getByRole('button', { name: 'notes.md' }).click();
@@ -224,6 +234,40 @@ describe('UI（E2E）', () => {
     await page.getByTestId('confirm-ok').click();
     await page.getByTestId('card-wt-ui').waitFor({ state: 'detached' });
     assert.deepEqual(f.json<Wt[]>(f.root, 'list'), []);
+  });
+
+  test('TC-UI-011 既存ブランチの担当を推測し、未指定の Worktree の追記は投稿者名を求める', async () => {
+    await page.getByTestId('new-worktree').click();
+    await page.getByTestId('wizard-existing').click();
+    const select = page.getByTestId('wizard-branch-select');
+    const assignee = page.getByTestId('wizard-assignee');
+    const guess = page.getByTestId('wizard-assignee-guess');
+    await select.selectOption('claude/fix-login');
+    await page.getByTestId('wizard-name').fill('wt-plain');
+    await page.getByTestId('wizard-next').click();
+    assert.equal(await assignee.inputValue(), 'claude-code');
+    assert.ok(await guess.isVisible(), '推測と示す');
+    await page.getByRole('button', { name: '戻る' }).click();
+    await page.getByTestId('wizard-existing').click();
+    await select.selectOption('feature/plain');
+    await page.getByTestId('wizard-next').click();
+    assert.equal(await assignee.inputValue(), '', '一致しないブランチでは未指定に戻る');
+    assert.equal(await guess.count(), 0);
+    await page.getByTestId('wizard-next').click();
+    await page.getByTestId('wizard-next').click();
+    await page.getByTestId('wizard-create').click();
+    const card = page.getByTestId('card-wt-plain');
+    await card.waitFor();
+    assert.match((await card.textContent()) ?? '', /未指定/);
+    await card.click();
+    await page.getByTestId('tab-board').click();
+    await page.getByTestId('board-files').getByText('handoff.md').click();
+    await page.getByTestId('board-draft').fill('担当なしの追記');
+    assert.ok(await page.getByTestId('board-append').isDisabled(), '投稿者名を入れるまで追記できない');
+    await page.getByTestId('board-author').fill('taro');
+    await page.getByTestId('board-append').click();
+    await page.getByTestId('board-preview').getByText('担当なしの追記').waitFor();
+    assert.match(f.cli(f.root, 'board', 'show', 'handoff.md'), /taro @ wt-plain\n\n担当なしの追記/);
   });
 
   test('TC-UI-008 画面の操作中にコンソールエラーがない', () => {
