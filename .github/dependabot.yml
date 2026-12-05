@@ -1,4 +1,4 @@
-# version updates は GitHub Actions のアクションに限る（AGENTS.repo.md 4 章）。技術スタック確定までは GitHub Actions のみ
+# version updates は GitHub Actions のアクションに限る。技術スタック確定までは GitHub Actions のみ
 version: 2
 updates:
   - package-ecosystem: github-actions

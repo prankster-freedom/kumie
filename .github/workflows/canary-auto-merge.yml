@@ -33,6 +33,7 @@ jobs:
         HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         OWNER: ${{ github.repository_owner }}
       run: |
+        # 1. 対象の PR を特定する。イベントに PR 番号がない場合は、先頭コミットが一致するオープンな PR を探す
         api="repos/$GITHUB_REPOSITORY"
         PR="$PR_NUM"
         if [ -z "$PR" ]; then
@@ -44,6 +45,7 @@ jobs:
           exit 0
         fi
 
+        # 2. 判定に使う PR の情報を取得する
         pr_json=$(gh api "$api/pulls/$PR")
         author=$(printf '%s' "$pr_json" | jq -r '.user.login')
         state=$(printf '%s' "$pr_json" | jq -r '.state')
@@ -52,6 +54,7 @@ jobs:
         branch=$(printf '%s' "$pr_json" | jq -r '.head.ref')
         head=$(printf '%s' "$pr_json" | jq -r '.head.sha')
 
+        # 3. 自動マージの対象かを判定する（所有者作成・オープン・非 Draft・main 向け・release/* 以外）。対象外は正常終了する
         if [ "$author" != "$OWNER" ]; then
           echo "PR #$PR author ($author) is not owner ($OWNER). Skipping auto-merge."
           exit 0
@@ -71,6 +74,7 @@ jobs:
             ;;
         esac
 
+        # 4. 必須チェックの結果を確かめる（lint は成功、test は成功またはスキップ）
         lint_res=$(gh api "$api/commits/$head/check-runs?check_name=lint" \
           --jq '[.check_runs[] | select(.app.slug == "github-actions")][0].conclusion')
         if [ "$lint_res" != "success" ]; then
@@ -88,6 +92,7 @@ jobs:
             ;;
         esac
 
+        # 5. fast-forward できるかを確かめる（検証したコミットから変わっておらず、最新の main の上にある）
         git fetch origin "pull/$PR/head"
         if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
           echo "PR #$PR head commit changed. Skipping."
@@ -98,9 +103,11 @@ jobs:
           exit 0
         fi
 
+        # 6. コミットを作り直さずに main を進め、マージ済みのブランチを削除する（削除の失敗は警告にとどめる）
         git push origin "$head:refs/heads/main"
         git push origin --delete "$branch" || echo "::warning::ブランチ $branch を削除できませんでした"
 
+        # 7. PR 本文の Closes・Fixes・Resolves で指定された Issue を閉じ、コメントを残す（番号が PR のものは除く）
         issues=$(printf '%s' "$pr_json" | jq -r '[ (.body // "") | scan("(?i)(?:^|[^a-z0-9_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ ]+#([0-9]+)") | .[0] ] | unique | .[]')
         for n in $issues; do
           case "$n" in ''|*[!0-9]*) continue ;; esac

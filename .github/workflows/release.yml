@@ -4,7 +4,7 @@ name: Release
 # 注釈付きタグの作成・GitHub Release の公開を行う（手順: doc/9.運用資料_リリース手順.md）。
 # release/vX.Y.Z の PR は self-approve.yml が Actions のトークンで main へ進める。その更新では push のワークフローが
 # 起動しないため、Self Approve の完了を起動のきっかけにする。canary の昇格（Canary Auto Merge）ではリリースしない。
-# Immutable releases は有効にしない（AGENTS.repo.md 4 章）。
+# Immutable releases は版が 1.0.0 に達するまで有効にしない（release スキルの「リリースの標準構成」）。
 on:
   workflow_run:
     workflows: [ "Self Approve" ]
