@@ -115,7 +115,7 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | `orphan list` / `orphan show <branch> [path]` | Orphan ブランチの閲覧                                              |
 | `ui [--root DIR]`                             | ダッシュボード（デスクトップアプリ）を起動                         |
 
-作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から掲示板に追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
+作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から掲示板に追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。担当が未指定の Worktree で、作成場所（Antigravity の Worktree の保存先）やブランチ名から推測できるものは、画面のカードに提案が出てボタンで割り当てられます（`--json` では `suggestedAssignee`）。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
 
 ## 開発
 

@@ -68,7 +68,7 @@ kumie ui
 
 `kumie ui` opens the desktop app (`kumie-app.exe`). It does not listen on the network.
 
-Each worktree gets a `.kumie-context.md` (assignment, visible scope, shared board location and commands). Tell your agent: "Read `.kumie-context.md` before you start and follow it." Inside a worktree, agents can run `kumie status set review --note "..."`, `kumie context` and `kumie board append <file> --text "..."` without naming the worktree. If a worktree has no assignee (none given and none guessed from the branch name), `board append` also needs `--author <name>`.
+Each worktree gets a `.kumie-context.md` (assignment, visible scope, shared board location and commands). Tell your agent: "Read `.kumie-context.md` before you start and follow it." Inside a worktree, agents can run `kumie status set review --note "..."`, `kumie context` and `kumie board append <file> --text "..."` without naming the worktree. If a worktree has no assignee (none given and none guessed from the branch name), `board append` also needs `--author <name>`. When an unassigned worktree's assignee can be guessed from its location (where Antigravity creates worktrees) or its branch name, its card shows the suggestion with a button to assign it (`suggestedAssignee` in `--json` output).
 
 `kumie remote` lists `origin` branches that no local worktree has checked out and that were updated within the last 90 days. Branches with a known prefix (`claude/*`, `copilot/*`, etc.) also show a guessed assignee.
 
