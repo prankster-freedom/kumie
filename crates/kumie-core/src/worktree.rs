@@ -155,7 +155,8 @@ fn worktree_add_args(p: &Project, path: &Path, branch: &str, base: Option<&str>)
         let args = ["worktree", "add", "--no-checkout", &path, branch];
         return Ok((args.iter().map(|s| s.to_string()).collect(), false));
     }
-    if base.is_none() && ref_exists(p, &format!("refs/remotes/origin/{branch}"))? {
+    // リモートに同名のブランチがあるときは、ベースの指定にかかわらずそれを追跡する（別のコミットに同名ブランチを作らない）
+    if ref_exists(p, &format!("refs/remotes/origin/{branch}"))? {
         let remote = format!("refs/remotes/origin/{branch}");
         let args = ["worktree", "add", "--no-checkout", "--track", "-b", branch, &path, &remote];
         return Ok((args.iter().map(|s| s.to_string()).collect(), true));

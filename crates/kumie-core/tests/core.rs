@@ -132,6 +132,15 @@ fn tc_wt_002_remote_only_branch_is_tracked_and_assignee_inferred() {
 }
 
 #[test]
+fn tc_wt_002_remote_branch_is_tracked_even_when_base_is_given() {
+    let f = make_fixture();
+    let wt = add(&f, "wt-login-base", Some("claude/fix-login"), Some("origin/feature/plain"), &[], WorktreeMeta::default()).unwrap();
+    assert_eq!(wt.upstream.as_deref(), Some("origin/claude/fix-login"));
+    assert_eq!(wt.ahead, Some(0));
+    assert!(Path::new(&wt.path).join("apps/web/login.ts").exists(), "ベースではなくリモートのブランチの内容");
+}
+
+#[test]
 fn tc_wt_003_base_option_and_cleanup_on_missing_base() {
     let f = make_fixture();
     let wt = add(&f, "wt-base", Some("feat/x"), Some("origin/feature/plain"), &[], WorktreeMeta::default()).unwrap();

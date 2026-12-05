@@ -27,7 +27,7 @@ tags: ["Kumie", "テスト仕様", "コア"]
 | `TC-REPO-003` | 既存の取り込み             | Boundary             | URL なしで既存のプロジェクト・空のフォルダに `init`         | 既存は取り込める。`.bare` がなければ `INVALID_ARGUMENT`            | 自動     | `FR-001`                      |
 | `TC-REPO-004` | フェッチ                   | Integration Contract | ソースにブランチを足して `fetch`                            | `origin/*` に新しいブランチが入る                                  | 自動     | `FR-003`                      |
 | `TC-WT-001`   | スパース指定つき作成       | Behavior             | `apps/web` を対象に作成する                                 | 対象・ルート直下・祖先の直下のファイルだけがあり、取得した中身はその分だけ。新しいブランチに上流はない。割り当てが保存される | 自動 | `FR-011`, `FR-022`, `FR-030`, `NFR-002` |
-| `TC-WT-002`   | リモートだけのブランチ     | Behavior             | `claude/fix-login` で作成                                   | 追跡ブランチになり、作業主体を `claude-code` と推測。全体がチェックアウトされる | 自動 | `FR-011`, `FR-033`   |
+| `TC-WT-002`   | リモートだけのブランチ     | Behavior             | `claude/fix-login` で作成（ベース指定なし・ありの両方）     | どちらも追跡ブランチになり（ベースは無視）、作業主体を `claude-code` と推測。全体がチェックアウトされる | 自動 | `FR-011`, `FR-033` |
 | `TC-WT-003`   | ベース指定・失敗時の片付け | Boundary             | 任意のベース、存在しないベースで作成                        | 前者は作られる。後者は `NOT_FOUND` で、作りかけが残らない          | 自動     | `FR-011`                      |
 | `TC-WT-004`   | 入力の検証                 | Boundary             | 不正な名前・重複・不正な作業主体で作成                      | それぞれ `INVALID_ARGUMENT`・`ALREADY_EXISTS`・`INVALID_ARGUMENT`  | 自動     | `FR-011`, `FR-030`            |
 | `TC-WT-005`   | 一覧の Git 状態            | Integration Contract | 変更・未追跡を作り、次にコミットする                        | 変更数が増え、コミット後は 0 になり Push 待ちが 1 になる。最終更新が入る | 自動 | `FR-010`                    |
