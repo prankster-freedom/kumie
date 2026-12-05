@@ -1,4 +1,4 @@
-import { Copy, FolderTree, MessagesSquare, Trash2, UserRound } from 'lucide-react';
+import { Copy, FolderTree, LoaderCircle, MessagesSquare, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IpcError, api, type BoardSource, type TreeInfo, type WorktreeInfo, type WorktreeMeta } from './api';
 import { BoardPanel } from './BoardPanel';
@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, NativeSelect, Textarea } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
+import { cn } from './lib/utils';
 import { SparseTree } from './SparseTree';
 import { AGENTS, AgentBadge, STATUSES, SectionTitle, StatusDot, copyText } from './util';
 
@@ -31,7 +32,7 @@ export function Inspector({
   setTab: (t: Tab) => void;
   boardSource: BoardSource;
   setBoardSource: (s: BoardSource) => void;
-  onChanged: (selectName?: string | null) => void;
+  onChanged: (selectName?: string | null) => Promise<void>;
   toast: (msg: string) => void;
 }) {
   const empty = <p className="text-sm text-muted-foreground">中央の一覧から Worktree を選ぶと、ここで詳細を編集できます。</p>;
@@ -74,6 +75,8 @@ export function Inspector({
           <BoardPanel project={project} worktree={wt?.name} source={boardSource} setSource={setBoardSource} toast={toast} />
         </TabsContent>
       </Tabs>
+      {/* 削除は Worktree そのものへの操作なので、タブの外に置いてどのタブからも使えるようにする（FR-050） */}
+      {wt && <RemoveWorktree key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />}
     </aside>
   );
 }
@@ -153,7 +156,6 @@ function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: Wor
 function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: (selectName?: string | null) => void; toast: (m: string) => void }) {
   const [form, setForm] = useState<WorktreeMeta>({ ...wt.meta });
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const isCustom = !!form.assignee && form.assignee.startsWith('custom:');
   const set = (k: keyof WorktreeMeta, v: string) => setForm({ ...form, [k]: v });
 
@@ -183,16 +185,6 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
       toast((await copyText(text)) ? 'コピーしました' : 'コピーできませんでした');
     } catch (e) {
       toast(`コピーできません: ${(e as Error).message}`);
-    }
-  };
-  const remove = async () => {
-    setConfirming(false);
-    try {
-      await api.removeWorktree(project, wt.name, wt.dirty > 0);
-      toast(`削除しました: ${wt.name}`);
-      onChanged(null);
-    } catch (e) {
-      toast(`削除できません: ${(e as Error).message}`);
     }
   };
 
@@ -273,26 +265,53 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
         </div>
         <p className="break-all font-mono text-[11px] text-muted-foreground">{wt.path}</p>
       </section>
-      <section className="border-t pt-4">
-        <Button variant="outline" size="sm" className="border-red-200 text-destructive hover:bg-red-50 hover:text-destructive" onClick={() => setConfirming(true)} data-testid="remove-worktree">
-          <Trash2 />
-          この Worktree を削除
-        </Button>
-      </section>
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent className="max-w-md" data-testid="confirm-dialog">
+    </div>
+  );
+}
+
+function RemoveWorktree({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: (selectName?: string | null) => Promise<void>; toast: (m: string) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  // 終わるまでダイアログを開いたままにして、処理中であることを示す（FR-050）
+  const remove = async () => {
+    setRemoving(true);
+    try {
+      await api.removeWorktree(project, wt.name, wt.dirty > 0);
+      toast(`削除しました: ${wt.name}`);
+      await onChanged(null);
+    } catch (e) {
+      toast(`削除できません: ${(e as Error).message}`);
+    }
+    setRemoving(false);
+    setConfirming(false);
+  };
+
+  return (
+    <div className="border-t px-4 py-3">
+      <Button variant="outline" size="sm" className="border-red-200 text-destructive hover:bg-red-50 hover:text-destructive" onClick={() => setConfirming(true)} data-testid="remove-worktree">
+        <Trash2 />
+        この Worktree を削除
+      </Button>
+      <Dialog open={confirming} onOpenChange={(open) => !removing && setConfirming(open)}>
+        <DialogContent className={cn('max-w-md', removing && '[&>button]:hidden')} data-testid="confirm-dialog">
           <DialogHeader>
-            <DialogTitle>{wt.name} を削除しますか？</DialogTitle>
+            <DialogTitle>{removing ? `${wt.name} を削除しています` : `${wt.name} を削除しますか？`}</DialogTitle>
             <DialogDescription>
-              {wt.dirty > 0 ? `未コミットの変更が ${wt.dirty} 件あります。削除すると変更は失われます。` : 'フォルダを削除します。ブランチは残ります。'}
+              {removing
+                ? '終わるまでお待ちください。ファイルが多いと時間がかかります。'
+                : wt.dirty > 0
+                  ? `未コミットの変更が ${wt.dirty} 件あります。削除すると変更は失われます。`
+                  : 'フォルダを削除します。ブランチは残ります。'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirming(false)}>
+            <Button variant="outline" disabled={removing} onClick={() => setConfirming(false)}>
               やめる
             </Button>
-            <Button variant="destructive" onClick={remove} data-testid="confirm-ok">
-              削除する
+            <Button variant="destructive" disabled={removing} onClick={remove} data-testid="confirm-ok">
+              {removing && <LoaderCircle className="animate-spin" />}
+              {removing ? '削除中…' : '削除する'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -78,9 +78,10 @@ export function App() {
     return () => window.clearInterval(t);
   }, [project, reload]);
 
-  const onChanged = (selectName?: string | null) => {
+  // 一覧を取り直してから選択を移す。削除中の表示を、カードが消えるまで保つため
+  const onChanged = async (selectName?: string | null) => {
+    await reload();
     if (selectName !== undefined) setSelected(selectName);
-    reload();
   };
 
   // 提案された担当を、利用者の操作で保存する（FR-035・FR-050）
