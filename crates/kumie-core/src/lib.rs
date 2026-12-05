@@ -24,7 +24,7 @@ pub use github::{GitHubRepo, parse_github_url, task_url};
 pub use kumie::{Kumie, NewWorktree, ProjectInfo, TreeQuery, github_enabled_by_env};
 pub use project::{Project, find_project_root, init_project, open_project};
 pub use registry::Registry;
-pub use remote::infer_agent;
+pub use remote::{infer_agent, suggest_agent};
 pub use sparse::{ApplyOptions, normalize_dirs, outside_cone};
 pub use types::*;
 

@@ -68,6 +68,8 @@ pub struct WorktreeInfo {
     pub last_commit_at: Option<String>,
     pub last_updated_at: Option<String>,
     pub meta: WorktreeMeta,
+    /// 担当が未指定のときに提案する作業主体（FR-035）。保存はしない。担当があるか推測できなければ null
+    pub suggested_assignee: Option<String>,
     /// 文脈ファイル（FR-032）のパス
     pub context_file: String,
 }

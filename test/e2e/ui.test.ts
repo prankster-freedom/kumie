@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -16,7 +17,8 @@ interface Wt {
   name: string;
   branch: string | null;
   sparse: string[] | null;
-  meta: { status?: string; note?: string };
+  meta: { assignee?: string; status?: string; note?: string };
+  suggestedAssignee: string | null;
 }
 
 /** 文字色と背景色を取り出して、見分けられること（コントラスト比 4.5 以上）を確かめる */
@@ -268,6 +270,30 @@ describe('UI（E2E）', () => {
     await page.getByTestId('board-append').click();
     await page.getByTestId('board-preview').getByText('担当なしの追記').waitFor();
     assert.match(f.cli(f.root, 'board', 'show', 'handoff.md'), /taro @ wt-plain\n\n担当なしの追記/);
+  });
+
+  test('TC-UI-012 Kumie の外で作った Worktree に担当を提案し、割り当てられる', async () => {
+    const dir = join(f.root, '..', '.gemini', 'antigravity', 'worktrees', 'proj', 'plain_name');
+    const added = spawnSync('git', ['-C', join(f.root, '.bare'), 'worktree', 'add', '-q', '-b', 'plain_name', dir, 'main'], { encoding: 'utf8' });
+    assert.equal(added.status, 0, added.stderr);
+    const card = page.getByTestId('card-plain_name');
+    const suggestion = page.getByTestId('suggest-plain_name');
+    await suggestion.filter({ hasText: 'Antigravity（推測）' }).waitFor();
+    assert.match((await card.textContent()) ?? '', /未指定/);
+    assert.equal(show('plain_name').suggestedAssignee, 'antigravity');
+    assert.equal(show('plain_name').meta.assignee, undefined, '押すまで保存しない');
+    await assertReadable(page, '[data-testid="suggest-plain_name"] span');
+    await page.screenshot({ path: join(SHOTS, '07-suggest.png') });
+    await page.getByTestId('filter-antigravity').click();
+    await card.waitFor({ state: 'detached' });
+    await page.getByTestId('filter-all').click();
+    await suggestion.getByRole('button', { name: '割り当てる' }).click();
+    await suggestion.waitFor({ state: 'detached' });
+    assert.equal(show('plain_name').meta.assignee, 'antigravity');
+    assert.equal(show('plain_name').suggestedAssignee, null);
+    await page.getByTestId('filter-antigravity').click();
+    await card.waitFor();
+    await page.getByTestId('filter-all').click();
   });
 
   test('TC-UI-008 画面の操作中にコンソールエラーがない', () => {

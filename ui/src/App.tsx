@@ -8,7 +8,7 @@ import { Input } from './components/ui/input';
 import { Inspector, type Tab } from './Inspector';
 import { cn } from './lib/utils';
 import { Wizard } from './Wizard';
-import { AgentBadge, Markdown, SectionTitle, StatusDot, timeAgo } from './util';
+import { AgentBadge, Markdown, SectionTitle, StatusDot, agentOf, timeAgo } from './util';
 
 // 3 ペインのダッシュボード（FR-050）。
 
@@ -82,6 +82,18 @@ export function App() {
     reload();
   };
 
+  // 提案された担当を、利用者の操作で保存する（FR-035・FR-050）
+  const assignSuggested = async (name: string, agent: string) => {
+    if (project === null) return;
+    try {
+      await api.assign(project, name, { assignee: agent });
+      toast(`担当を割り当てました: ${agentOf(agent).label}`);
+      reload();
+    } catch (e) {
+      toast(`割り当てできません: ${(e as Error).message}`);
+    }
+  };
+
   const shown = worktrees.filter((w) => (filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter));
   const shownRemote = remote.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
   const current = worktrees.find((w) => w.name === selected) ?? null;
@@ -148,7 +160,10 @@ export function App() {
               )}
               <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]" data-testid="worktree-list">
                 {shown.map((w) => (
-                  <WorktreeCard key={w.path} wt={w} active={w.name === selected} onClick={() => setSelected(w.name)} />
+                  <div key={w.path} className="flex min-w-0 flex-col">
+                    <WorktreeCard wt={w} active={w.name === selected} onClick={() => setSelected(w.name)} />
+                    {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
+                  </div>
                 ))}
               </div>
               {shown.length === 0 && <p className="text-sm text-muted-foreground">表示する Worktree はありません。「New Worktree」で作成します。</p>}
@@ -207,7 +222,7 @@ function WorktreeCard({ wt, active, onClick }: { wt: WorktreeInfo; active: boole
       type="button"
       onClick={onClick}
       className={cn(
-        'flex min-w-0 flex-col gap-2.5 rounded-lg border bg-card p-3.5 text-left shadow-sm transition hover:border-ring/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'flex min-w-0 flex-1 flex-col gap-2.5 rounded-lg border bg-card p-3.5 text-left shadow-sm transition hover:border-ring/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         active && 'border-ring ring-2 ring-ring/30',
       )}
       data-testid={`card-${wt.name}`}
@@ -251,6 +266,29 @@ function WorktreeCard({ wt, active, onClick }: { wt: WorktreeInfo; active: boole
         <span className="ml-auto">{wt.missing ? 'フォルダなし' : timeAgo(wt.lastUpdatedAt)}</span>
       </div>
     </button>
+  );
+}
+
+// カードはボタンなので、割り当てボタンは入れ子にせずカードの下に置く
+function AssigneeSuggestion({ name, agent, onAssign }: { name: string; agent: string; onAssign: (name: string, agent: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-dashed bg-card px-3 py-1.5" data-testid={`suggest-${name}`}>
+      <span className="truncate text-xs text-muted-foreground">{agentOf(agent).label}（推測）</span>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7 shrink-0 text-xs"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await onAssign(name, agent);
+          setBusy(false);
+        }}
+      >
+        割り当てる
+      </Button>
+    </div>
   );
 }
 

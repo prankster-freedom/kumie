@@ -37,6 +37,8 @@ export interface WorktreeInfo {
   lastCommitAt: string | null;
   lastUpdatedAt: string | null;
   meta: WorktreeMeta;
+  /** 担当が未指定のときに提案する作業主体（FR-035）。なければ null */
+  suggestedAssignee: string | null;
   contextFile: string;
 }
 

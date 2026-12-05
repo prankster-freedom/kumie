@@ -27,6 +27,17 @@ pub fn infer_agent(branch: &str) -> Option<&'static str> {
         .map(|(_, agent)| *agent)
 }
 
+/// Antigravity が Worktree を作る場所（`/` 区切り・小文字）。公式に保証された場所ではない（FR-035 の背景）
+const ANTIGRAVITY_WORKTREES: &str = "/.gemini/antigravity/worktrees/";
+
+/// 担当が未指定の Worktree に提案する作業主体。作成場所を先に見て、次にブランチ名の接頭辞を見る（FR-035）
+pub fn suggest_agent(path: &str, branch: Option<&str>) -> Option<&'static str> {
+    if path.replace('\\', "/").to_lowercase().contains(ANTIGRAVITY_WORKTREES) {
+        return Some("antigravity");
+    }
+    branch.and_then(infer_agent)
+}
+
 fn remote_branches(p: &Project) -> Result<Vec<RemoteBranch>> {
     let out = p.git_out([
         "for-each-ref",

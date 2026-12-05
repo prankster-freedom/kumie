@@ -6,7 +6,7 @@ use crate::error::{KumieError, Result};
 use crate::github::{GitHubRepo, parse_github_url, task_url};
 use crate::metadata::{MetadataStore, validate_meta};
 use crate::project::{Project, open_project};
-use crate::remote::{infer_agent, list_orphans, orphan_files, orphan_show, remote_work};
+use crate::remote::{infer_agent, list_orphans, orphan_files, orphan_show, remote_work, suggest_agent};
 use crate::sparse::{ApplyOptions, get_tree, apply_sparse};
 use crate::types::{CONTEXT_FILE, RemoteBranch, RemoteWork, TreeInfo, WorktreeInfo, WorktreeMeta};
 use crate::util::{parse_time, path_str, real_path};
@@ -132,6 +132,10 @@ impl Kumie {
                     sparse: st.sparse,
                     last_commit_at: st.last_commit_at,
                     last_updated_at,
+                    suggested_assignee: match meta.assignee {
+                        Some(_) => None,
+                        None => suggest_agent(&path_str(&w.path), w.branch.as_deref()).map(String::from),
+                    },
                     meta,
                     context_file: path_str(&w.path.join(CONTEXT_FILE)),
                     name,

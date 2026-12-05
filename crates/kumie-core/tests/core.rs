@@ -8,7 +8,7 @@ use kumie_core::lock::with_lock;
 use kumie_core::util::parse_time;
 use kumie_core::{
     ApplyOptions, Board, ErrorCode, KumieError, NewWorktree, SizeSource, TreeQuery, WorktreeInfo, WorktreeMeta,
-    infer_agent, init_project, normalize_dirs, outside_cone, parse_github_url, task_url, GitHubRepo,
+    infer_agent, init_project, normalize_dirs, outside_cone, parse_github_url, suggest_agent, task_url, GitHubRepo,
 };
 use serde_json::json;
 use std::fs;
@@ -392,6 +392,31 @@ fn tc_agt_007_stale_branches_are_excluded_after_90_days() {
         assert!(shown(committed + TimeDelta::days(90)), "{branch}: 90 日ちょうどは表示する");
         assert!(!shown(committed + TimeDelta::days(90) + TimeDelta::seconds(1)), "{branch}: 90 日を超えたら除く");
     }
+}
+
+#[test]
+fn tc_agt_008_suggests_assignee_from_location_then_branch() {
+    // 場所が先。区切り文字と大文字小文字は区別しない
+    let ag = "C:/Users/u/.gemini/antigravity/worktrees/Repo/plain_name";
+    assert_eq!(suggest_agent(ag, Some("plain_name")), Some("antigravity"));
+    assert_eq!(suggest_agent(r"C:\Users\u\.Gemini\Antigravity\Worktrees\Repo\x", None), Some("antigravity"));
+    assert_eq!(suggest_agent(ag, Some("claude/x")), Some("antigravity"));
+    assert_eq!(suggest_agent("C:/p/worktrees/wt-a", Some("claude/x")), Some("claude-code"));
+    assert_eq!(suggest_agent("C:/p/worktrees/wt-a", Some("plain")), None);
+    assert_eq!(suggest_agent("C:/u/.gemini/antigravity-cli/worktrees/x", None), None);
+
+    // Kumie の外で作った Worktree: 提案だけを返し、保存はしない。割り当てると提案は消える
+    let f = make_fixture();
+    let outside = temp_dir();
+    let dir = outside.path().join(".gemini/antigravity/worktrees/repo/plain_name");
+    sh(&f.root.join(".bare"), &["worktree", "add", "-b", "plain_name", &dir.to_string_lossy(), "main"]);
+    let wt = f.k.get("plain_name").unwrap();
+    assert_eq!(wt.meta.assignee, None);
+    assert_eq!(wt.suggested_assignee.as_deref(), Some("antigravity"));
+    let assigned = f.k.assign("plain_name", &meta(Some("antigravity"), None)).unwrap();
+    assert_eq!(assigned.meta.assignee.as_deref(), Some("antigravity"));
+    assert_eq!(assigned.suggested_assignee, None);
+    assert_eq!(assigned.dirty, 0, "文脈ファイルは Git の管理対象外");
 }
 
 #[test]
