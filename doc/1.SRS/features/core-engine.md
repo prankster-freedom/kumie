@@ -14,7 +14,7 @@ tags: ["Kumie", "SRS", "REPO", "WT", "SPC"]
 <project-root>/
 ├── .git            # ファイル。gitdir: ./.bare（ルートでも git コマンドが動くように）
 ├── .bare/          # ベアリポジトリ本体
-├── .shared-board/  # ローカル共有掲示板（Git 管理外）
+├── .shared-board/  # ローカルホワイトボード（Git 管理外）
 ├── .kumie/      # Kumie のメタデータ・設定・キャッシュ
 └── worktrees/      # 各作業環境（wt-<名前>/）
 ```
