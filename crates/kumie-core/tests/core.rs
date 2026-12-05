@@ -506,6 +506,105 @@ fn tc_brd_004_orphan_branches_list_files_and_show() {
     assert!(f.k.list().unwrap().is_empty(), "Worktree を作らない");
 }
 
+#[test]
+fn tc_brd_006_remote_board_creates_orphan_and_appends_with_push() {
+    let f = make_fixture();
+    let rb = f.k.remote_board(None).unwrap();
+    assert_eq!(rb.branch, "remote-board");
+    let empty = rb.list().unwrap();
+    assert!(!empty.exists && empty.entries.is_empty(), "まだなければ空として扱う");
+    assert_eq!(code(rb.show("handoff.md")), ErrorCode::NotFound);
+    rb.post("handoff.md", "# Handoff\n", false).unwrap();
+    assert_eq!(code(rb.post("handoff.md", "x", false)), ErrorCode::AlreadyExists);
+    let at = Local.with_ymd_and_hms(2026, 12, 3, 9, 5, 0).unwrap();
+    rb.append_at("handoff.md", "最初のメモ", "claude-code @ wt-a", at).unwrap();
+    rb.append("notes/日本語.md", "新規ファイルへの追記", "human").unwrap();
+    let offset = at.format("%:z").to_string();
+    assert_eq!(rb.show("handoff.md").unwrap(), format!("# Handoff\n\n## 2026-12-03 09:05 {offset} — claude-code @ wt-a\n\n最初のメモ\n"));
+    let list = rb.list().unwrap();
+    assert!(list.exists);
+    let mut names: Vec<String> = list.entries.iter().map(|e| e.name.clone()).collect();
+    names.sort();
+    assert_eq!(names, strs(&["handoff.md", "notes/日本語.md"]));
+    assert!(list.entries.iter().all(|e| e.size.is_none() && parse_time(&e.modified_at).is_some()));
+    // origin に push され、作成者は利用者の git の設定。既定ブランチと履歴を共有しない
+    let log = sh(&f.src, &["log", "--format=%an|%s", "remote-board"]);
+    assert_eq!(log.lines().count(), 3, "{log}");
+    assert!(log.lines().all(|l| l.starts_with("Kumie Test|board: ")), "{log}");
+    let mb = std::process::Command::new("git").args(["merge-base", "main", "remote-board"]).current_dir(&f.src).output().unwrap();
+    assert_eq!(mb.status.code(), Some(1), "共通の祖先がない");
+    assert!(f.k.orphans().unwrap().iter().any(|o| o.branch == "remote-board"), "Orphan ブランチとして閲覧できる");
+    assert!(f.k.list().unwrap().is_empty(), "Worktree を作らない");
+    // 既存の Orphan ブランチも --branch で指定できる
+    let ab = f.k.remote_board(Some("agent-board")).unwrap();
+    ab.append("notes.md", "追記した", "human").unwrap();
+    let notes = sh(&f.src, &["show", "agent-board:notes.md"]);
+    assert!(notes.starts_with("# Board\n\nhello from orphan") && notes.contains("— human\n\n追記した"), "{notes}");
+}
+
+#[test]
+fn tc_brd_007_remote_board_rejects_non_orphan_branches_and_bad_names() {
+    let f = make_fixture();
+    assert_eq!(code(f.k.remote_board(Some("main"))), ErrorCode::InvalidArgument, "既定ブランチ");
+    assert_eq!(code(f.k.remote_board(Some("a..b"))), ErrorCode::InvalidArgument, "ブランチ名の形");
+    let before = sh(&f.src, &["rev-parse", "feature/plain"]);
+    let plain = f.k.remote_board(Some("feature/plain")).unwrap();
+    assert_eq!(code(plain.list()), ErrorCode::InvalidArgument);
+    assert_eq!(code(plain.append("x.md", "x", "human")), ErrorCode::InvalidArgument);
+    assert_eq!(sh(&f.src, &["rev-parse", "feature/plain"]), before, "書き込まない");
+    let rb = f.k.remote_board(None).unwrap();
+    for bad in ["../x.md", "..\\x.md", "/etc/passwd", "C:/x", "a/../../x", "a//b", ""] {
+        assert_eq!(code(rb.show(bad)), ErrorCode::InvalidArgument, "{bad}");
+        assert_eq!(code(rb.post(bad, "x", false)), ErrorCode::InvalidArgument, "{bad}");
+    }
+}
+
+#[test]
+fn tc_brd_008_remote_board_retries_when_push_is_rejected_without_force() {
+    let f = make_fixture();
+    let rb = f.k.remote_board(None).unwrap();
+    rb.post("a.md", "# A\n", false).unwrap();
+    // 別の作業者の書き込み（まだ push していない）を用意し、Kumie の push の直前に push させる
+    let other = f.tmp.path().join("other");
+    sh(f.tmp.path(), &["clone", "-q", "-b", "remote-board", &f.url, other.to_str().unwrap()]);
+    write(&other, &[("b.md", "# B\n")]);
+    sh(&other, &["add", "b.md"]);
+    sh(&other, &["commit", "-qm", "other writer"]);
+    let marker = f.tmp.path().join("hook-ran");
+    let hook = format!(
+        "#!/bin/sh\n[ -f '{m}' ] && exit 0\ntouch '{m}'\nunset GIT_DIR\ngit -C '{o}' push -q origin HEAD:remote-board\nexit 0\n",
+        m = marker.to_string_lossy().replace('\\', "/"),
+        o = other.to_string_lossy().replace('\\', "/"),
+    );
+    fs::write(f.root.join(".bare").join("hooks").join("pre-push"), hook).unwrap();
+    rb.append("a.md", "割り込まれた追記", "human").unwrap();
+    assert!(marker.exists(), "割り込みが起きた");
+    // 相手の書き込みを消さずに、その上に当て直している（強制 push しない）
+    let log = sh(&f.src, &["log", "--format=%s", "remote-board"]);
+    assert_eq!(log.lines().collect::<Vec<_>>(), vec!["board: append a.md", "other writer", "board: post a.md"]);
+    assert_eq!(sh(&f.src, &["show", "remote-board:b.md"]), "# B");
+    assert!(rb.show("a.md").unwrap().contains("割り込まれた追記"));
+}
+
+#[test]
+fn tc_brd_009_remote_board_list_does_not_fetch_file_contents() {
+    let f = make_fixture();
+    f.k.remote_board(None).unwrap().post("big.md", "# 中身\n", false).unwrap();
+    // 別の PC に相当するプロジェクトから読む
+    let root2 = f.tmp.path().join("proj2");
+    init_project(&root2, Some(&f.url), &f.registry).unwrap();
+    configure_bare(&root2);
+    let k2 = kumie_core::Kumie::open(&root2).unwrap().with_github(false);
+    let rb2 = k2.remote_board(None).unwrap();
+    let before = missing_blobs(&root2);
+    assert_eq!(rb2.list().unwrap().entries[0].name, "big.md");
+    let listed = missing_blobs(&root2);
+    assert_eq!(listed, before, "一覧ではファイルの中身を取得しない");
+    assert!(listed > 0);
+    assert_eq!(rb2.show("big.md").unwrap(), "# 中身\n");
+    assert_eq!(missing_blobs(&root2), listed - 1, "閲覧したファイルだけを取得する");
+}
+
 // ---- LCK ----
 
 #[test]

@@ -170,10 +170,68 @@ fn tc_cli_005_board_post_append_from_stdin_show_list() {
     assert_eq!(c.run(&wt_b, &["local-board", "append", "plan.md", "--text", "指定あり", "--author", "taro @ wt-b"]).code, 0);
     let shown = c.run(&c.root, &["local-board", "show", "plan.md"]).stdout;
     assert!(shown.contains("taro @ wt-b\n\n指定あり") && !shown.contains("指定なし"), "{shown}");
-    // 廃止した board は実行せず、置き換え先を案内する
-    let r = c.run(&c.root, &["board", "list"]);
-    assert_eq!(r.code, 2, "{}", r.stdout);
-    assert!(r.stderr.contains("local-board"), "{}", r.stderr);
+}
+
+#[test]
+fn tc_cli_009_remote_board_and_reading_both_boards() {
+    let c = Cli::new().with_project();
+    let src = c.base.join("src");
+    let empty = c.run(&c.root, &["remote-board", "list"]);
+    assert_eq!(empty.code, 0, "{}", empty.stderr);
+    assert!(empty.stdout.contains("まだありません"), "{}", empty.stdout);
+    // 投稿者は Worktree の担当（ローカルと同じ規則）。書くたびに origin へ push する
+    let r = c.run_in(&c.wt(), &["remote-board", "append", "plan.md"], Some("リモートへの追記\n"));
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let pushed = common::sh(&src, &["show", "remote-board:plan.md"]);
+    assert!(pushed.contains("antigravity @ wt-a\n\nリモートへの追記"), "{pushed}");
+    assert_eq!(c.run(&c.root, &["remote-board", "post", "plan.md", "--text", "x"]).code, 1, "既にある");
+    assert_eq!(c.json(&c.root, &["remote-board", "list"])["entries"][0]["name"], "plan.md");
+    assert!(c.run(&c.root, &["remote-board", "show", "plan.md"]).stdout.contains("リモートへの追記"));
+    assert_eq!(c.run(&c.root, &["remote-board", "show", "none.md"]).code, 4);
+    assert_eq!(c.run(&c.root, &["remote-board", "list", "--branch", "main"]).code, 2, "既定ブランチ");
+    assert_eq!(c.run(&c.root, &["remote-board", "list", "--branch", "feature/plain"]).code, 2, "Orphan でない");
+    assert_eq!(c.run(&c.root, &["add", "wt-b"]).code, 0);
+    let wt_b = c.root.join("worktrees").join("wt-b");
+    let r = c.run(&wt_b, &["remote-board", "append", "plan.md", "--text", "指定なし"]);
+    assert_eq!(r.code, 2, "担当が未指定なら投稿者名が要る: {}", r.stdout);
+    // board は両方を読み、出どころを示す。同じ名前は両方を表示する
+    assert_eq!(c.run(&c.root, &["local-board", "post", "plan.md", "--text", "ローカルの計画"]).code, 0);
+    assert_eq!(c.run(&c.root, &["local-board", "post", "local-only.md", "--text", "l"]).code, 0);
+    let both = c.json(&c.root, &["board", "list"]);
+    let mut pairs: Vec<(String, String)> = both["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["source"].as_str().unwrap().to_string(), e["name"].as_str().unwrap().to_string()))
+        .collect();
+    pairs.sort();
+    let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(pairs, vec![s("local", "local-only.md"), s("local", "plan.md"), s("remote", "plan.md")]);
+    assert_eq!(both["warnings"], serde_json::json!([]));
+    let table = c.run(&c.root, &["board", "list"]).stdout;
+    assert!(table.contains("SOURCE") && table.lines().any(|l| l.starts_with("remote") && l.contains("plan.md")), "{table}");
+    let shown = c.run(&c.root, &["board", "show", "plan.md"]).stdout;
+    assert!(shown.contains("==> local: plan.md <==\nローカルの計画"), "{shown}");
+    assert!(shown.contains("==> remote（remote-board）: plan.md <==") && shown.contains("リモートへの追記"), "{shown}");
+    assert_eq!(c.run(&c.root, &["board", "show", "local-only.md"]).stdout.trim(), "l");
+    assert_eq!(c.run(&c.root, &["board", "show", "none.md"]).code, 4);
+    // リモートを読めなければ、ローカルの結果を出して知らせる（成功のまま）
+    let r = c.run(&c.root, &["board", "list", "--branch", "feature/plain"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.stdout.contains("local-only.md") && r.stderr.contains("リモートホワイトボード（feature/plain）を読めませんでした"), "{}", r.stderr);
+    let j = c.json(&c.root, &["board", "show", "plan.md", "--branch", "feature/plain"]);
+    assert_eq!(j["results"].as_array().unwrap().len(), 1);
+    assert_eq!(j["warnings"].as_array().unwrap().len(), 1);
+    // board では書き込まず、書き先の指定を案内する
+    for sub in ["post", "append"] {
+        let r = c.run(&c.root, &["board", sub, "plan.md", "--text", "x"]);
+        assert_eq!(r.code, 2, "{}", r.stdout);
+        assert!(r.stderr.contains("local-board") && r.stderr.contains("remote-board"), "{}", r.stderr);
+    }
+    // 文脈ファイルは、board と言われたときの読み方・書き方を示す
+    let ctx = c.json(&c.wt(), &["context"]);
+    let md = ctx["markdown"].as_str().unwrap();
+    assert!(md.contains("kumie board list") && md.contains("kumie remote-board append") && md.contains("どちらに書くか"), "{md}");
 }
 
 #[test]

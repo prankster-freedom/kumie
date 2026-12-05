@@ -133,8 +133,37 @@ pub struct RemoteBranch {
 #[serde(rename_all = "camelCase")]
 pub struct BoardEntry {
     pub name: String,
-    pub size: u64,
+    /// バイト数。リモートホワイトボードでは中身を取得しないため持たない（FR-092）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
     pub modified_at: String,
+}
+
+/// ホワイトボードの出どころ（FR-092 の `kumie board`）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BoardSource {
+    Local,
+    Remote,
+}
+
+impl BoardSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BoardSource::Local => "local",
+            BoardSource::Remote => "remote",
+        }
+    }
+}
+
+/// リモートホワイトボードの一覧（FR-092）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteBoardList {
+    pub branch: String,
+    /// origin にブランチがあるか（なければ一覧は空）
+    pub exists: bool,
+    pub entries: Vec<BoardEntry>,
 }
 
 #[derive(Debug, Clone, Serialize)]

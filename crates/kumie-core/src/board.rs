@@ -1,4 +1,6 @@
 //! ローカルホワイトボード（FR-040）。`.shared-board/` の外を指すパスは受け付けない（ARC-013）。
+//!
+//! ファイル名の検査と追記の見出しは、リモートホワイトボード（`remote_board.rs`、FR-092）と共通にする。
 
 use crate::error::{ErrorCode, KumieError, Result};
 use crate::types::BoardEntry;
@@ -15,7 +17,38 @@ pub struct Board {
 }
 
 fn invalid_name(name: &str) -> KumieError {
-    KumieError::invalid(format!("ローカルホワイトボードのファイル名が不正です: {name}"))
+    KumieError::invalid(format!("ホワイトボードのファイル名が不正です: {name}"))
+}
+
+/// ホワイトボードのファイル名を `/` 区切りの相対パスにする。
+/// 空・絶対パス・ドライブ文字・空や `.`・`..` の区切りは拒否する（ARC-013）
+pub fn normalize_name(name: &str) -> Result<String> {
+    let n = name.replace('\\', "/");
+    let n = n.trim();
+    let b = n.as_bytes();
+    let drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+    if n.is_empty() || n.starts_with('/') || drive || n.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
+        return Err(invalid_name(name));
+    }
+    Ok(n.to_string())
+}
+
+/// 追記の見出し（日時と投稿者）
+pub fn append_header(author: &str, now: DateTime<Local>) -> String {
+    format!("## {} — {author}", format_local(now))
+}
+
+/// 現在の内容 `current`（なければ `None`）に、見出しと本文を足した内容
+pub fn appended(current: Option<&str>, header: &str, text: &str) -> String {
+    let cur = current.unwrap_or("");
+    let prefix = if cur.is_empty() || cur.ends_with("\n\n") {
+        ""
+    } else if cur.ends_with('\n') {
+        "\n"
+    } else {
+        "\n\n"
+    };
+    format!("{cur}{prefix}{header}\n\n{}\n", text.trim_end())
 }
 
 impl Board {
@@ -63,7 +96,7 @@ impl Board {
                     let name: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
                     out.push(BoardEntry {
                         name: name.join("/"),
-                        size: m.len(),
+                        size: Some(m.len()),
                         modified_at: iso_from(m.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
                     });
                 }
@@ -138,15 +171,12 @@ impl Board {
         if let Some(dir) = abs.parent() {
             fs::create_dir_all(dir)?;
         }
-        let header = format!("## {} — {author}", format_local(now));
-        let prefix = match fs::read_to_string(&abs) {
-            Ok(cur) if cur.is_empty() || cur.ends_with("\n\n") => "",
-            Ok(cur) if cur.ends_with('\n') => "\n",
-            Ok(_) => "\n\n",
-            Err(_) => "",
-        };
+        let cur = fs::read_to_string(&abs).ok();
+        // 追記分だけを書き足す（既存の内容は書き直さない）
+        let all = appended(cur.as_deref(), &append_header(author, now), text);
+        let added = &all[cur.as_deref().map_or(0, str::len)..];
         let mut f = OpenOptions::new().create(true).append(true).open(&abs)?;
-        f.write_all(format!("{prefix}{header}\n\n{}\n", text.trim_end()).as_bytes())?;
+        f.write_all(added.as_bytes())?;
         drop(f);
         self.entry(name, &abs)
     }
@@ -154,8 +184,8 @@ impl Board {
     fn entry(&self, name: &str, abs: &Path) -> Result<BoardEntry> {
         let m = fs::metadata(abs)?;
         Ok(BoardEntry {
-            name: name.trim().replace('\\', "/"),
-            size: m.len(),
+            name: normalize_name(name)?,
+            size: Some(m.len()),
             modified_at: iso_from(m.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
         })
     }

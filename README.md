@@ -26,7 +26,7 @@ Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分�
 | エージェントのトークン消費 | Worktree ごとにスパースチェックアウトで見せるフォルダを絞る。ファイル数・推定トークンを事前に表示   |
 | スパースの再構成         | ツリーでフォルダを ON/OFF して Apply。対象外になる未コミット変更は検知して止め、退避（stash）を選べる |
 | 並行作業の見える化       | 作業主体・タスク・状態・メモを Worktree に紐づけ、エージェント自身が CLI で状態を申告する             |
-| 非同期コミュニケーション | Git 管理外のローカルホワイトボード（`.shared-board/`）、Orphan ブランチの閲覧、Worktree に紐づいていないリモートブランチの一覧 |
+| 非同期コミュニケーション | Git 管理外のローカルホワイトボード（`.shared-board/`）、origin の Orphan ブランチに書いて他の PC と共有するリモートホワイトボード、Orphan ブランチの閲覧、Worktree に紐づいていないリモートブランチの一覧 |
 
 **CLI 優先**: AI エージェントは GUI を操作できないため、すべての機能を `kumie` CLI（`--json` 出力つき）で提供し、UI はその上に載せています。
 
@@ -82,7 +82,7 @@ my-project/
 
 ## エージェントに渡すとき
 
-Worktree を作ると、そのルートに `.kumie-context.md`（担当・タスク・見えている範囲・ローカルホワイトボードの場所・申告コマンド）ができます。エージェントへの指示は次の一言で足ります。
+Worktree を作ると、そのルートに `.kumie-context.md`（担当・タスク・見えている範囲・ホワイトボードの場所と使い方・申告コマンド）ができます。エージェントへの指示は次の一言で足ります。
 
 > 作業を始める前に `.kumie-context.md` を読み、その内容に従ってください。
 
@@ -93,8 +93,11 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | 自分の割り当て | `kumie status --json`                                   |
 | 状態の申告     | `kumie status set review --note "PR を出しました"`      |
 | 作業文脈       | `kumie context`                                         |
-| ボードを読む   | `kumie local-board list` / `kumie local-board show handoff.md` |
-| ボードに書く   | `kumie local-board append handoff.md --text "API の型を更新"` |
+| ボードを読む（ローカルとリモートの両方） | `kumie board list` / `kumie board show handoff.md` |
+| ローカルに書く（この PC だけ） | `kumie local-board append handoff.md --text "API の型を更新"` |
+| リモートに書く（origin に push） | `kumie remote-board append handoff.md --text "API の型を更新"` |
+
+`kumie board` は読むだけです。書くときは、どちらに書くかを決めて `local-board` か `remote-board` を使います。
 
 ## コマンド一覧
 
@@ -111,11 +114,13 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | `assign <name> [--assignee A] [--env local\|remote] [--task T] [--status S] [--note N]` | 割り当てを更新           |
 | `sparse tree [name] [--ref REF]` / `sparse set <name> <dir...> [--stash\|--force]` / `sparse disable <name>` | スパースチェックアウト |
 | `remote`                                      | Worktree に紐づいていないリモートブランチ（90 日以内に更新があるもの）。`claude/*`・`copilot/*` 等は作業主体の推測を併記 |
+| `board list\|show [--branch B]`               | ローカルとリモートのホワイトボードを両方読む（出どころを表示）     |
 | `local-board list\|show\|post\|append`        | ローカルホワイトボード                                             |
+| `remote-board list\|show\|post\|append [--branch B]` | リモートホワイトボード（既定は Orphan ブランチ `remote-board`。書くたびにコミットして push。強制 push はしない） |
 | `orphan list` / `orphan show <branch> [path]` | Orphan ブランチの閲覧                                              |
 | `ui [--root DIR]`                             | ダッシュボード（デスクトップアプリ）を起動                         |
 
-作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から CLI でローカルホワイトボードに追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。担当が未指定の Worktree で、作成場所（Antigravity の Worktree の保存先）やブランチ名から推測できるものは、画面のカードに提案が出てボタンで割り当てられます（`--json` では `suggestedAssignee`）。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
+作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から CLI でホワイトボードに追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。担当が未指定の Worktree で、作成場所（Antigravity の Worktree の保存先）やブランチ名から推測できるものは、画面のカードに提案が出てボタンで割り当てられます（`--json` では `suggestedAssignee`）。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
 
 ## 開発
 
@@ -133,7 +138,7 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 
 ## 既知の課題（MVP の対象外）
 
-エディタ・ターミナルの起動、`gh` による Issue/PR の状態バッジ、Orphan ブランチへのコミット、マージ済み Worktree の一括削除、スパースのプリセット、Windows 以外の OS への対応は後のフェーズで扱います（[要求仕様 5.1](doc/1.SRS.md)）。
+エディタ・ターミナルの起動、`gh` による Issue/PR の状態バッジ、マージ済み Worktree の一括削除、スパースのプリセット、Windows 以外の OS への対応は後のフェーズで扱います（[要求仕様 5.1](doc/1.SRS.md)）。
 
 ## リリースノート
 

@@ -6,6 +6,7 @@ use crate::error::{KumieError, Result};
 use crate::github::{GitHubRepo, parse_github_url, task_url};
 use crate::metadata::{MetadataStore, validate_meta};
 use crate::project::{Project, open_project};
+use crate::remote_board::RemoteBoard;
 use crate::remote::{infer_agent, list_orphans, orphan_files, orphan_show, remote_work, suggest_agent};
 use crate::sparse::{ApplyOptions, get_tree, apply_sparse};
 use crate::types::{CONTEXT_FILE, RemoteBranch, RemoteWork, TreeInfo, WorktreeInfo, WorktreeMeta};
@@ -259,6 +260,11 @@ impl Kumie {
     pub fn remote_at(&self, now: DateTime<Utc>) -> Result<Vec<RemoteWork>> {
         let checked_out: HashSet<String> = self.list()?.into_iter().filter_map(|w| w.branch).collect();
         remote_work(&self.project, &checked_out, now)
+    }
+
+    /// リモートホワイトボード（FR-092）。`branch` が `None` なら既定の `remote-board`
+    pub fn remote_board(&self, branch: Option<&str>) -> Result<RemoteBoard<'_>> {
+        RemoteBoard::new(&self.project, branch)
     }
 
     pub fn orphans(&self) -> Result<Vec<RemoteBranch>> {

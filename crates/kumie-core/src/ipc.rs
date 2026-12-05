@@ -43,11 +43,15 @@ pub const COMMANDS: &[&str] = &[
     "branches",
     "tree",
     "remote",
-    "board.list",
-    "board.show",
-    "board.post",
-    "board.append",
-    "board.open",
+    "localBoard.list",
+    "localBoard.show",
+    "localBoard.post",
+    "localBoard.append",
+    "localBoard.open",
+    "remoteBoard.list",
+    "remoteBoard.show",
+    "remoteBoard.post",
+    "remoteBoard.append",
     "orphans.list",
     "orphans.files",
     "orphans.show",
@@ -137,12 +141,18 @@ struct TreeArg {
 #[derive(Deserialize)]
 struct FileArg {
     project: usize,
+    /// リモートホワイトボードの読み書き先（省略時は `remote-board`。ローカルでは使わない）
+    #[serde(default)]
+    branch: Option<String>,
     file: String,
 }
 
 #[derive(Deserialize)]
 struct PostArg {
     project: usize,
+    /// リモートホワイトボードの読み書き先（省略時は `remote-board`。ローカルでは使わない）
+    #[serde(default)]
+    branch: Option<String>,
     file: String,
     text: String,
     #[serde(default)]
@@ -152,10 +162,20 @@ struct PostArg {
 #[derive(Deserialize)]
 struct AppendArg {
     project: usize,
+    /// リモートホワイトボードの読み書き先（省略時は `remote-board`。ローカルでは使わない）
+    #[serde(default)]
+    branch: Option<String>,
     file: String,
     text: String,
     #[serde(default)]
     author: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct BoardArg {
+    project: usize,
+    #[serde(default)]
+    branch: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -169,6 +189,11 @@ struct OrphanShowArg {
     project: usize,
     branch: String,
     path: String,
+}
+
+/// 画面からの追記の投稿者。指定がなければ人間とする（FR-040）
+fn ui_author(author: &Option<String>) -> &str {
+    author.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("human")
 }
 
 impl IpcContext {
@@ -254,25 +279,46 @@ pub fn dispatch(ctx: &IpcContext, cmd: &str, args: &Value) -> Result<Value> {
             let a: ProjectArg = parse(args)?;
             to_value(ctx.open(a.project)?.remote()?)
         }
-        "board.list" => {
+        "localBoard.list" => {
             let a: ProjectArg = parse(args)?;
             to_value(ctx.open(a.project)?.board.list()?)
         }
-        "board.show" => {
+        "localBoard.show" => {
             let a: FileArg = parse(args)?;
             let text = ctx.open(a.project)?.board.show(&a.file)?;
             Ok(json!({ "name": a.file, "text": text }))
         }
-        "board.post" => {
+        "localBoard.post" => {
             let a: PostArg = parse(args)?;
             to_value(ctx.open(a.project)?.board.post(&a.file, &a.text, a.overwrite)?)
         }
-        "board.append" => {
+        "localBoard.append" => {
             let a: AppendArg = parse(args)?;
-            let author = a.author.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("human");
-            to_value(ctx.open(a.project)?.board.append(&a.file, &a.text, author)?)
+            to_value(ctx.open(a.project)?.board.append(&a.file, &a.text, ui_author(&a.author))?)
         }
-        "board.open" => {
+        "remoteBoard.list" => {
+            let a: BoardArg = parse(args)?;
+            let k = ctx.open(a.project)?;
+            to_value(k.remote_board(a.branch.as_deref())?.list()?)
+        }
+        "remoteBoard.show" => {
+            let a: FileArg = parse(args)?;
+            let k = ctx.open(a.project)?;
+            let board = k.remote_board(a.branch.as_deref())?;
+            let text = board.show(&a.file)?;
+            Ok(json!({ "branch": board.branch, "name": a.file, "text": text }))
+        }
+        "remoteBoard.post" => {
+            let a: PostArg = parse(args)?;
+            let k = ctx.open(a.project)?;
+            to_value(k.remote_board(a.branch.as_deref())?.post(&a.file, &a.text, a.overwrite)?)
+        }
+        "remoteBoard.append" => {
+            let a: AppendArg = parse(args)?;
+            let k = ctx.open(a.project)?;
+            to_value(k.remote_board(a.branch.as_deref())?.append(&a.file, &a.text, ui_author(&a.author))?)
+        }
+        "localBoard.open" => {
             let a: ProjectArg = parse(args)?;
             ctx.open(a.project)?.board.open_folder()?;
             Ok(json!({ "ok": true }))

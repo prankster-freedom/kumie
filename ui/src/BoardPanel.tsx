@@ -1,86 +1,211 @@
-import { FileText, FolderOpen, Plus } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { api, type BoardEntry } from './api';
+import { CloudUpload, FileText, FolderOpen, HardDrive, Plus, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DEFAULT_REMOTE_BOARD, api, type BoardEntry, type BoardSource } from './api';
 import { Button } from './components/ui/button';
-import { Input, Textarea } from './components/ui/input';
+import { Alert } from './components/ui/card';
+import { Input, NativeSelect, Textarea } from './components/ui/input';
+import { cn } from './lib/utils';
 import { Markdown, timeAgo } from './util';
 
-// ローカルホワイトボード（FR-040）。一覧・プレビュー・追記・新規作成・フォルダを開く。
+// ホワイトボード（FR-040・FR-092、ui.md FR-050）。ローカルとリモートを切り替えて、一覧・プレビュー・追記・新規作成を行う。
+// どちらに書くかを取り違えないよう、混ぜた一覧にはせず、いま見ているホワイトボードを常に示す。
 
-export function BoardPanel({ project, worktree, toast }: { project: number; worktree?: string; toast: (m: string) => void }) {
+/** 見ているホワイトボードへの操作（ローカルとリモートの違いをここで吸収する） */
+interface BoardOps {
+  list: () => Promise<{ entries: BoardEntry[]; exists: boolean }>;
+  show: (file: string) => Promise<string>;
+  post: (file: string, text: string) => Promise<unknown>;
+  append: (file: string, text: string, author: string) => Promise<unknown>;
+}
+
+function boardOps(project: number, source: BoardSource, branch: string): BoardOps {
+  if (source === 'local') {
+    return {
+      list: async () => ({ entries: await api.localBoard(project), exists: true }),
+      show: async (file) => (await api.localBoardShow(project, file)).text,
+      post: (file, text) => api.localBoardPost(project, file, text),
+      append: (file, text, author) => api.localBoardAppend(project, file, text, author),
+    };
+  }
+  return {
+    list: () => api.remoteBoard(project, branch),
+    show: async (file) => (await api.remoteBoardShow(project, branch, file)).text,
+    post: (file, text) => api.remoteBoardPost(project, branch, file, text),
+    append: (file, text, author) => api.remoteBoardAppend(project, branch, file, text, author),
+  };
+}
+
+export function BoardPanel({
+  project,
+  worktree,
+  source,
+  setSource,
+  toast,
+}: {
+  project: number;
+  worktree?: string;
+  source: BoardSource;
+  setSource: (s: BoardSource) => void;
+  toast: (m: string) => void;
+}) {
+  const [branch, setBranch] = useState(DEFAULT_REMOTE_BOARD);
+  const [orphans, setOrphans] = useState<string[]>([]);
   const [files, setFiles] = useState<BoardEntry[]>([]);
+  const [exists, setExists] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [current, setCurrent] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [draft, setDraft] = useState('');
   const [newName, setNewName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ops = useMemo(() => boardOps(project, source, branch), [project, source, branch]);
+  const remote = source === 'remote';
+  const title = remote ? 'リモートホワイトボード' : 'ローカルホワイトボード';
   // 画面に書き込むのは人なので、投稿者は常に human とし、どの作業についてかは Worktree 名で残す（FR-040）
   const author = worktree === undefined ? 'human' : `human @ ${worktree}`;
 
   const reload = useCallback(async () => {
-    const list = await api.board(project);
-    setFiles(list);
-    return list;
-  }, [project]);
+    setLoading(true);
+    try {
+      const r = await ops.list();
+      setFiles(r.entries);
+      setExists(r.exists);
+      setLoadError('');
+      return r.entries;
+    } catch (e) {
+      setFiles([]);
+      setLoadError((e as Error).message);
+      return [];
+    } finally {
+      setLoading(false);
+    }
+  }, [ops]);
+
+  // 見るホワイトボードを替えたら、選択と下書きを捨てて読み直す
+  useEffect(() => {
+    setCurrent(null);
+    setText('');
+    setDraft('');
+    reload().then((list) => setCurrent((c) => c ?? list[0]?.name ?? null));
+  }, [reload]);
 
   useEffect(() => {
-    reload().then(
-      (list) => setCurrent((c) => c ?? list[0]?.name ?? null),
-      (e: Error) => toast(`ローカルホワイトボードを読み込めません: ${e.message}`),
+    if (!remote) return;
+    api.orphans(project).then(
+      (list) => setOrphans(list.map((o) => o.branch)),
+      () => setOrphans([]),
     );
-  }, [reload, toast]);
+  }, [project, remote]);
 
   useEffect(() => {
     if (!current) return setText('');
-    api.boardShow(project, current).then(
-      (r) => setText(r.text),
+    ops.show(current).then(
+      (t) => setText(t),
       (e: Error) => setText(`読み込めません: ${e.message}`),
     );
-  }, [project, current, files]);
+  }, [ops, current, files]);
 
-  const append = async () => {
-    if (!current || !draft.trim()) return;
+  /** 書き込み（リモートは push を伴うため、終わるまで操作を止める） */
+  const write = async (run: () => Promise<unknown>, done: string, after?: () => void) => {
+    setBusy(true);
     try {
-      await api.boardAppend(project, current, draft, author);
-      setDraft('');
+      await run();
+      after?.();
       await reload();
-      toast('ローカルホワイトボードに追記しました');
+      toast(done);
     } catch (e) {
-      toast(`追記できません: ${(e as Error).message}`);
+      toast(`${title}に書き込めません: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
     }
   };
-  const create = async () => {
+  const append = () => {
+    if (!current || !draft.trim()) return;
+    return write(() => ops.append(current, draft, author), remote ? `${branch} に追記して push しました` : 'ローカルホワイトボードに追記しました', () => setDraft(''));
+  };
+  const create = () => {
     const name = newName.trim();
     if (!name) return;
     const file = /\.[a-z0-9]+$/i.test(name) ? name : `${name}.md`;
-    try {
-      await api.boardPost(project, file, `# ${name.replace(/\.[a-z0-9]+$/i, '')}\n`);
+    return write(() => ops.post(file, `# ${name.replace(/\.[a-z0-9]+$/i, '')}\n`), remote ? `${branch} に ${file} を作成して push しました` : `${file} を作成しました`, () => {
       setNewName('');
-      await reload();
       setCurrent(file);
-    } catch (e) {
-      toast(`作成できません: ${(e as Error).message}`);
-    }
+    });
   };
   const openFolder = async () => {
     try {
-      await api.boardOpen(project);
+      await api.localBoardOpen(project);
     } catch (e) {
       toast((e as Error).message);
     }
   };
 
+  const branches = Array.from(new Set([DEFAULT_REMOTE_BOARD, ...orphans, branch]));
+  const sourceButton = (s: BoardSource, label: string, Icon: typeof HardDrive) => (
+    <button
+      type="button"
+      aria-pressed={source === s}
+      onClick={() => setSource(s)}
+      disabled={busy}
+      data-testid={`board-source-${s}`}
+      className={cn(
+        'flex flex-1 items-center justify-center gap-1.5 rounded-sm px-3 py-1 text-xs font-medium transition-colors',
+        source === s ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+      )}
+    >
+      <Icon className="size-3.5" />
+      {label}
+    </button>
+  );
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="board-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">ローカルホワイトボード</h2>
-        <Button variant="outline" size="sm" onClick={openFolder} data-testid="board-open-folder">
-          <FolderOpen />
-          エクスプローラーで開く
-        </Button>
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="board-panel" data-source={source}>
+      <div className="flex rounded-md bg-muted p-1" role="group" aria-label="ホワイトボードの切り替え">
+        {sourceButton('local', 'ローカル', HardDrive)}
+        {sourceButton('remote', 'リモート', CloudUpload)}
       </div>
+      <div className="grid gap-2 rounded-md border p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          {remote ? (
+            <Button variant="outline" size="sm" onClick={() => reload()} disabled={loading || busy} data-testid="board-refresh">
+              <RefreshCw className={cn(loading && 'animate-spin')} />
+              取得し直す
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={openFolder} data-testid="board-open-folder">
+              <FolderOpen />
+              エクスプローラーで開く
+            </Button>
+          )}
+        </div>
+        {remote ? (
+          <>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="shrink-0">ブランチ</span>
+              <NativeSelect value={branch} onChange={(e) => setBranch(e.target.value)} disabled={busy} className="h-8 font-mono text-xs" data-testid="board-branch">
+                {branches.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <p className="text-xs text-muted-foreground">origin の Orphan ブランチ。他の PC とも共有され、書くたびにコミットして push します。</p>
+          </>
+        ) : (
+          <p className="text-xs text-muted-foreground">この PC の全 Worktree で共有します（Git 管理外）。</p>
+        )}
+      </div>
+      {loadError && (
+        <Alert variant="error" data-testid="board-error">
+          {title}を読めません: {loadError}
+        </Alert>
+      )}
       <div className="flex gap-2">
-        <Input placeholder="新しいファイル名（例: handoff.md）" value={newName} onChange={(e) => setNewName(e.target.value)} data-testid="board-new-name" />
-        <Button variant="outline" onClick={create} disabled={!newName.trim()} data-testid="board-create">
+        <Input placeholder="新しいファイル名（例: handoff.md）" value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} data-testid="board-new-name" />
+        <Button variant="outline" onClick={create} disabled={busy || !newName.trim()} data-testid="board-create">
           <Plus />
           作成
         </Button>
@@ -99,7 +224,15 @@ export function BoardPanel({ project, worktree, toast }: { project: number; work
             </button>
           </li>
         ))}
-        {files.length === 0 && <li className="px-3 py-2 text-xs text-muted-foreground">ローカルホワイトボードは空です。ファイルを作成してください。</li>}
+        {files.length === 0 && !loadError && (
+          <li className="px-3 py-2 text-xs text-muted-foreground" data-testid="board-empty">
+            {loading
+              ? '読み込み中…'
+              : remote && !exists
+                ? `${branch} はまだありません。ファイルを作成すると Orphan ブランチとして作られます。`
+                : `${title}は空です。ファイルを作成してください。`}
+          </li>
+        )}
       </ul>
       {current && (
         <>
@@ -107,11 +240,14 @@ export function BoardPanel({ project, worktree, toast }: { project: number; work
             <Markdown text={text} />
           </div>
           <div className="grid gap-2">
-            <Textarea placeholder={`${current} に追記（Markdown）`} value={draft} onChange={(e) => setDraft(e.target.value)} data-testid="board-draft" />
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>投稿者: {author}</span>
-              <Button size="sm" onClick={append} disabled={!draft.trim()} data-testid="board-append">
-                追記
+            <Textarea placeholder={`${current} に追記（Markdown）`} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={busy} data-testid="board-draft" />
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="min-w-0 truncate">
+                投稿者: {author}
+                {remote && ` ・ 書き先: ${branch}`}
+              </span>
+              <Button size="sm" onClick={append} disabled={busy || !draft.trim()} data-testid="board-append">
+                {busy ? (remote ? 'push 中…' : '書き込み中…') : remote ? '追記して push' : '追記'}
               </Button>
             </div>
           </div>

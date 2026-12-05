@@ -1,6 +1,7 @@
 //! 作業文脈ファイル（FR-032）。エージェントが最初に読むことを想定した Markdown。
 
 use crate::error::Result;
+use crate::remote_board::DEFAULT_BRANCH;
 use crate::types::{CONTEXT_FILE, WorktreeMeta};
 use serde::Serialize;
 use std::fs;
@@ -75,19 +76,27 @@ pub fn render_context(c: &ContextInput) -> String {
         String::new(),
     ];
     out.extend(scope);
+    // 担当が未指定の Worktree からの追記は、投稿者名の指定が要る（FR-040）
+    let author = if m.assignee.is_none() { " --author <投稿者名>" } else { "" };
     out.extend([
         String::new(),
-        "## ローカルホワイトボード".into(),
+        "## ホワイトボード".into(),
         String::new(),
-        format!("- 場所: `{}`（全 Worktree 共通、Git 管理外）", c.board_dir),
+        "単に「ボード（board）」と言われたら、読むときは両方を読む（`kumie board list`・`kumie board show <ファイル名>`）。書くときは、ローカルとリモートのどちらに書くかを指示した人に確認する。".into(),
+        String::new(),
+        format!("ローカルホワイトボード: この PC の全 Worktree 共通、Git 管理外。場所は `{}`", c.board_dir),
+        String::new(),
         "- 一覧: `kumie local-board list`".into(),
         "- 読む: `kumie local-board show <ファイル名>`".into(),
-        // 担当が未指定の Worktree からの追記は、投稿者名の指定が要る（FR-040）
+        format!("- 追記: `kumie local-board append <ファイル名> --text {}{author}`", q("本文")),
+        String::new(),
         format!(
-            "- 追記: `kumie local-board append <ファイル名> --text {}{}`",
-            q("本文"),
-            if m.assignee.is_none() { " --author <投稿者名>" } else { "" }
+            "リモートホワイトボード: origin の Orphan ブランチ `{DEFAULT_BRANCH}`。他の PC とも共有され、書くたびにコミットして push される。"
         ),
+        String::new(),
+        "- 一覧: `kumie remote-board list`".into(),
+        "- 読む: `kumie remote-board show <ファイル名>`".into(),
+        format!("- 追記: `kumie remote-board append <ファイル名> --text {}{author}`", q("本文")),
         String::new(),
         "## 状態の申告".into(),
         String::new(),

@@ -1,6 +1,6 @@
 import { Copy, FolderTree, MessagesSquare, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { IpcError, api, type TreeInfo, type WorktreeInfo, type WorktreeMeta } from './api';
+import { IpcError, api, type BoardSource, type TreeInfo, type WorktreeInfo, type WorktreeMeta } from './api';
 import { BoardPanel } from './BoardPanel';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
@@ -20,6 +20,8 @@ export function Inspector({
   wt,
   tab,
   setTab,
+  boardSource,
+  setBoardSource,
   onChanged,
   toast,
 }: {
@@ -27,6 +29,8 @@ export function Inspector({
   wt: WorktreeInfo | null;
   tab: Tab;
   setTab: (t: Tab) => void;
+  boardSource: BoardSource;
+  setBoardSource: (s: BoardSource) => void;
   onChanged: (selectName?: string | null) => void;
   toast: (msg: string) => void;
 }) {
@@ -67,7 +71,7 @@ export function Inspector({
           {wt ? <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} toast={toast} /> : empty}
         </TabsContent>
         <TabsContent value="board" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
-          <BoardPanel project={project} worktree={wt?.name} toast={toast} />
+          <BoardPanel project={project} worktree={wt?.name} source={boardSource} setSource={setBoardSource} toast={toast} />
         </TabsContent>
       </Tabs>
     </aside>

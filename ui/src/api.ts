@@ -69,8 +69,22 @@ export interface RemoteWork {
 
 export interface BoardEntry {
   name: string;
-  size: number;
+  /** バイト数。リモートホワイトボードでは持たない（FR-092） */
+  size?: number;
   modifiedAt: string;
+}
+
+/** ホワイトボードの出どころ（FR-040・FR-092） */
+export type BoardSource = 'local' | 'remote';
+
+/** リモートホワイトボードの既定の書き込み先（FR-092） */
+export const DEFAULT_REMOTE_BOARD = 'remote-board';
+
+/** リモートホワイトボードの一覧（FR-092）。`exists` はブランチが origin にあるか */
+export interface RemoteBoardList {
+  branch: string;
+  exists: boolean;
+  entries: BoardEntry[];
 }
 
 export interface ProjectEntry {
@@ -157,11 +171,19 @@ export const api = {
   branches: (project: number) => call<{ local: string[]; remote: string[] }>('branches', { project }),
   tree: (project: number, q: { ref?: string; worktree?: string }) => call<TreeInfo>('tree', { project, ...q }),
   remote: (project: number) => call<RemoteWork[]>('remote', { project }),
-  board: (project: number) => call<BoardEntry[]>('board.list', { project }),
-  boardShow: (project: number, file: string) => call<{ name: string; text: string }>('board.show', { project, file }),
-  boardPost: (project: number, file: string, text: string) => call<BoardEntry>('board.post', { project, file, text }),
-  boardAppend: (project: number, file: string, text: string, author: string) => call<BoardEntry>('board.append', { project, file, text, author }),
-  boardOpen: (project: number) => call<{ ok: boolean }>('board.open', { project }),
+  localBoard: (project: number) => call<BoardEntry[]>('localBoard.list', { project }),
+  localBoardShow: (project: number, file: string) => call<{ name: string; text: string }>('localBoard.show', { project, file }),
+  localBoardPost: (project: number, file: string, text: string) => call<BoardEntry>('localBoard.post', { project, file, text }),
+  localBoardAppend: (project: number, file: string, text: string, author: string) =>
+    call<BoardEntry>('localBoard.append', { project, file, text, author }),
+  localBoardOpen: (project: number) => call<{ ok: boolean }>('localBoard.open', { project }),
+  remoteBoard: (project: number, branch: string) => call<RemoteBoardList>('remoteBoard.list', { project, branch }),
+  remoteBoardShow: (project: number, branch: string, file: string) =>
+    call<{ branch: string; name: string; text: string }>('remoteBoard.show', { project, branch, file }),
+  remoteBoardPost: (project: number, branch: string, file: string, text: string) =>
+    call<BoardEntry>('remoteBoard.post', { project, branch, file, text }),
+  remoteBoardAppend: (project: number, branch: string, file: string, text: string, author: string) =>
+    call<BoardEntry>('remoteBoard.append', { project, branch, file, text, author }),
   orphans: (project: number) => call<OrphanBranch[]>('orphans.list', { project }),
   orphanFiles: (project: number, branch: string) => call<string[]>('orphans.files', { project, branch }),
   orphanShow: (project: number, branch: string, path: string) => call<{ text: string }>('orphans.show', { project, branch, path }),

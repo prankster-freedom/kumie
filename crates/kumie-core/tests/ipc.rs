@@ -98,18 +98,43 @@ fn tc_ipc_003_protection_dirty_paths_and_dirty_worktree() {
 fn tc_ipc_004_board_append_show_and_outside_paths() {
     let f = make_fixture();
     let c = ctx(&f);
-    call(&c, "board.post", json!({ "project": 1, "file": "plan.md", "text": "# Plan\n" }));
-    let e = call(&c, "board.append", json!({ "project": 1, "file": "plan.md", "text": "UI から追記", "author": "human @ ui" }));
+    call(&c, "localBoard.post", json!({ "project": 1, "file": "plan.md", "text": "# Plan\n" }));
+    let e = call(&c, "localBoard.append", json!({ "project": 1, "file": "plan.md", "text": "UI から追記", "author": "human @ ui" }));
     assert_eq!(e["name"], "plan.md");
-    let shown = call(&c, "board.show", json!({ "project": 1, "file": "plan.md" }));
+    let shown = call(&c, "localBoard.show", json!({ "project": 1, "file": "plan.md" }));
     let text = shown["text"].as_str().unwrap();
     assert!(text.starts_with("# Plan\n\n## "));
     assert!(text.contains(" — human @ ui\n\nUI から追記\n"));
-    let list = call(&c, "board.list", json!({ "project": 1 }));
+    let list = call(&c, "localBoard.list", json!({ "project": 1 }));
     assert_eq!(list[0]["name"], "plan.md");
     for bad in ["../x.md", "C:/x", "/etc/passwd"] {
-        assert_eq!(fail(&c, "board.show", json!({ "project": 1, "file": bad })).code, ErrorCode::InvalidArgument, "{bad}");
+        assert_eq!(fail(&c, "localBoard.show", json!({ "project": 1, "file": bad })).code, ErrorCode::InvalidArgument, "{bad}");
     }
+}
+
+#[test]
+fn tc_ipc_008_remote_board_post_append_list_show() {
+    let f = make_fixture();
+    let c = ctx(&f);
+    let empty = call(&c, "remoteBoard.list", json!({ "project": 1 }));
+    assert_eq!(empty, json!({ "branch": "remote-board", "exists": false, "entries": [] }));
+    call(&c, "remoteBoard.post", json!({ "project": 1, "file": "plan.md", "text": "# Plan\n" }));
+    let e = call(&c, "remoteBoard.append", json!({ "project": 1, "file": "plan.md", "text": "UI から追記" }));
+    assert_eq!(e["name"], "plan.md");
+    assert!(e.get("size").is_none(), "サイズは持たない");
+    let shown = call(&c, "remoteBoard.show", json!({ "project": 1, "file": "plan.md" }));
+    assert_eq!(shown["branch"], "remote-board");
+    assert!(shown["text"].as_str().unwrap().contains(" — human\n\nUI から追記\n"), "投稿者の指定がなければ人間");
+    let list = call(&c, "remoteBoard.list", json!({ "project": 1 }));
+    assert_eq!(list["exists"], true);
+    assert_eq!(list["entries"][0]["name"], "plan.md");
+    assert_eq!(sh(&f.src, &["show", "remote-board:plan.md"]), shown["text"].as_str().unwrap().trim_end());
+    // 別の Orphan ブランチを指定でき、Orphan でないブランチは拒否する
+    let other = call(&c, "remoteBoard.show", json!({ "project": 1, "branch": "agent-board", "file": "notes.md" }));
+    assert!(other["text"].as_str().unwrap().contains("hello from orphan"));
+    let e = fail(&c, "remoteBoard.append", json!({ "project": 1, "branch": "feature/plain", "file": "x.md", "text": "x" }));
+    assert_eq!(e.code, ErrorCode::InvalidArgument);
+    assert_eq!(fail(&c, "remoteBoard.show", json!({ "project": 1, "file": "../x" })).code, ErrorCode::InvalidArgument);
 }
 
 #[test]
@@ -118,7 +143,7 @@ fn tc_ipc_007_board_open_without_folder_does_not_create_it() {
     let c = ctx(&f);
     let dir = f.root.join(".shared-board");
     std::fs::remove_dir_all(&dir).unwrap();
-    let e = fail(&c, "board.open", json!({ "project": 1 }));
+    let e = fail(&c, "localBoard.open", json!({ "project": 1 }));
     assert_eq!(e.code, ErrorCode::NotFound);
     assert!(e.message.contains("未作成"), "{}", e.message);
     assert!(!dir.exists());

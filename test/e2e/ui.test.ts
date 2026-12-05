@@ -188,7 +188,7 @@ describe('UI（E2E）', () => {
 
   test('TC-UI-005 ローカルホワイトボードの作成・追記・プレビューと、危険な HTML の無害化', async () => {
     writeFileSync(join(f.root, '.shared-board', 'xss.md'), '# XSS\n\n<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>\n');
-    await page.getByTestId('open-board').click();
+    await page.getByTestId('open-board-local').click();
     await page.getByTestId('board-new-name').fill('handoff');
     await page.getByTestId('board-create').click();
     await page.getByTestId('board-files').getByText('handoff.md').waitFor();
@@ -216,6 +216,35 @@ describe('UI（E2E）', () => {
     } finally {
       renameSync(`${dir}.bak`, dir);
     }
+  });
+
+  test('TC-UI-014 リモートホワイトボードに切り替えて作成・追記し、ローカルと取り違えない', async () => {
+    const panel = page.getByTestId('board-panel');
+    await page.getByTestId('open-board-remote').click();
+    await panel.getByRole('heading', { name: 'リモートホワイトボード' }).waitFor();
+    assert.equal(await panel.getAttribute('data-source'), 'remote');
+    assert.equal(await page.getByTestId('board-source-remote').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByTestId('board-branch').inputValue(), 'remote-board');
+    await page.getByTestId('board-empty').getByText('remote-board はまだありません').waitFor();
+    await page.getByTestId('board-new-name').fill('remote-plan');
+    await page.getByTestId('board-create').click();
+    await page.getByTestId('board-files').getByText('remote-plan.md').waitFor();
+    await page.getByTestId('board-draft').fill('**push 済み**');
+    await page.getByTestId('board-append').click();
+    await page.getByTestId('board-preview').locator('strong', { hasText: 'push 済み' }).waitFor();
+    // origin に push されている（CLI は origin から取得し直して読む）
+    assert.match(f.cli(f.root, 'remote-board', 'show', 'remote-plan.md'), /human @ wt-ui\n\n\*\*push 済み\*\*/);
+    await page.screenshot({ path: join(SHOTS, '07-remote-board.png') });
+    // 別の Orphan ブランチも選べる
+    await page.getByTestId('board-branch').selectOption('agent-board');
+    await page.getByTestId('board-files').getByText('notes.md').click();
+    await page.getByTestId('board-preview').getByText('hello from orphan').waitFor();
+    // ローカルに戻すと、ローカルのファイルだけが見える
+    await page.getByTestId('board-source-local').click();
+    await panel.getByRole('heading', { name: 'ローカルホワイトボード' }).waitFor();
+    await page.getByTestId('board-files').getByText('handoff.md').waitFor();
+    assert.equal(await page.getByTestId('board-files').getByText('remote-plan.md').count(), 0);
+    assert.equal(existsSync(join(f.root, '.shared-board', 'remote-plan.md')), false, 'ローカルには書かない');
   });
 
   test('TC-UI-006 リモートブランチと Orphan ブランチを表示する', async () => {

@@ -1,6 +1,6 @@
-import { ArrowLeft, GitBranch, GitFork, MessagesSquare, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeft, CloudUpload, GitBranch, GitFork, MessagesSquare, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { api, type OrphanBranch, type ProjectEntry, type ProjectInfo, type RemoteWork, type WorktreeInfo } from './api';
+import { api, type BoardSource, type OrphanBranch, type ProjectEntry, type ProjectInfo, type RemoteWork, type WorktreeInfo } from './api';
 import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import { Alert, Card } from './components/ui/card';
@@ -33,6 +33,7 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [tab, setTab] = useState<Tab>('sparse');
+  const [boardSource, setBoardSource] = useState<BoardSource>('local');
   const [view, setView] = useState<'worktrees' | 'orphans'>('worktrees');
   const [wizard, setWizard] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -112,7 +113,10 @@ export function App() {
         setProjects={setProjects}
         filter={filter}
         setFilter={setFilter}
-        openBoard={() => setTab('board')}
+        openBoard={(s) => {
+          setBoardSource(s);
+          setTab('board');
+        }}
         openOrphans={() => setView('orphans')}
         toast={toast}
       />
@@ -193,7 +197,20 @@ export function App() {
           </>
         )}
       </main>
-      {project !== null ? <Inspector project={project} wt={current} tab={tab} setTab={setTab} onChanged={onChanged} toast={toast} /> : <aside className="border-l bg-background" />}
+      {project !== null ? (
+        <Inspector
+          project={project}
+          wt={current}
+          tab={tab}
+          setTab={setTab}
+          boardSource={boardSource}
+          setBoardSource={setBoardSource}
+          onChanged={onChanged}
+          toast={toast}
+        />
+      ) : (
+        <aside className="border-l bg-background" />
+      )}
       {wizard && project !== null && (
         <Wizard
           project={project}
@@ -300,7 +317,7 @@ function Sidebar(props: {
   setProjects: (p: ProjectEntry[]) => void;
   filter: Filter;
   setFilter: (f: Filter) => void;
-  openBoard: () => void;
+  openBoard: (source: BoardSource) => void;
   openOrphans: () => void;
   toast: (m: string) => void;
 }) {
@@ -379,9 +396,15 @@ function Sidebar(props: {
         <SectionTitle>Shared Airspace</SectionTitle>
         <ul className="grid gap-0.5">
           <li>
-            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={props.openBoard} data-testid="open-board">
+            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={() => props.openBoard('local')} data-testid="open-board-local">
               <MessagesSquare className="size-4 text-accent-foreground" />
               ローカルホワイトボード
+            </button>
+          </li>
+          <li>
+            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={() => props.openBoard('remote')} data-testid="open-board-remote">
+              <CloudUpload className="size-4 text-accent-foreground" />
+              リモートホワイトボード
             </button>
           </li>
           <li>

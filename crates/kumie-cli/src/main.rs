@@ -6,7 +6,7 @@ mod format;
 use args::Args;
 use format::{format_remote, format_tree, format_worktree, format_worktrees, table};
 use kumie_core::{
-    ApplyOptions, ErrorCode, Kumie, KumieError, NewWorktree, Registry, Result, STATUSES, TreeQuery, WorktreeMeta,
+    ApplyOptions, BoardSource, ErrorCode, Kumie, KumieError, NewWorktree, Registry, Result, STATUSES, TreeQuery, WorktreeMeta,
     find_project_root, git::git_version, init_project, util::path_str, version_label,
 };
 use serde::Serialize;
@@ -52,7 +52,9 @@ Worktree
 
 コミュニケーション
   remote                        Worktree に紐づいていないリモートブランチ（90 日以内に更新。担当は名前からの推測）
-  local-board list | show <f> | post <f> [--text T|--file F] | append <f> [--text T] [--author A]
+  board list | show <f> [--branch B]    ローカルとリモートのホワイトボードを両方読む（書き込みは下の 2 つ）
+  local-board list | show <f> | post <f> [--text T|--file F] [--overwrite] | append <f> [--text T] [--author A]
+  remote-board ...（local-board と同じ）[--branch B]   Orphan ブランチ（既定 remote-board）に書いて push する
   orphan list | orphan show <branch> [path]
 
 共通: --json（機械可読な出力）、--root <dir>（プロジェクトの指定）、--version",
@@ -64,10 +66,12 @@ Worktree
 struct Out {
     data: Value,
     text: Option<String>,
+    /// 人間向けの表示で標準エラーに出す警告（`--json` では `data` に含める）
+    warnings: Vec<String>,
 }
 
 fn out<T: Serialize>(data: T, text: impl Into<String>) -> Result<Out> {
-    Ok(Out { data: serde_json::to_value(data)?, text: Some(text.into()) })
+    Ok(Out { data: serde_json::to_value(data)?, text: Some(text.into()), warnings: Vec::new() })
 }
 
 fn cwd() -> Result<PathBuf> {
@@ -247,7 +251,9 @@ fn cmd_board(a: &Args, args: &[String]) -> Result<Out> {
                 format!("ローカルホワイトボードは空です: {}", path_str(&k.board.dir))
             } else {
                 let mut rows = vec![vec!["FILE".to_string(), "SIZE".into(), "MODIFIED".into()]];
-                rows.extend(list.iter().map(|e| vec![e.name.clone(), e.size.to_string(), e.modified_at.clone()]));
+                rows.extend(list.iter().map(|e| {
+                    vec![e.name.clone(), e.size.map(|n| n.to_string()).unwrap_or_default(), e.modified_at.clone()]
+                }));
                 table(&rows)
             };
             out(list, text)
@@ -269,6 +275,127 @@ fn cmd_board(a: &Args, args: &[String]) -> Result<Out> {
             out(e, msg)
         }
         other => Err(KumieError::invalid(format!("不明なサブコマンド: local-board {other}"))),
+    }
+}
+
+fn board_table(rows: impl Iterator<Item = Vec<String>>, head: Vec<String>) -> String {
+    let mut all = vec![head];
+    all.extend(rows);
+    table(&all)
+}
+
+fn cmd_remote_board(a: &Args, args: &[String]) -> Result<Out> {
+    let k = kumie(a)?;
+    let board = k.remote_board(a.get("branch"))?;
+    let b = board.branch.clone();
+    match args.first().map(String::as_str).unwrap_or("list") {
+        "list" => {
+            let list = board.list()?;
+            let text = if !list.exists {
+                format!("リモートホワイトボード（{b}）はまだありません。最初の post か append で作られます。")
+            } else if list.entries.is_empty() {
+                format!("リモートホワイトボード（{b}）は空です。")
+            } else {
+                board_table(
+                    list.entries.iter().map(|e| vec![e.name.clone(), e.modified_at.clone()]),
+                    vec!["FILE".into(), "MODIFIED".into()],
+                )
+            };
+            out(list, text)
+        }
+        "show" => {
+            let name = need(args, 1, "ファイル名")?;
+            let text = board.show(name)?;
+            out(json!({ "branch": b, "name": name, "text": text }), text)
+        }
+        sub @ ("post" | "append") => {
+            let name = need(args, 1, "ファイル名")?;
+            let text = read_text(a)?;
+            let (e, verb) = if sub == "post" {
+                (board.post(name, &text, a.flag("overwrite"))?, "作成")
+            } else {
+                (board.append(name, &text, &default_author(&k, a)?)?, "追記")
+            };
+            let msg = format!("{verb}して push しました: {b}:{}", e.name);
+            out(json!({ "branch": b, "entry": e }), msg)
+        }
+        other => Err(KumieError::invalid(format!("不明なサブコマンド: remote-board {other}"))),
+    }
+}
+
+/// ローカルとリモートのホワイトボードを両方読む（FR-092）。リモートを読めなければ警告にしてローカルの結果を返す
+fn cmd_both_boards(a: &Args, args: &[String]) -> Result<Out> {
+    let k = kumie(a)?;
+    let branch = a.get("branch").map(str::trim).filter(|b| !b.is_empty()).unwrap_or(kumie_core::remote_board::DEFAULT_BRANCH);
+    let mut warnings = Vec::new();
+    let mut warn = |e: KumieError| warnings.push(format!("リモートホワイトボード（{branch}）を読めませんでした: {}", e.message));
+    let remote = k.remote_board(Some(branch));
+    match args.first().map(String::as_str).unwrap_or("list") {
+        "list" => {
+            let mut entries: Vec<Value> = Vec::new();
+            let mut rows: Vec<(String, Vec<String>)> = Vec::new();
+            for e in k.board.list()? {
+                rows.push((e.modified_at.clone(), vec!["local".into(), e.name.clone(), e.modified_at.clone()]));
+                entries.push(json!({ "source": BoardSource::Local, "name": e.name, "size": e.size, "modifiedAt": e.modified_at }));
+            }
+            match remote.and_then(|r| r.list()) {
+                Ok(list) => {
+                    for e in list.entries {
+                        rows.push((e.modified_at.clone(), vec!["remote".into(), e.name.clone(), e.modified_at.clone()]));
+                        entries.push(json!({ "source": BoardSource::Remote, "name": e.name, "modifiedAt": e.modified_at }));
+                    }
+                }
+                Err(e) => warn(e),
+            }
+            // 新しい順（どちらも UTC の同じ形なので文字列で比べられる）
+            let mut order: Vec<usize> = (0..rows.len()).collect();
+            order.sort_by(|&x, &y| rows[y].0.cmp(&rows[x].0).then_with(|| rows[x].1[1].cmp(&rows[y].1[1])));
+            let entries: Vec<Value> = order.iter().map(|&i| entries[i].clone()).collect();
+            let text = if rows.is_empty() {
+                "ホワイトボードは空です（ローカル・リモートとも）。".to_string()
+            } else {
+                board_table(order.iter().map(|&i| rows[i].1.clone()), vec!["SOURCE".into(), "FILE".into(), "MODIFIED".into()])
+            };
+            let data = json!({ "remoteBranch": branch, "entries": entries, "warnings": warnings });
+            Ok(Out { data, text: Some(text), warnings })
+        }
+        "show" => {
+            let name = need(args, 1, "ファイル名")?;
+            let mut results: Vec<(BoardSource, String)> = Vec::new();
+            match k.board.show(name) {
+                Ok(t) => results.push((BoardSource::Local, t)),
+                Err(e) if e.code == ErrorCode::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            match remote.and_then(|r| r.show(name)) {
+                Ok(t) => results.push((BoardSource::Remote, t)),
+                Err(e) if e.code == ErrorCode::NotFound => {}
+                Err(e) => warn(e),
+            }
+            if results.is_empty() {
+                let mut msg = format!("ホワイトボードのファイルがありません（ローカル・リモートとも）: {name}");
+                for w in &warnings {
+                    msg.push_str(&format!("\n{w}"));
+                }
+                return Err(KumieError::not_found(msg));
+            }
+            let label = |s: BoardSource| match s {
+                BoardSource::Local => "local".to_string(),
+                BoardSource::Remote => format!("remote（{branch}）"),
+            };
+            let text = if results.len() == 1 {
+                results[0].1.clone()
+            } else {
+                results.iter().map(|(s, t)| format!("==> {}: {name} <==\n{t}", label(*s))).collect::<Vec<_>>().join("\n")
+            };
+            let items: Vec<Value> = results.iter().map(|(s, t)| json!({ "source": s, "text": t })).collect();
+            let data = json!({ "name": name, "remoteBranch": branch, "results": items, "warnings": warnings });
+            Ok(Out { data, text: Some(text), warnings })
+        }
+        "post" | "append" => Err(KumieError::invalid(
+            "kumie board では書き込めません。書き先を選んで kumie local-board（この PC だけ）か kumie remote-board（origin に push）を使ってください",
+        )),
+        other => Err(KumieError::invalid(format!("不明なサブコマンド: board {other}"))),
     }
 }
 
@@ -396,8 +523,8 @@ fn run(a: &Args) -> Result<Out> {
             out(list, text)
         }
         "local-board" => cmd_board(a, args),
-        // 旧コマンドは残さない。古い文脈ファイルから実行されても書き先が分かるように案内する
-        "board" => Err(KumieError::invalid("kumie board は廃止しました。kumie local-board を使ってください")),
+        "remote-board" => cmd_remote_board(a, args),
+        "board" => cmd_both_boards(a, args),
         "orphan" => cmd_orphan(a, args),
         "ui" => cmd_ui(a),
         other => Err(KumieError::invalid(format!("不明なコマンド: {other}（kumie --help）"))),
@@ -445,6 +572,11 @@ fn main() -> ExitCode {
             match (&o.text, json) {
                 (Some(t), false) => print(t),
                 _ => print(&pretty(&o.data)),
+            }
+            if !json {
+                for w in &o.warnings {
+                    eprintln!("警告: {w}");
+                }
             }
             ExitCode::SUCCESS
         }

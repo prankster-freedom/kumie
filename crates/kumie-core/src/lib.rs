@@ -12,6 +12,7 @@ pub mod metadata;
 pub mod project;
 pub mod registry;
 pub mod remote;
+pub mod remote_board;
 pub mod sparse;
 pub mod types;
 pub mod util;
@@ -25,6 +26,7 @@ pub use kumie::{Kumie, NewWorktree, ProjectInfo, TreeQuery, github_enabled_by_en
 pub use project::{Project, find_project_root, init_project, open_project};
 pub use registry::Registry;
 pub use remote::{infer_agent, suggest_agent};
+pub use remote_board::RemoteBoard;
 pub use sparse::{ApplyOptions, normalize_dirs, outside_cone};
 pub use types::*;
 

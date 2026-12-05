@@ -100,6 +100,25 @@ fn orphan_names(p: &Project, def: &str, all: &[RemoteBranch]) -> Result<HashSet<
     Ok(all.iter().filter(|b| !related.contains(b.branch.as_str())).map(|b| b.branch.clone()).collect())
 }
 
+/// origin の `branch` が既定ブランチ `def` と共通の祖先を持つか（`orphan_names` と同じ判定）。
+/// 既定ブランチが origin になければ false
+pub(crate) fn shares_history(p: &Project, def: &str, branch: &str) -> Result<bool> {
+    let def_ref = format!("refs/remotes/origin/{def}");
+    if p.git_allow(["rev-parse", "--verify", "--quiet", &def_ref])?.code != 0 {
+        return Ok(false);
+    }
+    let target = format!("refs/remotes/origin/{branch}");
+    let roots = p.git_out(["rev-list", "--max-parents=0", &def_ref])?;
+    let mut args: Vec<String> = vec!["for-each-ref".into(), "--format=%(refname)".into()];
+    for root in lines(&roots) {
+        args.push("--contains".into());
+        args.push(root.to_string());
+    }
+    args.push(target.clone());
+    let out = p.git_out(args)?;
+    Ok(lines(&out).contains(&target.as_str()))
+}
+
 /// 既定ブランチと共通の祖先を持たない origin のブランチ
 pub fn list_orphans(p: &Project) -> Result<Vec<RemoteBranch>> {
     let def = p.default_branch()?;

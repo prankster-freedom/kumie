@@ -4,6 +4,7 @@ use crate::error::{ErrorCode, KumieError, Result};
 use serde_json::json;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
+use std::io::Write;
 use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
@@ -37,20 +38,33 @@ where
     args.into_iter().map(|a| a.as_ref().to_os_string()).collect()
 }
 
+/// git に渡す標準入力と追加の環境変数
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GitIo<'a> {
+    pub input: Option<&'a [u8]>,
+    pub envs: &'a [(&'a str, &'a OsStr)],
+}
+
 /// git を 1 回実行する
-fn spawn_git(args: &[OsString], cwd: &Path) -> Result<GitOutput> {
+fn spawn_git(args: &[OsString], cwd: &Path, io: GitIo) -> Result<GitOutput> {
+    let fail = |e: std::io::Error| KumieError::new(ErrorCode::GitFailed, format!("git を起動できません: {e}"));
     let mut cmd = Command::new("git");
     cmd.args(args)
         .current_dir(cwd)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+        .stdin(if io.input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for (k, v) in io.envs {
+        cmd.env(k, v);
+    }
     hide_window(&mut cmd);
-    let out = cmd
-        .output()
-        .map_err(|e| KumieError::new(ErrorCode::GitFailed, format!("git を起動できません: {e}")))?;
+    let mut child = cmd.spawn().map_err(fail)?;
+    if let (Some(input), Some(mut stdin)) = (io.input, child.stdin.take()) {
+        stdin.write_all(input).map_err(fail)?;
+    }
+    let out = child.wait_with_output().map_err(fail)?;
     Ok(GitOutput {
         code: out.status.code().unwrap_or(1),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -74,14 +88,23 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
+    git_allow_io(args, cwd, GitIo::default())
+}
+
+/// 標準入力・環境変数を渡せる `git_allow`
+pub fn git_allow_io<I, S>(args: I, cwd: &Path, io: GitIo) -> Result<GitOutput>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
     let args = to_args(args);
-    let mut result = spawn_git(&args, cwd)?;
+    let mut result = spawn_git(&args, cwd, io)?;
     for attempt in 0..LOCK_RETRIES {
         if result.code == 0 || !is_lock_error(&result.stderr) {
             break;
         }
         sleep(Duration::from_millis(200 * 2u64.pow(attempt)));
-        result = spawn_git(&args, cwd)?;
+        result = spawn_git(&args, cwd, io)?;
     }
     Ok(result)
 }
@@ -92,8 +115,17 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
+    git_io(args, cwd, GitIo::default())
+}
+
+/// 標準入力・環境変数を渡せる `git`
+pub fn git_io<I, S>(args: I, cwd: &Path, io: GitIo) -> Result<GitOutput>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
     let args = to_args(args);
-    let r = git_allow(&args, cwd)?;
+    let r = git_allow_io(&args, cwd, io)?;
     if r.code != 0 {
         let first = args.first().map(|a| a.to_string_lossy().into_owned()).unwrap_or_default();
         let list: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
