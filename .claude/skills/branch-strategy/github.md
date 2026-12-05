@@ -20,6 +20,12 @@ GitHub の PR のマージ操作は、マージコミット、Squash、Rebase �
 - PR が最新の main の上にないときは、先にリベースする
 - シェルからコメントするときは、Git Bash がコメントをパスに変換しないよう、`MSYS_NO_PATHCONV=1` を付ける
 
+### canary 昇格 PR の自動マージ
+
+- 導入するときは、[canary-auto-merge.yml](canary-auto-merge.yml) を `.github/workflows/` に置き、CI のワークフロー名と必須チェックのジョブ名（`lint`・`test`）を合わせる。`workflow_run` は既定のブランチにある定義で動く
+- 所有者の `main` 向け PR（`release/*` と Draft を除く）は、CI の成功後に承認なしで反映される。導入するかは `AGENTS.repo.md` の承認の定めに合わせる
+- `canary` への push で Canary を配布する場合は、`release` スキルの [canary-release.yml](../release/canary-release.yml) を併せて使う
+
 ### 他の開発者を追加するとき
 
 - フォークからの PR に限る場合は、書き込み権限が所有者だけなので、承認なしの反映は起きない
