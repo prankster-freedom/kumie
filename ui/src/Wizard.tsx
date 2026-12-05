@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { api, type ProjectInfo, type TreeInfo } from './api';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
@@ -16,6 +16,31 @@ import { AGENTS, STATUSES } from './util';
 const AGENT_PREFIX: Record<string, string> = { 'claude-code': 'claude/', antigravity: 'antigravity/', copilot: 'copilot/', cursor: 'cursor/' };
 const STEPS = ['ブランチ', '割り当て', '対象フォルダ', '確認'];
 
+const worktreeName = (branch: string) => `wt-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}`.slice(0, 100);
+
+/** 入力欄の提案（FR-051）: 空欄か提案の先頭まで入力した状態で Tab を押すと確定する。フォーカスは欄に残す */
+function SuggestInput({ value, suggestion, placeholder, onValue, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange'> & { value: string; suggestion: string; onValue: (v: string) => void }) {
+  const pending = suggestion !== '' && suggestion !== value && suggestion.startsWith(value);
+  return (
+    <>
+      <Input
+        {...props}
+        // 提案（placeholder）を入力済みの文字と見分けられるようにする
+        className="font-normal text-foreground placeholder:opacity-60"
+        value={value}
+        placeholder={suggestion || placeholder}
+        onChange={(e) => onValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing || !pending) return;
+          e.preventDefault();
+          onValue(suggestion);
+        }}
+      />
+      {pending && <span className="font-normal">Tab で「{suggestion}」を入力</span>}
+    </>
+  );
+}
+
 export function Wizard({ project, info, onClose, onCreated }: { project: number; info: ProjectInfo | null; onClose: () => void; onCreated: (name: string) => void }) {
   const [step, setStep] = useState(1);
   const [branches, setBranches] = useState<{ local: string[]; remote: string[] }>({ local: [], remote: [] });
@@ -23,6 +48,7 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
   const [name, setName] = useState('');
   const [branch, setBranch] = useState('');
   const [base, setBase] = useState('');
+  const [basePicked, setBasePicked] = useState(false);
   const [assignee, setAssignee] = useState('human');
   const [status, setStatus] = useState('active');
   const [task, setTask] = useState('');
@@ -44,9 +70,16 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
   }, [info, base]);
 
   const allBranches = useMemo(() => [...new Set([...branches.local, ...branches.remote])].sort(), [branches]);
-  const ref = mode === 'existing' ? (branches.remote.includes(branch) ? `origin/${branch}` : branch) : base;
+  const typed = branch.trim();
+  // リモートに同名のブランチがあるときは、コアがそれを追跡する（FR-011）ので、ベースもそれに固定する
+  const tracked = branches.remote.includes(typed);
+  const newBase = tracked ? `origin/${typed}` : base;
+  const branchSuggestion = basePicked ? base.replace(/^origin\//, '') : '';
+  const nameSuggestion = typed ? worktreeName(typed) : '';
+  const ref = mode === 'existing' ? (branches.remote.includes(branch) ? `origin/${branch}` : branch) : newBase;
   const nameOk = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name);
-  const step1Ok = nameOk && (mode === 'new' ? !!base : !!branch);
+  const step1Ok = nameOk && (mode === 'new' ? !!newBase : !!branch);
+  const newBranchNote = branches.local.includes(typed) ? '既存のローカルブランチ' : tracked ? `${newBase} を追跡` : `新規 / ${newBase}`;
 
   useEffect(() => {
     if (step !== 3 || !ref) return;
@@ -56,7 +89,7 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
 
   const pickExisting = (b: string) => {
     setBranch(b);
-    if (!name) setName(`wt-${b.replace(/[^A-Za-z0-9._-]+/g, '-')}`.slice(0, 100));
+    if (!name) setName(worktreeName(b));
     const agent = Object.entries(AGENT_PREFIX).find(([, p]) => b.toLowerCase().startsWith(p));
     if (agent) setAssignee(agent[0]);
   };
@@ -68,7 +101,7 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
       await api.createWorktree(project, {
         name,
         branch: mode === 'new' ? branch.trim() || name : branch,
-        base: mode === 'new' ? base : undefined,
+        base: mode === 'new' ? newBase : undefined,
         sparse: [...selected],
         meta: { assignee, status, task: task || undefined, note: note || undefined, environment: 'local' },
       });
@@ -124,26 +157,35 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
                   </NativeSelect>
                 </Label>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 items-start gap-3">
                   <Label>
                     新しいブランチ名（省略時は Worktree 名）
-                    <Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="feature/xxx" data-testid="wizard-branch" />
+                    <SuggestInput value={branch} suggestion={branchSuggestion} onValue={setBranch} placeholder="feature/xxx" data-testid="wizard-branch" />
                   </Label>
                   <Label>
                     ベース
-                    <NativeSelect value={base} onChange={(e) => setBase(e.target.value)}>
+                    <NativeSelect
+                      value={newBase}
+                      disabled={tracked}
+                      onChange={(e) => {
+                        setBase(e.target.value);
+                        setBasePicked(true);
+                      }}
+                      data-testid="wizard-base"
+                    >
                       {branches.remote.map((b) => (
                         <option key={b} value={`origin/${b}`}>
                           origin/{b}
                         </option>
                       ))}
                     </NativeSelect>
+                    {tracked && <span className="font-normal">リモートに同名のブランチがあるため固定</span>}
                   </Label>
                 </div>
               )}
               <Label>
                 Worktree 名（worktrees/ 配下のフォルダ名）
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="wt-feat-auth" data-testid="wizard-name" />
+                <SuggestInput value={name} suggestion={mode === 'new' ? nameSuggestion : ''} onValue={setName} placeholder="wt-feat-auth" data-testid="wizard-name" />
                 {name && !nameOk && <span className="text-destructive">英数字と . _ - だけを使えます</span>}
               </Label>
             </>
@@ -193,7 +235,7 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
               <dt className="text-muted-foreground">Worktree</dt>
               <dd className="font-mono">worktrees/{name}</dd>
               <dt className="text-muted-foreground">ブランチ</dt>
-              <dd className="font-mono">{mode === 'new' ? `${branch.trim() || name}（新規 / ${base}）` : branch}</dd>
+              <dd className="font-mono">{mode === 'new' ? `${typed || name}（${newBranchNote}）` : branch}</dd>
               <dt className="text-muted-foreground">作業主体</dt>
               <dd>{AGENTS.find((a) => a.id === assignee)?.label}</dd>
               <dt className="text-muted-foreground">タスク</dt>

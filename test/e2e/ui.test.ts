@@ -85,6 +85,41 @@ describe('UI（E2E）', () => {
     await page.getByTestId('app-version').filter({ hasText: version }).waitFor();
   });
 
+  test('TC-UI-010 新規ブランチの入力でベースが連動し、ブランチ名と Worktree 名を Tab で補完できる', async () => {
+    await page.getByTestId('new-worktree').click();
+    const branch = page.getByTestId('wizard-branch');
+    const base = page.getByTestId('wizard-base');
+    const name = page.getByTestId('wizard-name');
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+    await base.locator('option[value="origin/feature/plain"]').waitFor({ state: 'attached' });
+    assert.equal(await branch.getAttribute('placeholder'), 'feature/xxx', 'ベースを選ぶまで提案しない');
+    // リモートに同名のブランチがあればベースを固定し、一致しなくなれば戻す
+    await branch.fill('claude/fix-login');
+    assert.equal(await base.inputValue(), 'origin/claude/fix-login');
+    assert.ok(await base.isDisabled());
+    await branch.fill('claude/fix-logi');
+    assert.equal(await base.inputValue(), 'origin/main');
+    assert.ok(await base.isEnabled());
+    // 空欄でベースを選ぶとブランチ名を提案し、Tab で確定する
+    await branch.fill('');
+    await base.selectOption('origin/feature/plain');
+    assert.equal(await branch.getAttribute('placeholder'), 'feature/plain');
+    await branch.press('Tab');
+    assert.equal(await branch.inputValue(), 'feature/plain');
+    assert.equal(await focused(), 'wizard-branch');
+    await branch.press('Tab');
+    assert.notEqual(await focused(), 'wizard-branch', '確定した後の Tab は次の欄へ移る');
+    // Worktree 名は入力途中からも補完する
+    assert.equal(await name.getAttribute('placeholder'), 'wt-feature-plain');
+    await name.fill('wt-');
+    await page.screenshot({ path: join(SHOTS, '10-suggest.png') });
+    await name.press('Tab');
+    assert.equal(await name.inputValue(), 'wt-feature-plain');
+    assert.equal(await focused(), 'wizard-name');
+    await page.getByRole('button', { name: 'キャンセル' }).click();
+    await page.getByTestId('wizard').waitFor({ state: 'detached' });
+  });
+
   test('TC-UI-002 ウィザードで作業主体・タスク・対象フォルダを指定して作成できる', async () => {
     await page.getByTestId('new-worktree').click();
     await page.getByTestId('wizard-branch').fill('feat/ui');
