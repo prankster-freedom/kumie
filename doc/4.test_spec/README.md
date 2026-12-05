@@ -29,6 +29,7 @@ tags: ["Kumie", "テスト仕様", "E2E", "単体テスト"]
 - テストはテスト専用の Git リポジトリを OS の一時ディレクトリ（`KUMIE_TEST_TMP` で変更可）に作り、`file://` でパーシャル・ベアクローンする。ネットワークと GitHub には接続しない（`KUMIE_NO_GITHUB=1` 相当）。
 - コアのテストは並行して動くため、登録簿の場所（`KUMIE_HOME` 相当）や GitHub の使用有無を環境変数ではなく引数で渡す。CLI のテストは子プロセスの環境変数で渡す。
 - E2E の画面写真は `work/test/ui/`（git 管理外）に出す。
+- テストは開発用に Linux でも動くように書く（保証と CI の対象は Windows）。Linux で `src-tauri` をビルドするには WebKitGTK 4.1 等の開発パッケージが要る。
 - CI（`.github/workflows/ci.yml`）では、必須チェック `test` が Windows で型検査・UI のビルド・全体・E2E を実行する（対象 OS が Windows のみのため。SRS 1.2）。
 
 ## 分類の意味
