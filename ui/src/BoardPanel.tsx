@@ -1,25 +1,20 @@
-import { FileText, Plus } from 'lucide-react';
+import { FileText, FolderOpen, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type BoardEntry } from './api';
 import { Button } from './components/ui/button';
 import { Input, Textarea } from './components/ui/input';
 import { Markdown, timeAgo } from './util';
 
-// 共有掲示板（FR-040）。一覧・プレビュー・追記・新規作成。
+// ローカルホワイトボード（FR-040）。一覧・プレビュー・追記・新規作成・フォルダを開く。
 
-export function BoardPanel({ project, worktree, assignee, toast }: { project: number; worktree?: string; assignee?: string; toast: (m: string) => void }) {
+export function BoardPanel({ project, worktree, toast }: { project: number; worktree?: string; toast: (m: string) => void }) {
   const [files, setFiles] = useState<BoardEntry[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [draft, setDraft] = useState('');
   const [newName, setNewName] = useState('');
-  // 担当が未指定の Worktree では投稿者名を入力させる（FR-040）。入力は Worktree ごとで、別の Worktree には引き継がない
-  const [typed, setTyped] = useState({ worktree: '', name: '' });
-  const needsName = worktree !== undefined && !assignee;
-  const typedName = typed.worktree === worktree ? typed.name : '';
-  const who = needsName ? typedName.trim() : (assignee ?? '');
-  // Worktree を選んでいないときは human。空文字は投稿者が決まっていない状態
-  const author = worktree === undefined ? 'human' : who && `${who} @ ${worktree}`;
+  // 画面に書き込むのは人なので、投稿者は常に human とし、どの作業についてかは Worktree 名で残す（FR-040）
+  const author = worktree === undefined ? 'human' : `human @ ${worktree}`;
 
   const reload = useCallback(async () => {
     const list = await api.board(project);
@@ -30,7 +25,7 @@ export function BoardPanel({ project, worktree, assignee, toast }: { project: nu
   useEffect(() => {
     reload().then(
       (list) => setCurrent((c) => c ?? list[0]?.name ?? null),
-      (e: Error) => toast(`掲示板を読み込めません: ${e.message}`),
+      (e: Error) => toast(`ローカルホワイトボードを読み込めません: ${e.message}`),
     );
   }, [reload, toast]);
 
@@ -43,12 +38,12 @@ export function BoardPanel({ project, worktree, assignee, toast }: { project: nu
   }, [project, current, files]);
 
   const append = async () => {
-    if (!current || !draft.trim() || !author) return;
+    if (!current || !draft.trim()) return;
     try {
       await api.boardAppend(project, current, draft, author);
       setDraft('');
       await reload();
-      toast('掲示板に追記しました');
+      toast('ローカルホワイトボードに追記しました');
     } catch (e) {
       toast(`追記できません: ${(e as Error).message}`);
     }
@@ -66,9 +61,23 @@ export function BoardPanel({ project, worktree, assignee, toast }: { project: nu
       toast(`作成できません: ${(e as Error).message}`);
     }
   };
+  const openFolder = async () => {
+    try {
+      await api.boardOpen(project);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="board-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">ローカルホワイトボード</h2>
+        <Button variant="outline" size="sm" onClick={openFolder} data-testid="board-open-folder">
+          <FolderOpen />
+          エクスプローラーで開く
+        </Button>
+      </div>
       <div className="flex gap-2">
         <Input placeholder="新しいファイル名（例: handoff.md）" value={newName} onChange={(e) => setNewName(e.target.value)} data-testid="board-new-name" />
         <Button variant="outline" onClick={create} disabled={!newName.trim()} data-testid="board-create">
@@ -90,7 +99,7 @@ export function BoardPanel({ project, worktree, assignee, toast }: { project: nu
             </button>
           </li>
         ))}
-        {files.length === 0 && <li className="px-3 py-2 text-xs text-muted-foreground">掲示板は空です。ファイルを作成してください。</li>}
+        {files.length === 0 && <li className="px-3 py-2 text-xs text-muted-foreground">ローカルホワイトボードは空です。ファイルを作成してください。</li>}
       </ul>
       {current && (
         <>
@@ -99,18 +108,9 @@ export function BoardPanel({ project, worktree, assignee, toast }: { project: nu
           </div>
           <div className="grid gap-2">
             <Textarea placeholder={`${current} に追記（Markdown）`} value={draft} onChange={(e) => setDraft(e.target.value)} data-testid="board-draft" />
-            {needsName && (
-              <Input
-                placeholder="投稿者名（この Worktree は担当が未指定のため必須）"
-                aria-label="投稿者名"
-                value={typedName}
-                onChange={(e) => setTyped({ worktree: worktree!, name: e.target.value })}
-                data-testid="board-author"
-              />
-            )}
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>投稿者: {author || '（名前を入力してください）'}</span>
-              <Button size="sm" onClick={append} disabled={!draft.trim() || !author} data-testid="board-append">
+              <span>投稿者: {author}</span>
+              <Button size="sm" onClick={append} disabled={!draft.trim()} data-testid="board-append">
                 追記
               </Button>
             </div>

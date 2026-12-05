@@ -381,7 +381,7 @@ function Sidebar(props: {
           <li>
             <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={props.openBoard} data-testid="open-board">
               <MessagesSquare className="size-4 text-accent-foreground" />
-              .shared-board
+              ローカルホワイトボード
             </button>
           </li>
           <li>

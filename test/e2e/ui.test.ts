@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -186,7 +186,7 @@ describe('UI（E2E）', () => {
     await page.screenshot({ path: join(SHOTS, '04-agent.png') });
   });
 
-  test('TC-UI-005 掲示板の作成・追記・プレビューと、危険な HTML の無害化', async () => {
+  test('TC-UI-005 ローカルホワイトボードの作成・追記・プレビューと、危険な HTML の無害化', async () => {
     writeFileSync(join(f.root, '.shared-board', 'xss.md'), '# XSS\n\n<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>\n');
     await page.getByTestId('open-board').click();
     await page.getByTestId('board-new-name').fill('handoff');
@@ -195,7 +195,8 @@ describe('UI（E2E）', () => {
     await page.getByTestId('board-draft').fill('**次は API**');
     await page.getByTestId('board-append').click();
     await page.getByTestId('board-preview').locator('strong', { hasText: '次は API' }).waitFor();
-    assert.match(f.cli(f.root, 'board', 'show', 'handoff.md'), /claude-code @ wt-ui\n\n\*\*次は API\*\*/);
+    assert.match(f.cli(f.root, 'local-board', 'show', 'handoff.md'), /human @ wt-ui\n\n\*\*次は API\*\*/);
+    await page.getByTestId('board-panel').getByRole('heading', { name: 'ローカルホワイトボード' }).waitFor();
     await page.getByTestId('board-files').getByText('xss.md').click();
     await page.getByTestId('board-preview').locator('h1', { hasText: 'XSS' }).waitFor();
     await page.waitForTimeout(300);
@@ -203,6 +204,18 @@ describe('UI（E2E）', () => {
     assert.equal(await page.getByTestId('board-preview').locator('script, img, [onerror]').count(), 0);
     assert.match((await page.getByTestId('board-preview').textContent()) ?? '', /<img src=x onerror=/, '生の HTML は文字として表示する');
     await page.screenshot({ path: join(SHOTS, '05-board.png') });
+  });
+
+  test('TC-UI-013 ローカルホワイトボードのフォルダがなければ未作成と知らせ、作らない', async () => {
+    const dir = join(f.root, '.shared-board');
+    renameSync(dir, `${dir}.bak`);
+    try {
+      await page.getByTestId('board-open-folder').click();
+      await page.getByText('ローカルホワイトボードは未作成です').waitFor();
+      assert.equal(existsSync(dir), false, '作成しない');
+    } finally {
+      renameSync(`${dir}.bak`, dir);
+    }
   });
 
   test('TC-UI-006 リモートブランチと Orphan ブランチを表示する', async () => {
@@ -238,7 +251,7 @@ describe('UI（E2E）', () => {
     assert.deepEqual(f.json<Wt[]>(f.root, 'list'), []);
   });
 
-  test('TC-UI-011 既存ブランチの担当を推測し、未指定の Worktree の追記は投稿者名を求める', async () => {
+  test('TC-UI-011 既存ブランチの担当を推測し、未指定の Worktree でも人間として追記できる', async () => {
     await page.getByTestId('new-worktree').click();
     await page.getByTestId('wizard-existing').click();
     const select = page.getByTestId('wizard-branch-select');
@@ -265,11 +278,10 @@ describe('UI（E2E）', () => {
     await page.getByTestId('tab-board').click();
     await page.getByTestId('board-files').getByText('handoff.md').click();
     await page.getByTestId('board-draft').fill('担当なしの追記');
-    assert.ok(await page.getByTestId('board-append').isDisabled(), '投稿者名を入れるまで追記できない');
-    await page.getByTestId('board-author').fill('taro');
+    assert.equal(await page.getByTestId('board-author').count(), 0, '投稿者名は入力させない');
     await page.getByTestId('board-append').click();
     await page.getByTestId('board-preview').getByText('担当なしの追記').waitFor();
-    assert.match(f.cli(f.root, 'board', 'show', 'handoff.md'), /taro @ wt-plain\n\n担当なしの追記/);
+    assert.match(f.cli(f.root, 'local-board', 'show', 'handoff.md'), /human @ wt-plain\n\n担当なしの追記/);
   });
 
   test('TC-UI-012 Kumie の外で作った Worktree に担当を提案し、割り当てられる', async () => {

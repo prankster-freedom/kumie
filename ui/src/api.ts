@@ -161,6 +161,7 @@ export const api = {
   boardShow: (project: number, file: string) => call<{ name: string; text: string }>('board.show', { project, file }),
   boardPost: (project: number, file: string, text: string) => call<BoardEntry>('board.post', { project, file, text }),
   boardAppend: (project: number, file: string, text: string, author: string) => call<BoardEntry>('board.append', { project, file, text, author }),
+  boardOpen: (project: number) => call<{ ok: boolean }>('board.open', { project }),
   orphans: (project: number) => call<OrphanBranch[]>('orphans.list', { project }),
   orphanFiles: (project: number, branch: string) => call<string[]>('orphans.files', { project, branch }),
   orphanShow: (project: number, branch: string, path: string) => call<{ text: string }>('orphans.show', { project, branch, path }),

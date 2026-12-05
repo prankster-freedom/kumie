@@ -49,7 +49,7 @@ pub fn render_context(c: &ContextInput) -> String {
         Some(dirs) => {
             scope.push("次のディレクトリだけがチェックアウトされている（Cone モードのスパースチェックアウト）。".into());
             scope.push("ルート直下と、これらの祖先ディレクトリの直下のファイルも見える。それ以外は意図的に除外している。".into());
-            scope.push("除外された場所のファイルが必要なら、推測で作らず、掲示板か担当者に相談すること。".into());
+            scope.push("除外された場所のファイルが必要なら、推測で作らず、ローカルホワイトボードか担当者に相談すること。".into());
             scope.push(String::new());
             scope.extend(dirs.iter().map(|d| format!("- `{d}/`")));
         }
@@ -77,14 +77,14 @@ pub fn render_context(c: &ContextInput) -> String {
     out.extend(scope);
     out.extend([
         String::new(),
-        "## 共有掲示板".into(),
+        "## ローカルホワイトボード".into(),
         String::new(),
         format!("- 場所: `{}`（全 Worktree 共通、Git 管理外）", c.board_dir),
-        "- 一覧: `kumie board list`".into(),
-        "- 読む: `kumie board show <ファイル名>`".into(),
+        "- 一覧: `kumie local-board list`".into(),
+        "- 読む: `kumie local-board show <ファイル名>`".into(),
         // 担当が未指定の Worktree からの追記は、投稿者名の指定が要る（FR-040）
         format!(
-            "- 追記: `kumie board append <ファイル名> --text {}{}`",
+            "- 追記: `kumie local-board append <ファイル名> --text {}{}`",
             q("本文"),
             if m.assignee.is_none() { " --author <投稿者名>" } else { "" }
         ),

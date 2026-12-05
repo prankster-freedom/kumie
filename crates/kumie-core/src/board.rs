@@ -1,4 +1,4 @@
-//! 共有掲示板（FR-040）。`.shared-board/` の外を指すパスは受け付けない（ARC-013）。
+//! ローカルホワイトボード（FR-040）。`.shared-board/` の外を指すパスは受け付けない（ARC-013）。
 
 use crate::error::{ErrorCode, KumieError, Result};
 use crate::types::BoardEntry;
@@ -15,7 +15,7 @@ pub struct Board {
 }
 
 fn invalid_name(name: &str) -> KumieError {
-    KumieError::invalid(format!("掲示板のファイル名が不正です: {name}"))
+    KumieError::invalid(format!("ローカルホワイトボードのファイル名が不正です: {name}"))
 }
 
 impl Board {
@@ -76,12 +76,27 @@ impl Board {
         Ok(result)
     }
 
+    /// フォルダをエクスプローラーで開く（FR-040）。フォルダがなければ作らずに知らせる。
+    pub fn open_folder(&self) -> Result<()> {
+        self.open_folder_with(|dir| std::process::Command::new("explorer.exe").arg(dir).spawn().map(drop))
+    }
+
+    /// 起動の方法を差し替えられる形（テスト用）。`launch` にはエクスプローラーに渡すパスが入る。
+    pub fn open_folder_with(&self, launch: impl FnOnce(&str) -> std::io::Result<()>) -> Result<()> {
+        if !self.dir.is_dir() {
+            return Err(KumieError::not_found("ローカルホワイトボードは未作成です"));
+        }
+        // エクスプローラーは区切りが `/` のパスを開けず、別の場所を表示する
+        let dir = absolute(&self.dir).to_string_lossy().replace('/', "\\");
+        launch(&dir).map_err(|e| KumieError::new(ErrorCode::Unsupported, format!("エクスプローラーを起動できません: {e}")))
+    }
+
     pub fn show(&self, name: &str) -> Result<String> {
         let abs = self.resolve(name)?;
         match fs::read(&abs) {
             Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                Err(KumieError::not_found(format!("掲示板のファイルがありません: {name}")))
+                Err(KumieError::not_found(format!("ローカルホワイトボードのファイルがありません: {name}")))
             }
             Err(e) => Err(e.into()),
         }
