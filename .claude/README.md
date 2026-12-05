@@ -20,6 +20,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 ├── .agent/                   # Antigravity 向けの入口（rules/agents.md, skills.json）
 └── .claude/
     ├── README.md             # 本ファイル
+    ├── models.md             # モデルの区分と具体的なモデル名の対応（AGENTS.md 1.11）
     ├── settings.json         # チーム共有の Claude Code 設定
     ├── hooks/                # Claude Code フックスクリプト
     └── skills/
@@ -30,6 +31,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
         ├── cr/                           # /cr
         ├── design-craft/                 # /design-craft
         ├── devenv/                       # /devenv
+        ├── devtools/                     # 開発ツールの管理と導入・更新手順
         ├── devtools-update/              # /devtools-update
         ├── doc/                          # /doc
         ├── dtp/                          # /dtp
@@ -62,7 +64,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 | commit           | 可   | Conventional Commits 準拠のコミット分割・実行・セルフレビュー（承認工程なし）  | 2.0.0 |
 | cr               | 可   | 変更要求（CR）の分析、GitHub Issue 起票・分類、影響工程からの対応と追跡        | 1.1.0 |
 | devenv           | 不可 | ローカル開発サーバー（npm）の起動・再起動・停止（承認工程なし）                | 2.0.0 |
-| devtools-update  | 不可 | ローカル開発ツール（Node/npm/gcloud/gh/uv）と Playwright の確認・更新          | 1.0.0 |
+| devtools-update  | 不可 | リポジトリのツール一覧に挙げた開発ツールの確認・導入・更新の実行               | 1.0.0 |
 | doc              | 可   | ドキュメントの整合確認・修正、格納先・表整形・ID 体系の定義                    | 2.0.0 |
 | knowledge-intake | 可   | 分割共有される書籍・ノウハウの受け取り・保管・テキスト/SVG 化とスキル反映      | 1.0.0 |
 | pi               | 不可 | プロセス改善（振り返り・改定案提示・反映）                                     | 2.0.0 |
@@ -82,6 +84,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 
 | スキル                       | 説明                                                                 | 版    |
 | :--------------------------- | :------------------------------------------------------------------- | :---- |
+| devtools                     | 開発ツールの一覧管理、承認の範囲、ツール別の確認・導入・更新手順     | 1.0.0 |
 | markdown                     | GFM 執筆時の典型的な注意点（見出し・コードブロック・表・エスケープ） | 1.0.0 |
 | mermaid                      | Mermaid 図表作成時の構文エラー回避と視認性の注意点                   | 1.0.0 |
 | plantuml                     | PlantUML 作成時の構文エラー回避と設計記法の注意点                    | 1.0.0 |
