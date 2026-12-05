@@ -1,14 +1,15 @@
 import { ArrowLeft, CloudUpload, GitBranch, GitFork, MessagesSquare, Plus, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { api, type BoardSource, type OrphanBranch, type ProjectEntry, type ProjectInfo, type RemoteWork, type WorktreeInfo } from './api';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { api, type BoardSource, type BranchWork, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
+import { BranchSection } from './BranchList';
 import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
-import { Alert, Card } from './components/ui/card';
+import { Alert } from './components/ui/card';
 import { Input } from './components/ui/input';
 import { Inspector, type Tab } from './Inspector';
 import { cn } from './lib/utils';
 import { Wizard } from './Wizard';
-import { AgentBadge, Markdown, SectionTitle, StatusDot, agentOf, timeAgo } from './util';
+import { AgentBadge, Markdown, SectionTitle, StatusDot, UsageBadge, agentOf, timeAgo } from './util';
 
 // 3 ペインのダッシュボード（FR-050）。
 
@@ -29,7 +30,8 @@ export function App() {
   const [version, setVersion] = useState('');
   const [info, setInfo] = useState<ProjectInfo | null>(null);
   const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([]);
-  const [remote, setRemote] = useState<RemoteWork[]>([]);
+  const [branches, setBranches] = useState<BranchWork[]>([]);
+  const [usage, setUsage] = useState<UsageList | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [tab, setTab] = useState<Tab>('sparse');
@@ -60,9 +62,10 @@ export function App() {
   const reload = useCallback(async () => {
     if (project === null) return;
     try {
-      const [w, r] = await Promise.all([api.worktrees(project), api.remote(project)]);
+      const [w, b, u] = await Promise.all([api.worktrees(project), api.branchList(project), api.usage(project)]);
       setWorktrees(w);
-      setRemote(r);
+      setBranches(b);
+      setUsage(u);
       setLoadError('');
     } catch (e) {
       setLoadError((e as Error).message);
@@ -97,8 +100,10 @@ export function App() {
   };
 
   const shown = worktrees.filter((w) => (filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter));
-  const shownRemote = remote.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
+  const shownBranches = branches.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
   const current = worktrees.find((w) => w.name === selected) ?? null;
+  const me = usage?.me ?? null;
+  const usageOf = (branch: string | null) => (branch ? usage?.branches[branch] : undefined);
 
   return (
     <div className="grid h-full grid-cols-[240px_minmax(0,1fr)_minmax(360px,440px)]">
@@ -166,34 +171,18 @@ export function App() {
               <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]" data-testid="worktree-list">
                 {shown.map((w) => (
                   <div key={w.path} className="flex min-w-0 flex-col">
-                    <WorktreeCard wt={w} active={w.name === selected} onClick={() => setSelected(w.name)} />
+                    <WorktreeCard wt={w} active={w.name === selected} onClick={() => setSelected(w.name)} usage={<UsageBadge records={usageOf(w.branch)} me={me} local />} />
                     {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
                   </div>
                 ))}
               </div>
               {shown.length === 0 && <p className="text-sm text-muted-foreground">表示する Worktree はありません。「New Worktree」で作成します。</p>}
-              {shownRemote.length > 0 && (
-                <section className="mt-8" data-testid="remote-section">
-                  <SectionTitle className="px-0">Worktree に紐づいていないリモートブランチ</SectionTitle>
-                  <Card className="divide-y border-dashed shadow-none">
-                    {shownRemote.map((r) => (
-                      <div key={r.branch} className="flex items-center gap-3 px-3 py-2 text-sm" data-testid="remote-row">
-                        <span className="min-w-0 flex-1 truncate font-mono" data-testid="remote-branch">
-                          {r.branch}
-                        </span>
-                        {r.agent && (
-                          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                            推測
-                            <AgentBadge id={r.agent} />
-                          </span>
-                        )}
-                        <span className="hidden min-w-0 max-w-[40%] truncate text-xs text-muted-foreground lg:block">{r.subject}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(r.lastCommitAt)}</span>
-                      </div>
-                    ))}
-                  </Card>
-                </section>
-              )}
+              {usage?.warnings?.map((w) => (
+                <Alert key={w} className="mt-3">
+                  {w}
+                </Alert>
+              ))}
+              {shownBranches.length > 0 && <BranchSection project={project} branches={shownBranches} me={me} onChanged={reload} toast={toast} />}
             </div>
           </>
         )}
@@ -202,6 +191,8 @@ export function App() {
         <Inspector
           project={project}
           wt={current}
+          usage={usageOf(current?.branch ?? null)}
+          me={me}
           tab={tab}
           setTab={setTab}
           boardSource={boardSource}
@@ -217,10 +208,10 @@ export function App() {
           project={project}
           info={info}
           onClose={() => setWizard(false)}
-          onCreated={(name) => {
+          onCreated={(name, usageWarning) => {
             setWizard(false);
             setSelected(name);
-            toast(`作成しました: ${name}`);
+            toast(usageWarning ? `作成しました: ${name}（${usageWarning}）` : `作成しました: ${name}`);
             reload();
           }}
         />
@@ -234,7 +225,7 @@ export function App() {
   );
 }
 
-function WorktreeCard({ wt, active, onClick }: { wt: WorktreeInfo; active: boolean; onClick: () => void }) {
+function WorktreeCard({ wt, active, onClick, usage }: { wt: WorktreeInfo; active: boolean; onClick: () => void; usage: ReactNode }) {
   return (
     <button
       type="button"
@@ -264,6 +255,7 @@ function WorktreeCard({ wt, active, onClick }: { wt: WorktreeInfo; active: boole
         )}
         {wt.meta.environment === 'remote' && <Badge>remote</Badge>}
       </div>
+      {wt.branch && usage}
       <div className="flex flex-wrap gap-1" data-testid="card-sparse">
         {wt.sparse ? (
           wt.sparse.map((d) => (
@@ -281,6 +273,12 @@ function WorktreeCard({ wt, active, onClick }: { wt: WorktreeInfo; active: boole
           ● {wt.dirty} 変更
         </span>
         <span>↑ {wt.ahead ?? '—'}</span>
+        {(wt.behind ?? 0) > 0 && (
+          <span className={wt.ahead ? 'font-medium text-amber-700' : 'font-medium text-accent-foreground'} data-testid="card-behind">
+            ↓ {wt.behind}
+            {wt.ahead ? '（分岐）' : ''}
+          </span>
+        )}
         <span className="ml-auto">{wt.missing ? 'フォルダなし' : timeAgo(wt.lastUpdatedAt)}</span>
       </div>
     </button>

@@ -35,6 +35,22 @@ fn is_rejected(stderr: &str) -> bool {
         .any(|s| stderr.contains(s))
 }
 
+/// Kumie が使う場所（使用中の記録、FR-036・ARC-017）。一覧に出さず、読み書きさせない
+pub const RESERVED_DIR: &str = ".kumie/";
+
+fn is_reserved(path: &str) -> bool {
+    path.starts_with(RESERVED_DIR)
+}
+
+/// ホワイトボードとして扱うファイル名（Kumie が使う場所を除く）
+fn board_name(name: &str) -> Result<String> {
+    let path = normalize_name(name)?;
+    if is_reserved(&path) {
+        return Err(KumieError::invalid(format!("{RESERVED_DIR} は Kumie が使う場所のため、ホワイトボードとしては読み書きできません: {path}")));
+    }
+    Ok(path)
+}
+
 /// git の日時（`%cI`）を、ローカルホワイトボードと同じ UTC の形にする
 fn iso(date: &str) -> String {
     parse_time(date.trim()).map(|d| d.to_rfc3339_opts(SecondsFormat::Millis, true)).unwrap_or_else(|| date.trim().to_string())
@@ -89,7 +105,7 @@ impl<'a> RemoteBoard<'a> {
     }
 
     /// コミット `commit` の `path` の内容。ファイルがなければ `None`（中身はこのファイルだけを取得する）
-    fn read(&self, commit: &str, path: &str) -> Result<Option<String>> {
+    pub(crate) fn read(&self, commit: &str, path: &str) -> Result<Option<String>> {
         let out = self.project.git(["ls-tree", "-z", commit, "--", path])?.stdout;
         // 形: `<mode> <type> <id>\t<path>`
         let blob = out.split('\0').find_map(|e| {
@@ -112,7 +128,7 @@ impl<'a> RemoteBoard<'a> {
         let Some(commit) = self.fetch()? else {
             return Ok(RemoteBoardList { branch: self.branch.clone(), exists: false, entries: Vec::new() });
         };
-        let files = self.files(&commit)?;
+        let files: Vec<String> = self.files(&commit)?.into_iter().filter(|f| !is_reserved(f)).collect();
         let log = self
             .project
             .git_out(["-c", "core.quotepath=false", "log", "--no-renames", "--format=%x01%cI", "--name-only", &commit])?;
@@ -135,7 +151,7 @@ impl<'a> RemoteBoard<'a> {
     }
 
     pub fn show(&self, name: &str) -> Result<String> {
-        let path = normalize_name(name)?;
+        let path = board_name(name)?;
         let not_found =
             || KumieError::not_found(format!("リモートホワイトボード（{}）のファイルがありません: {path}", self.branch));
         let Some(commit) = self.fetch()? else { return Err(not_found()) };
@@ -144,7 +160,7 @@ impl<'a> RemoteBoard<'a> {
 
     /// 新規作成。既にあれば `overwrite` 指定時のみ上書き
     pub fn post(&self, name: &str, text: &str, overwrite: bool) -> Result<BoardEntry> {
-        let path = normalize_name(name)?;
+        let path = board_name(name)?;
         self.write(&path, &format!("board: post {path}"), |cur| match cur {
             Some(_) if !overwrite => Err(KumieError::new(
                 ErrorCode::AlreadyExists,
@@ -160,13 +176,15 @@ impl<'a> RemoteBoard<'a> {
     }
 
     pub fn append_at(&self, name: &str, text: &str, author: &str, now: DateTime<Local>) -> Result<BoardEntry> {
-        let path = normalize_name(name)?;
+        let path = board_name(name)?;
         let header = append_header(author, now);
         self.write(&path, &format!("board: append {path}"), |cur| Ok(appended(cur, &header, text)))
     }
 
     /// 取得し直して内容を作り、コミットして push する。拒否されたらやり直す（ARC-015）
-    fn write(&self, path: &str, message: &str, make: impl Fn(Option<&str>) -> Result<String>) -> Result<BoardEntry> {
+    ///
+    /// 作った内容が親の内容と同じなら、コミットも push もしない（ARC-015）
+    pub(crate) fn write(&self, path: &str, message: &str, make: impl Fn(Option<&str>) -> Result<String>) -> Result<BoardEntry> {
         self.project.repo_lock(|| {
             let mut last = String::new();
             for _ in 0..=PUSH_RETRIES {
@@ -176,6 +194,12 @@ impl<'a> RemoteBoard<'a> {
                     None => None,
                 };
                 let content = make(current.as_deref())?;
+                if let (Some(p), Some(cur)) = (parent.as_deref(), current.as_deref()) {
+                    if cur == content {
+                        let date = self.project.git_out(["show", "-s", "--format=%cI", p])?;
+                        return Ok(BoardEntry { name: path.to_string(), size: None, modified_at: iso(&date) });
+                    }
+                }
                 let commit = self.commit(parent.as_deref(), path, &content, message)?;
                 let r = self.project.git_allow(["push", "origin", &format!("{commit}:refs/heads/{}", self.branch)])?;
                 if r.code == 0 {

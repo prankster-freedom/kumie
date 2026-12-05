@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { useMemo, type ReactNode } from 'react';
+import type { UsageRecord } from './api';
 import { cn } from './lib/utils';
 
 // 白地で読める濃さの色にする（TC-UI-001）
@@ -90,6 +91,40 @@ export function humanBytes(b: number): string {
 export function humanTokens(bytes: number): string {
   const t = Math.round(bytes / 4);
   return t >= 1000 ? `${(t / 1000).toFixed(t >= 10000 ? 0 : 1)}k` : String(t);
+}
+
+export type UsageMe = { user: string; host: string } | null;
+
+/** 使用中の記録（FR-036）を自分と他に分ける */
+export function splitUsage(records: UsageRecord[] | undefined, me: UsageMe) {
+  const list = records ?? [];
+  const isMe = (r: UsageRecord) => !!me && r.user === me.user && r.host === me.host;
+  return { mine: list.filter(isMe), others: list.filter((r) => !isMe(r)) };
+}
+
+/**
+ * 使用状況の表示（FR-050「使用状況の表示」の表）。
+ * `local` は、この PC の Worktree で使っているか（Worktree カードなら true）
+ */
+export function UsageBadge({ records, me, local }: { records: UsageRecord[] | undefined; me: UsageMe; local: boolean }) {
+  const { mine, others } = splitUsage(records, me);
+  const who = others.map((r) => `${r.user}@${r.host}${r.assignee ? `（${agentOf(r.assignee).label}）` : ''}`).join('、');
+  let label: string;
+  let tone: 'ok' | 'warn' | 'muted' | 'info';
+  if (local) {
+    if (others.length) [label, tone] = [`競合: ${who} も使用中`, 'warn'];
+    else if (mine.length) [label, tone] = ['使用中（この PC）', 'ok'];
+    else [label, tone] = ['未登録（他の PC から見えない）', 'muted'];
+  } else if (others.length) [label, tone] = [`使用中: ${who}`, 'info'];
+  else if (mine.length) [label, tone] = ['自分の記録あり（Worktree なし）', 'muted'];
+  else [label, tone] = ['空き', 'muted'];
+  const color = { ok: '#0b6d86', warn: '#b45309', info: '#6d28d9', muted: '#5b6b80' }[tone];
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 truncate text-xs font-medium" style={{ color }} title={label} data-testid="usage-badge" data-tone={tone}>
+      <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
+      <span className="truncate">{label}</span>
+    </span>
+  );
 }
 
 /** 小見出し（左ペイン・インスペクターの区切り） */

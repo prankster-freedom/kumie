@@ -2,7 +2,9 @@
 //!
 //! アプリ（src-tauri）は IPC コマンド `kumie` をここへ委譲するだけにし、取り決めをここで集中して検査する。
 
+use crate::branch::DeleteOptions;
 use crate::error::{ErrorCode, KumieError, Result};
+use crate::launch::App;
 use crate::kumie::{Kumie, NewWorktree, TreeQuery};
 use crate::project::{Project, init_project};
 use crate::registry::Registry;
@@ -55,6 +57,13 @@ pub const COMMANDS: &[&str] = &[
     "orphans.list",
     "orphans.files",
     "orphans.show",
+    "branches.list",
+    "branches.pull",
+    "branches.delete",
+    "usage.list",
+    "usage.use",
+    "usage.release",
+    "worktrees.open",
 ];
 
 fn parse<T: DeserializeOwned>(args: &Value) -> Result<T> {
@@ -185,10 +194,37 @@ struct BranchArg {
 }
 
 #[derive(Deserialize)]
+struct DeleteBranchArg {
+    project: usize,
+    branch: String,
+    #[serde(default)]
+    local: bool,
+    #[serde(default)]
+    remote: bool,
+    #[serde(default)]
+    force: bool,
+}
+
+#[derive(Deserialize)]
+struct OpenArg {
+    project: usize,
+    name: String,
+    app: String,
+}
+
+#[derive(Deserialize)]
 struct OrphanShowArg {
     project: usize,
     branch: String,
     path: String,
+}
+
+/// 使用中の自動の記録（FR-036）に失敗したとき、結果に `usageWarning` を加える
+fn with_usage_warning(mut v: Value, warning: Option<String>) -> Result<Value> {
+    if let (Some(w), Some(obj)) = (warning, v.as_object_mut()) {
+        obj.insert("usageWarning".into(), Value::String(w));
+    }
+    Ok(v)
 }
 
 /// 画面からの追記の投稿者。指定がなければ人間とする（FR-040）
@@ -247,12 +283,46 @@ pub fn dispatch(ctx: &IpcContext, cmd: &str, args: &Value) -> Result<Value> {
         "worktrees.add" => {
             let a: AddArg = parse(args)?;
             let k = ctx.open(a.project)?;
-            to_value(k.add(NewWorktree { name: a.name, branch: a.branch, base: a.base, sparse: a.sparse, meta: a.meta })?)
+            let (wt, warning) =
+                k.add_with_usage(NewWorktree { name: a.name, branch: a.branch, base: a.base, sparse: a.sparse, meta: a.meta })?;
+            with_usage_warning(to_value(wt)?, warning)
         }
         "worktrees.remove" => {
             let a: RemoveArg = parse(args)?;
-            ctx.open(a.project)?.remove(&a.name, a.force)?;
-            Ok(json!({ "removed": a.name }))
+            let warning = ctx.open(a.project)?.remove_with_usage(&a.name, a.force)?;
+            with_usage_warning(json!({ "removed": a.name }), warning)
+        }
+        "worktrees.open" => {
+            let a: OpenArg = parse(args)?;
+            let app = App::parse(&a.app)?;
+            let l = ctx.open(a.project)?.open_in(&a.name, app)?;
+            Ok(json!({ "app": app, "program": l.program.to_string_lossy() }))
+        }
+        "branches.list" => {
+            let a: ProjectArg = parse(args)?;
+            to_value(ctx.open(a.project)?.branches()?)
+        }
+        "branches.pull" => {
+            let a: BranchArg = parse(args)?;
+            to_value(ctx.open(a.project)?.pull(&a.branch)?)
+        }
+        "branches.delete" => {
+            let a: DeleteBranchArg = parse(args)?;
+            let opts = DeleteOptions { local: a.local, remote: a.remote, force: a.force };
+            ctx.open(a.project)?.delete_branch(&a.branch, &opts)?;
+            Ok(json!({ "deleted": a.branch, "local": a.local || !a.remote, "remote": a.remote }))
+        }
+        "usage.list" => {
+            let a: ProjectArg = parse(args)?;
+            to_value(ctx.open(a.project)?.usage()?)
+        }
+        "usage.use" => {
+            let a: BranchArg = parse(args)?;
+            to_value(ctx.open(a.project)?.use_branch(&a.branch)?)
+        }
+        "usage.release" => {
+            let a: BranchArg = parse(args)?;
+            to_value(ctx.open(a.project)?.release_branch(&a.branch)?)
         }
         "worktrees.assign" => {
             let a: AssignArg = parse(args)?;

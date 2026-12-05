@@ -10,7 +10,7 @@ tags: ["Kumie", "テスト仕様", "E2E", "単体テスト"]
 
 | 範囲                                 | テスト仕様               | 主なテストコード                  |
 | :----------------------------------- | :----------------------- | :-------------------------------- |
-| コア（REPO・WT・SPC・AGT・BRD・LCK） | [core.md](core.md)       | `crates/kumie-core/tests/core.rs` |
+| コア（REPO・WT・SPC・BR・AGT・BRD・LCK） | [core.md](core.md)       | `crates/kumie-core/tests/core.rs` |
 | CLI と IPC（CLI・IPC）               | [cli-ipc.md](cli-ipc.md) | `crates/kumie-cli/tests/cli.rs`, `crates/kumie-core/tests/ipc.rs` |
 | 画面（UI）                           | [ui.md](ui.md)           | `test/e2e/ui.test.ts`             |
 

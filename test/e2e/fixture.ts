@@ -27,6 +27,10 @@ function testEnv(home: string): NodeJS.ProcessEnv {
     GIT_CONFIG_VALUE_0: 'false',
     KUMIE_HOME: home,
     KUMIE_NO_GITHUB: '1',
+    // 使用中の自動の記録（FR-036）は止める。リモートホワイトボードが未作成である前提のケースがあるため。
+    // 画面からの登録・解除は止めずに確かめる（TC-UI-015）
+    KUMIE_NO_USAGE: '1',
+    COMPUTERNAME: 'PC-E2E',
   };
 }
 
@@ -86,9 +90,15 @@ function makeSource(tmp: string, env: NodeJS.ProcessEnv): string {
 
 export interface Fixture {
   root: string;
+  /** origin（テスト専用のソースリポジトリ） */
+  src: string;
   url: string;
   /** 実行ファイル kumie を cwd で動かし、標準出力を返す（エージェントや人の CLI 操作に相当） */
   cli(cwd: string, ...args: string[]): string;
+  /** 環境変数を足して kumie を動かす（別の使用者に相当） */
+  cliEnv(extra: NodeJS.ProcessEnv, cwd: string, ...args: string[]): string;
+  /** テスト用の環境で git を動かす */
+  git(cwd: string, ...args: string[]): void;
   /** `--json` を付けて実行し、結果を読む */
   json<T = unknown>(cwd: string, ...args: string[]): T;
   close(): Promise<void>;
@@ -99,11 +109,12 @@ export async function makeFixture(): Promise<Fixture> {
   const env = testEnv(join(tmp, 'home'));
   const src = makeSource(tmp, env);
   const root = join(tmp, 'proj');
-  const cli = (cwd: string, ...args: string[]): string => {
-    const r = spawnSync(KUMIE_BIN, args, { cwd, env, encoding: 'utf8' });
+  const cliEnv = (extra: NodeJS.ProcessEnv, cwd: string, ...args: string[]): string => {
+    const r = spawnSync(KUMIE_BIN, args, { cwd, env: { ...env, ...extra }, encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`kumie ${args.join(' ')} failed (${r.status}): ${r.stderr}${r.error ?? ''}`);
     return r.stdout;
   };
+  const cli = (cwd: string, ...args: string[]): string => cliEnv({}, cwd, ...args);
   cli(tmp, 'init', pathToFileURL(src).href, root);
 
   const bridge: ChildProcess = spawn(BRIDGE_BIN, ['--root', root], { env, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -116,8 +127,11 @@ export async function makeFixture(): Promise<Fixture> {
 
   return {
     root,
+    src,
     url,
     cli,
+    cliEnv,
+    git: (cwd: string, ...args: string[]) => git(cwd, env, ...args),
     json: <T>(cwd: string, ...args: string[]) => JSON.parse(cli(cwd, ...args, '--json')) as T,
     close: async () => {
       if (bridge.exitCode === null) {

@@ -67,6 +67,50 @@ export interface RemoteWork {
   subject: string;
 }
 
+/** ブランチの使用中の記録の 1 件（FR-036） */
+export interface UsageRecord {
+  user: string;
+  host: string;
+  worktree?: string;
+  assignee?: string;
+  since: string;
+}
+
+/** 使用中の記録の一覧（FR-036）。`me` は自分（`user.name` が未設定なら null） */
+export interface UsageList {
+  exists: boolean;
+  me: { user: string; host: string } | null;
+  branches: Record<string, UsageRecord[]>;
+  warnings?: string[];
+}
+
+/** Worktree に紐づいていないブランチ（FR-060） */
+export interface BranchWork {
+  branch: string;
+  local: boolean;
+  remote: boolean;
+  /** 両方にあるときだけ数が入る */
+  ahead: number | null;
+  behind: number | null;
+  /** ローカルのコミットがすべて origin に含まれるか */
+  merged: boolean;
+  agent: string | null;
+  lastCommitAt: string;
+  subject: string;
+  usage: UsageRecord[];
+}
+
+export interface PullResult {
+  branch: string;
+  updated: boolean;
+  worktree: string | null;
+  from: string;
+  to: string;
+}
+
+/** 外部ツール（FR-090） */
+export type OpenApp = 'vscode' | 'antigravity' | 'claude';
+
 export interface BoardEntry {
   name: string;
   /** バイト数。リモートホワイトボードでは持たない（FR-092） */
@@ -162,8 +206,17 @@ export const api = {
   info: (project: number) => call<ProjectInfo>('project.info', { project }),
   fetch: (project: number) => call<{ ok: boolean }>('fetch', { project }),
   worktrees: (project: number) => call<WorktreeInfo[]>('worktrees.list', { project }),
-  createWorktree: (project: number, w: NewWorktree) => call<WorktreeInfo>('worktrees.add', { project, ...w }),
-  removeWorktree: (project: number, name: string, force: boolean) => call<{ removed: string }>('worktrees.remove', { project, name, force }),
+  createWorktree: (project: number, w: NewWorktree) => call<WorktreeInfo & { usageWarning?: string }>('worktrees.add', { project, ...w }),
+  removeWorktree: (project: number, name: string, force: boolean) =>
+    call<{ removed: string; usageWarning?: string }>('worktrees.remove', { project, name, force }),
+  openWorktree: (project: number, name: string, app: OpenApp) => call<{ app: OpenApp }>('worktrees.open', { project, name, app }),
+  branchList: (project: number) => call<BranchWork[]>('branches.list', { project }),
+  pull: (project: number, branch: string) => call<PullResult>('branches.pull', { project, branch }),
+  deleteBranch: (project: number, branch: string, opts: { local: boolean; remote: boolean; force: boolean }) =>
+    call<{ deleted: string }>('branches.delete', { project, branch, ...opts }),
+  usage: (project: number) => call<UsageList>('usage.list', { project }),
+  useBranch: (project: number, branch: string) => call<UsageList>('usage.use', { project, branch }),
+  releaseBranch: (project: number, branch: string) => call<UsageList>('usage.release', { project, branch }),
   assign: (project: number, name: string, meta: WorktreeMeta) => call<WorktreeInfo>('worktrees.assign', { project, name, meta }),
   context: (project: number, name: string) => call<WorktreeContext>('worktrees.context', { project, name }),
   setSparse: (project: number, name: string, dirs: string[], opts: { stash?: boolean; force?: boolean } = {}) =>

@@ -121,6 +121,97 @@ pub struct RemoteWork {
     pub subject: String,
 }
 
+/// Worktree に紐づいていないブランチの 1 件（FR-060）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchWork {
+    pub branch: String,
+    /// ローカルにあるか
+    pub local: bool,
+    /// origin にあるか
+    pub remote: bool,
+    /// ローカルが origin より進んでいる数。片方にしかなければ null
+    pub ahead: Option<u32>,
+    /// ローカルが origin より遅れている数。片方にしかなければ null
+    pub behind: Option<u32>,
+    /// ローカルのコミットがすべて origin（既定ブランチか同名のブランチ）に含まれるか。ローカルがなければ true
+    pub merged: bool,
+    /// ブランチ名から推測した作業主体。推測できなければ null
+    pub agent: Option<String>,
+    pub last_commit_at: String,
+    pub subject: String,
+    /// リモートの使用中の記録（FR-036）
+    pub usage: Vec<UsageRecord>,
+}
+
+/// 取り込み（FR-061）の結果
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullResult {
+    pub branch: String,
+    /// 取り込んだか（最新なら false）
+    pub updated: bool,
+    /// チェックアウト中の Worktree のパス。なければ null
+    pub worktree: Option<String>,
+    pub from: String,
+    pub to: String,
+}
+
+/// ブランチの使用中の記録の 1 件（FR-036、ARC-017）
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageRecord {
+    pub user: String,
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    pub since: String,
+}
+
+impl UsageRecord {
+    /// 画面と CLI に出す使用者の表記（`user@host`）
+    pub fn who(&self) -> String {
+        format!("{}@{}", self.user, self.host)
+    }
+}
+
+/// 使用中の記録のファイル（`.kumie/branch-usage.json`、FR-036）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UsageFile {
+    pub version: u32,
+    #[serde(default)]
+    pub branches: BTreeMap<String, Vec<UsageRecord>>,
+}
+
+impl Default for UsageFile {
+    fn default() -> Self {
+        UsageFile { version: 1, branches: BTreeMap::new() }
+    }
+}
+
+/// 自分（使用者の組、FR-036）
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UsageIdentity {
+    pub user: String,
+    pub host: String,
+}
+
+/// 使用中の記録の一覧（FR-036）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageList {
+    /// 記録のファイルが手元の origin/remote-board にあるか
+    pub exists: bool,
+    /// 自分。`user.name` が未設定なら null
+    pub me: Option<UsageIdentity>,
+    pub branches: BTreeMap<String, Vec<UsageRecord>>,
+    /// 読めなかったときの理由（壊れた JSON など）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
 /// origin のブランチ（Orphan ブランチの一覧に使う）
 #[derive(Debug, Clone, Serialize)]
 pub struct RemoteBranch {

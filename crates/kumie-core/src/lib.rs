@@ -1,12 +1,14 @@
 //! Kumie のコアエンジン（ARC-001）。CLI（kumie-cli）とデスクトップアプリ（src-tauri）の両方から使う唯一の実装。
 
 pub mod board;
+pub mod branch;
 pub mod context;
 pub mod error;
 pub mod git;
 pub mod github;
 pub mod ipc;
 mod kumie;
+pub mod launch;
 pub mod lock;
 pub mod metadata;
 pub mod project;
@@ -15,10 +17,13 @@ pub mod remote;
 pub mod remote_board;
 pub mod sparse;
 pub mod types;
+pub mod usage;
 pub mod util;
 pub mod worktree;
 
 pub use board::Board;
+pub use branch::DeleteOptions;
+pub use launch::{App, Launch};
 pub use context::WorktreeContext;
 pub use error::{ErrorCode, KumieError, Result};
 pub use github::{GitHubRepo, parse_github_url, task_url};

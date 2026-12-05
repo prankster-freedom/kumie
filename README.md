@@ -25,7 +25,8 @@ Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分�
 | リポジトリ容量・通信量   | `kumie init` 1 回でベア＋パーシャルクローン（`--filter=blob:none`）の構成を作る                       |
 | エージェントのトークン消費 | Worktree ごとにスパースチェックアウトで見せるフォルダを絞る。ファイル数・推定トークンを事前に表示   |
 | スパースの再構成         | ツリーでフォルダを ON/OFF して Apply。対象外になる未コミット変更は検知して止め、退避（stash）を選べる |
-| 並行作業の見える化       | 作業主体・タスク・状態・メモを Worktree に紐づけ、エージェント自身が CLI で状態を申告する             |
+| 並行作業の見える化       | 作業主体・タスク・状態・メモを Worktree に紐づけ、エージェント自身が CLI で状態を申告する。誰がどのブランチを使用中かをリモートホワイトボードに記録して PC 間で共有する |
+| ブランチの整理           | Worktree に紐づいていないローカル・リモートのブランチを進み・遅れつきで一覧し、早送りの Pull と削除ができる。Worktree を VS Code・Antigravity・Claude デスクトップで開ける |
 | 非同期コミュニケーション | Git 管理外のローカルホワイトボード（`.shared-board/`）、origin の Orphan ブランチに書いて他の PC と共有するリモートホワイトボード、Orphan ブランチの閲覧、Worktree に紐づいていないリモートブランチの一覧 |
 
 **CLI 優先**: AI エージェントは GUI を操作できないため、すべての機能を `kumie` CLI（`--json` 出力つき）で提供し、UI はその上に載せています。
@@ -109,6 +110,9 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | `projects [add\|remove <dir>]`                | 登録済みプロジェクト（UI の左ペイン）の一覧・登録・解除            |
 | `fetch`                                       | リモートの最新を取得                                               |
 | `list` / `show <name>`                        | Worktree の一覧（変更数・Push 待ち・スパース対象・割り当て）／詳細 |
+| `open [name] --with vscode\|antigravity\|claude` | Worktree を外部ツールで開く（`claude` は Claude デスクトップアプリ） |
+| `branch list` / `branch pull <branch>` / `branch delete <branch> [--local] [--remote] [--force]` | Worktree に紐づいていないローカル・リモートのブランチの一覧（進み・遅れ・使用中の記録）、早送りの Pull、削除（指定なしはローカルだけ） |
+| `use [branch]` / `release [branch]` / `usage` | ブランチを使用中として記録・解除・一覧（リモートホワイトボードの `.kumie/branch-usage.json`。Worktree の作成・削除で自動に記録・解除し、`KUMIE_NO_USAGE=1` で止める） |
 | `add <name> [--branch B] [--base REF] [--sparse d1,d2] [--assignee A] [--task T] [--note N]` | Worktree を作成     |
 | `remove <name> [--force]`                     | Worktree を削除（未コミット変更があれば `--force` が必要）         |
 | `assign <name> [--assignee A] [--env local\|remote] [--task T] [--status S] [--note N]` | 割り当てを更新           |
@@ -120,7 +124,7 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | `orphan list` / `orphan show <branch> [path]` | Orphan ブランチの閲覧                                              |
 | `ui [--root DIR]`                             | ダッシュボード（デスクトップアプリ）を起動                         |
 
-作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から CLI でホワイトボードに追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。担当が未指定の Worktree で、作成場所（Antigravity の Worktree の保存先）やブランチ名から推測できるものは、画面のカードに提案が出てボタンで割り当てられます（`--json` では `suggestedAssignee`）。終了コードは、引数の誤り 2、未コミット変更による停止 3、見つからない 4 です。
+作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から CLI でホワイトボードに追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。担当が未指定の Worktree で、作成場所（Antigravity の Worktree の保存先）やブランチ名から推測できるものは、画面のカードに提案が出てボタンで割り当てられます（`--json` では `suggestedAssignee`）。終了コードは、引数の誤り 2、未コミット変更・未取り込み・他者の使用中による停止 3、見つからない 4 です。
 
 ## 開発
 

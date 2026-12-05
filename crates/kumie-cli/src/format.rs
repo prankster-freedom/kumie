@@ -1,6 +1,6 @@
 //! 人間向けの表示（ARC-002）。機械向けは `--json` を使う。
 
-use kumie_core::{RemoteWork, SizeSource, TreeInfo, WorktreeInfo, estimate_tokens};
+use kumie_core::{BranchWork, RemoteWork, SizeSource, TreeInfo, UsageList, WorktreeInfo, estimate_tokens};
 
 /// 表示幅（全角文字は 2）
 fn width(s: &str) -> usize {
@@ -124,6 +124,61 @@ pub fn format_tree(t: &TreeInfo, depth: usize) -> String {
     };
     let short: String = t.commit.chars().take(8).collect();
     format!("{} ({short})  files: {}  size source: {src}\n{}", t.reference, t.total_files, table(&rows))
+}
+
+/// FR-060 の一覧
+pub fn format_branches(list: &[BranchWork]) -> String {
+    if list.is_empty() {
+        return s("Worktree に紐づいていないブランチはありません。");
+    }
+    let mut rows = vec![["BRANCH", "WHERE", "AHEAD/BEHIND", "MERGED", "AGENT (推測)", "IN USE", "LAST COMMIT", "SUBJECT"].map(s).to_vec()];
+    rows.extend(list.iter().map(|b| {
+        let place = match (b.local, b.remote) {
+            (true, true) => "local+remote",
+            (true, false) => "local",
+            _ => "remote",
+        };
+        let ab = match (b.ahead, b.behind) {
+            (Some(a), Some(c)) => format!("+{a}/-{c}"),
+            _ => s("-"),
+        };
+        let users: Vec<String> = b.usage.iter().map(|u| u.who()).collect();
+        vec![
+            b.branch.clone(),
+            s(place),
+            ab,
+            s(if b.merged { "yes" } else { "no" }),
+            b.agent.clone().unwrap_or_else(|| s("-")),
+            if users.is_empty() { s("-") } else { users.join(",") },
+            b.last_commit_at.clone(),
+            b.subject.clone(),
+        ]
+    }));
+    table(&rows)
+}
+
+/// FR-036 の記録
+pub fn format_usage(u: &UsageList) -> String {
+    let me = u.me.as_ref().map(|m| format!("{}@{}", m.user, m.host)).unwrap_or_else(|| s("（user.name が未設定）"));
+    let mut text = format!("自分: {me}\n");
+    if u.branches.is_empty() {
+        text.push_str("使用中の記録はありません。");
+    } else {
+        let mut rows = vec![["BRANCH", "USER@HOST", "WORKTREE", "ASSIGNEE", "SINCE"].map(s).to_vec()];
+        for (b, rs) in &u.branches {
+            for r in rs {
+                rows.push(vec![
+                    b.clone(),
+                    r.who(),
+                    r.worktree.clone().unwrap_or_else(|| s("-")),
+                    r.assignee.clone().unwrap_or_else(|| s("-")),
+                    r.since.clone(),
+                ]);
+            }
+        }
+        text.push_str(&table(&rows));
+    }
+    text
 }
 
 pub fn format_remote(list: &[RemoteWork]) -> String {

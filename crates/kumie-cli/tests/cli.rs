@@ -25,13 +25,20 @@ struct Cli {
     base: PathBuf,
     home: PathBuf,
     root: PathBuf,
+    /// Worktree の作成・削除で使用中を自動で記録するか（FR-036）。既定は止める（他のテストの前提を変えないため）
+    auto_usage: bool,
 }
 
 impl Cli {
     fn new() -> Self {
         let tmp = temp_dir();
         let base = real_path(tmp.path());
-        Cli { home: base.join("home"), root: base.join("proj"), base, _tmp: tmp }
+        Cli { home: base.join("home"), root: base.join("proj"), base, _tmp: tmp, auto_usage: false }
+    }
+
+    fn with_auto_usage(mut self) -> Self {
+        self.auto_usage = true;
+        self
     }
 
     fn run_in(&self, cwd: &Path, args: &[&str], input: Option<&str>) -> Run {
@@ -43,6 +50,8 @@ impl Cli {
             .env("KUMIE_NO_GITHUB", "1")
             .env("KUMIE_APP", self.base.join("no-such-app.exe"))
             .env_remove("KUMIE_AUTHOR")
+            .env("KUMIE_NO_USAGE", if self.auto_usage { "0" } else { "1" })
+            .env("COMPUTERNAME", "PC-TEST")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -253,6 +262,78 @@ fn tc_cli_006_remote_orphan_projects_remove() {
     assert_eq!(c.run(&c.root, &["remove", "wt-a"]).code, 0);
     assert_eq!(c.run(&c.root, &["remove", "wt-a"]).code, 4);
     assert_eq!(c.run(&c.base, &["list"]).code, 4, "プロジェクトの外");
+}
+
+#[test]
+fn tc_cli_010_branch_usage_and_open_commands() {
+    let c = Cli::new().with_auto_usage().with_project();
+    let src = c.base.join("src");
+    let bare = c.root.join(".bare");
+    // add で自動に記録される（使用者は git の作成者名と PC 名）
+    let usage = c.json(&c.root, &["usage"]);
+    assert_eq!(usage["me"], serde_json::json!({ "user": "Kumie Test", "host": "PC-TEST" }));
+    assert_eq!(usage["branches"]["wt-a"][0]["worktree"], "wt-a");
+    assert!(c.run(&c.root, &["usage"]).stdout.contains("Kumie Test@PC-TEST"));
+    // 名前を省くと Worktree のブランチ
+    assert_eq!(c.run(&c.wt(), &["release"]).code, 0);
+    assert!(c.json(&c.root, &["usage"])["branches"].get("wt-a").is_none());
+    assert_eq!(c.run(&c.wt(), &["use"]).code, 0);
+    assert_eq!(c.run(&c.root, &["use"]).code, 4, "Worktree の外");
+    // branch list はローカルも出し、使用中の記録を合わせる
+    common::sh(&bare, &["branch", "feature/plain", "refs/remotes/origin/feature/plain"]);
+    common::sh(&bare, &["branch", "local-only", "refs/remotes/origin/main"]);
+    let list = c.json(&c.root, &["branch", "list"]);
+    let find = |name: &str| list.as_array().unwrap().iter().find(|b| b["branch"] == name).cloned();
+    assert_eq!(find("local-only").unwrap()["remote"], false);
+    assert_eq!(find("feature/plain").unwrap()["behind"], 0);
+    assert!(find("wt-a").is_none(), "チェックアウト中");
+    let table = c.run(&c.root, &["branch", "list"]).stdout;
+    assert!(table.contains("AHEAD/BEHIND") && table.lines().any(|l| l.starts_with("local-only") && l.contains("local")), "{table}");
+    // pull: リモートが進んだら早送り
+    common::sh(&src, &["switch", "-q", "feature/plain"]);
+    common::write(&src, &[("docs/more.md", "more\n")]);
+    common::sh(&src, &["add", "."]);
+    common::sh(&src, &["commit", "-qm", "more"]);
+    common::sh(&src, &["switch", "-q", "main"]);
+    let r = c.run(&c.root, &["branch", "pull", "feature/plain"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.stdout.contains("取り込みました"), "{}", r.stdout);
+    assert!(c.run(&c.root, &["branch", "pull", "feature/plain"]).stdout.contains("最新"));
+    assert_eq!(c.run(&c.root, &["branch", "pull", "copilot/add-tests"]).code, 4, "ローカルにない");
+    // delete: 保護は 3、引数の誤りは 2、存在しないものは 4
+    assert_eq!(c.run(&c.root, &["branch", "delete", "main"]).code, 2);
+    assert_eq!(c.run(&c.root, &["branch", "delete", "wt-a"]).code, 2, "チェックアウト中");
+    assert_eq!(c.run(&c.root, &["branch", "delete", "nope"]).code, 4);
+    let r = c.run(&c.root, &["branch", "delete", "feature/plain", "--remote", "--json"]);
+    assert_eq!(r.code, 3, "{}", r.stdout);
+    assert!(r.stdout.contains("UNMERGED_BRANCH"));
+    let r = c.run(&c.root, &["branch", "delete", "feature/plain", "--local", "--remote", "--force"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.stdout.contains("ローカルとリモート"));
+    assert!(common::sh(&src, &["branch", "--list", "feature/plain"]).is_empty());
+    assert_eq!(c.run(&c.root, &["branch", "delete", "local-only"]).code, 0);
+    // remove で自分の記録を消す
+    assert_eq!(c.run(&c.root, &["remove", "wt-a", "--force"]).code, 0);
+    assert!(c.json(&c.root, &["usage"])["branches"].get("wt-a").is_none());
+    // open: ツールの指定がなければ 2、PATH にコマンドがなければ 1（UNSUPPORTED）
+    assert_eq!(c.run(&c.root, &["add", "wt-c"]).code, 0);
+    assert_eq!(c.run(&c.root, &["open", "wt-c"]).code, 2);
+    assert_eq!(c.run(&c.root, &["open", "wt-c", "--with", "emacs"]).code, 2);
+    // PATH を git のフォルダだけにする（code はない）
+    let git_dir = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .find(|d| d.join("git.exe").is_file() || d.join("git").is_file())
+        .expect("git が PATH にある");
+    assert!(!git_dir.join("code.cmd").exists() && !git_dir.join("code.exe").exists());
+    let mut cmd = Command::new(BIN);
+    let r = cmd
+        .args(["open", "wt-c", "--with", "vscode", "--json"])
+        .current_dir(&c.root)
+        .env("KUMIE_HOME", &c.home)
+        .env("PATH", &git_dir)
+        .output()
+        .unwrap();
+    assert_eq!(r.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&r.stdout).contains("UNSUPPORTED"));
 }
 
 #[test]

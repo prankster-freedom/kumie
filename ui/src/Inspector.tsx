@@ -1,7 +1,8 @@
-import { Copy, FolderTree, LoaderCircle, MessagesSquare, Trash2, UserRound } from 'lucide-react';
+import { Copy, ExternalLink, FolderTree, LoaderCircle, MessagesSquare, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { IpcError, api, type BoardSource, type TreeInfo, type WorktreeInfo, type WorktreeMeta } from './api';
+import { IpcError, api, type BoardSource, type OpenApp, type TreeInfo, type UsageRecord, type WorktreeInfo, type WorktreeMeta } from './api';
 import { BoardPanel } from './BoardPanel';
+import { PullButton, canPull } from './BranchList';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
@@ -10,7 +11,7 @@ import { Label } from './components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
 import { cn } from './lib/utils';
 import { SparseTree } from './SparseTree';
-import { AGENTS, AgentBadge, STATUSES, SectionTitle, StatusDot, copyText } from './util';
+import { AGENTS, AgentBadge, STATUSES, SectionTitle, StatusDot, UsageBadge, agentOf, copyText, splitUsage, timeAgo, type UsageMe } from './util';
 
 // 右ペイン: インスペクター（FR-050 の右、FR-052）。
 
@@ -19,6 +20,8 @@ export type Tab = 'sparse' | 'agent' | 'board';
 export function Inspector({
   project,
   wt,
+  usage,
+  me,
   tab,
   setTab,
   boardSource,
@@ -28,6 +31,9 @@ export function Inspector({
 }: {
   project: number;
   wt: WorktreeInfo | null;
+  /** 選択した Worktree のブランチの使用中の記録（FR-036） */
+  usage: UsageRecord[] | undefined;
+  me: UsageMe;
   tab: Tab;
   setTab: (t: Tab) => void;
   boardSource: BoardSource;
@@ -49,6 +55,7 @@ export function Inspector({
               <span className="text-muted-foreground">Worktree を選択してください</span>
             )}
           </div>
+          {wt && <WorktreeActions key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />}
           <TabsList className="w-full">
             <TabsTrigger value="sparse" className="flex-1 gap-1" data-testid="tab-sparse">
               <FolderTree className="size-3.5" />
@@ -69,7 +76,14 @@ export function Inspector({
         </TabsContent>
         <TabsContent value="agent" className="min-h-0 flex-1 overflow-auto p-4">
           {/* メタデータが外から（エージェントの申告などで）変わったらフォームを最新に合わせる */}
-          {wt ? <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} toast={toast} /> : empty}
+          {wt ? (
+            <>
+              <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} toast={toast} />
+              {wt.branch && <UsageSection project={project} branch={wt.branch} usage={usage} me={me} onChanged={onChanged} toast={toast} />}
+            </>
+          ) : (
+            empty
+          )}
         </TabsContent>
         <TabsContent value="board" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
           <BoardPanel project={project} worktree={wt?.name} source={boardSource} setSource={setBoardSource} toast={toast} />
@@ -78,6 +92,115 @@ export function Inspector({
       {/* 削除は Worktree そのものへの操作なので、タブの外に置いてどのタブからも使えるようにする（FR-050） */}
       {wt && <RemoveWorktree key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />}
     </aside>
+  );
+}
+
+const OPEN_APPS: { app: OpenApp; label: string }[] = [
+  { app: 'vscode', label: 'VS Code' },
+  { app: 'antigravity', label: 'Antigravity' },
+  { app: 'claude', label: 'Claude' },
+];
+
+/** 外部ツールで開く（FR-090）と、遅れているときの Pull（FR-061） */
+function WorktreeActions({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: () => void; toast: (m: string) => void }) {
+  const [opening, setOpening] = useState<OpenApp | null>(null);
+  const open = async (app: OpenApp, label: string) => {
+    setOpening(app);
+    try {
+      await api.openWorktree(project, wt.name, app);
+      toast(app === 'claude' ? `${label} で開きます（Claude の確認ダイアログで許可してください）` : `${label} で開きました`);
+    } catch (e) {
+      toast(`開けません: ${(e as Error).message}`);
+    } finally {
+      setOpening(null);
+    }
+  };
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-1.5" data-testid="worktree-actions">
+      <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden />
+      {OPEN_APPS.map(({ app, label }) => (
+        <Button key={app} size="sm" variant="outline" className="h-7 text-xs" disabled={wt.missing || opening !== null} onClick={() => open(app, label)} data-testid={`open-${app}`}>
+          {opening === app && <LoaderCircle className="animate-spin" />}
+          {label}
+        </Button>
+      ))}
+      {wt.branch && (wt.behind ?? 0) > 0 && (
+        <span className="ml-auto flex items-center gap-1.5">
+          {canPull(wt.ahead, wt.behind) ? (
+            <PullButton project={project} branch={wt.branch} onDone={onChanged} toast={toast} />
+          ) : (
+            <span className="text-xs text-amber-700" title="Worktree の中で Git を使って解決してください">
+              分岐（Pull できません）
+            </span>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 使用中の記録（FR-036）の表示と、登録・解除 */
+function UsageSection({
+  project,
+  branch,
+  usage,
+  me,
+  onChanged,
+  toast,
+}: {
+  project: number;
+  branch: string;
+  usage: UsageRecord[] | undefined;
+  me: UsageMe;
+  onChanged: () => void;
+  toast: (m: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const { mine, others } = splitUsage(usage, me);
+  const run = async (use: boolean) => {
+    setBusy(true);
+    try {
+      await (use ? api.useBranch(project, branch) : api.releaseBranch(project, branch));
+      toast(use ? `使用中として記録しました: ${branch}` : `使用中の記録を解除しました: ${branch}`);
+      onChanged();
+    } catch (e) {
+      toast(`記録できません: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="mt-5 grid gap-2 border-t pt-4" data-testid="usage-section">
+      <SectionTitle className="px-0">使用中の記録（リモート）</SectionTitle>
+      <UsageBadge records={usage} me={me} local />
+      {others.length > 0 && (
+        <ul className="text-xs text-muted-foreground">
+          {others.map((r) => (
+            <li key={`${r.user}@${r.host}`}>
+              {r.user}@{r.host}
+              {r.worktree ? ` / ${r.worktree}` : ''}
+              {r.assignee ? ` / ${agentOf(r.assignee).label}` : ''}（{timeAgo(r.since)}から）
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        {mine.length === 0 ? (
+          <Button size="sm" variant="outline" disabled={busy || !me} onClick={() => run(true)} data-testid="usage-use">
+            {busy && <LoaderCircle className="animate-spin" />}
+            使用中として登録
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(false)} data-testid="usage-release">
+            {busy && <LoaderCircle className="animate-spin" />}
+            記録を解除
+          </Button>
+        )}
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {me ? `自分: ${me.user}@${me.host}。` : 'Git の user.name が未設定のため記録できません。'}リモートホワイトボード（remote-board）に push して他の PC と共有します。他の PC の記録は Fetch で最新になります。
+      </p>
+    </section>
   );
 }
 
@@ -277,8 +400,8 @@ function RemoveWorktree({ project, wt, onChanged, toast }: { project: number; wt
   const remove = async () => {
     setRemoving(true);
     try {
-      await api.removeWorktree(project, wt.name, wt.dirty > 0);
-      toast(`削除しました: ${wt.name}`);
+      const r = await api.removeWorktree(project, wt.name, wt.dirty > 0);
+      toast(r.usageWarning ? `削除しました: ${wt.name}（${r.usageWarning}）` : `削除しました: ${wt.name}`);
       await onChanged(null);
     } catch (e) {
       toast(`削除できません: ${(e as Error).message}`);

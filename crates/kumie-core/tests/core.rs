@@ -6,8 +6,9 @@ use chrono::{Local, TimeDelta, TimeZone};
 use common::*;
 use kumie_core::lock::with_lock;
 use kumie_core::util::parse_time;
+use kumie_core::launch;
 use kumie_core::{
-    ApplyOptions, Board, ErrorCode, KumieError, NewWorktree, SizeSource, TreeQuery, WorktreeInfo, WorktreeMeta,
+    App, ApplyOptions, Board, BranchWork, DeleteOptions, ErrorCode, KumieError, NewWorktree, SizeSource, TreeQuery, WorktreeInfo, WorktreeMeta,
     infer_agent, init_project, normalize_dirs, outside_cone, parse_github_url, suggest_agent, task_url, GitHubRepo,
 };
 use serde_json::json;
@@ -603,6 +604,255 @@ fn tc_brd_009_remote_board_list_does_not_fetch_file_contents() {
     assert!(listed > 0);
     assert_eq!(rb2.show("big.md").unwrap(), "# 中身\n");
     assert_eq!(missing_blobs(&root2), listed - 1, "閲覧したファイルだけを取得する");
+}
+
+// ---- BR ----
+
+/// 一覧から 1 件を探す
+fn branch_of(f: &Fixture, name: &str) -> Option<BranchWork> {
+    f.k.branches().unwrap().into_iter().find(|b| b.branch == name)
+}
+
+/// ソースのブランチに 1 コミット足す（リモートが進んだ状態を作る）
+fn commit_on_source(f: &Fixture, branch: &str, file: &str) {
+    sh(&f.src, &["switch", "-q", branch]);
+    write(&f.src, &[(file, "more\n")]);
+    sh(&f.src, &["add", "."]);
+    sh(&f.src, &["commit", "-qm", &format!("more on {branch}")]);
+    sh(&f.src, &["switch", "-q", "main"]);
+}
+
+fn bare(f: &Fixture) -> std::path::PathBuf {
+    f.root.join(".bare")
+}
+
+#[test]
+fn tc_br_001_lists_local_and_remote_branches_with_ahead_behind() {
+    let f = make_fixture();
+    add_login(&f);
+    // ローカルだけ（push していない）・両方（遅れ）・両方（進み）を作る
+    sh(&bare(&f), &["branch", "local-only", "refs/remotes/origin/main"]);
+    sh(&bare(&f), &["branch", "feature/plain", "refs/remotes/origin/feature/plain"]);
+    sh(&bare(&f), &["branch", "copilot/add-tests", "refs/remotes/origin/copilot/add-tests"]);
+    commit_on_source(&f, "feature/plain", "docs/more.md");
+    f.k.project.fetch().unwrap();
+    let list = f.k.branches().unwrap();
+    let names: Vec<&str> = list.iter().map(|b| b.branch.as_str()).collect();
+    // チェックアウト中（claude/fix-login）・既定ブランチ・Orphan は出ない
+    assert!(!names.contains(&"claude/fix-login") && !names.contains(&"main") && !names.contains(&"agent-board"), "{names:?}");
+    let only = branch_of(&f, "local-only").unwrap();
+    assert!(only.local && !only.remote && only.ahead.is_none() && only.merged);
+    let plain = branch_of(&f, "feature/plain").unwrap();
+    assert!(plain.local && plain.remote);
+    assert_eq!((plain.ahead, plain.behind), (Some(0), Some(1)));
+    assert!(plain.merged, "遅れているだけなら取り込み済み");
+    assert_eq!(plain.subject, "more on feature/plain", "新しい方のコミット");
+    let tests = branch_of(&f, "copilot/add-tests").unwrap();
+    assert_eq!((tests.ahead, tests.behind), (Some(0), Some(0)));
+    assert_eq!(tests.agent.as_deref(), Some("copilot"));
+    // ローカルにしかないコミットがあれば取り込み済みではない
+    let wt = f.k.add(NewWorktree { name: "wt-only".into(), branch: Some("local-only".into()), ..Default::default() }).unwrap();
+    write(Path::new(&wt.path), &[("new.txt", "x\n")]);
+    sh(Path::new(&wt.path), &["add", "."]);
+    sh(Path::new(&wt.path), &["commit", "-qm", "local work"]);
+    f.k.remove("wt-only", false).unwrap();
+    assert!(!branch_of(&f, "local-only").unwrap().merged);
+    // リモートにだけあり 90 日を超えたものは出ないが、ローカルにあるものは出る
+    let later = parse_time(&plain.last_commit_at).unwrap() + TimeDelta::days(91);
+    let old: Vec<String> = f.k.branches_at(later).unwrap().into_iter().map(|b| b.branch).collect();
+    assert!(old.contains(&"local-only".to_string()) && old.contains(&"feature/plain".to_string()), "{old:?}");
+    assert!(!old.contains(&"claude/fix-login".to_string()));
+    // remote と同じ対象（リモートにあるもの）
+    let mut remote_names: Vec<String> = f.k.remote().unwrap().into_iter().map(|r| r.branch).collect();
+    let mut from_list: Vec<String> = list.iter().filter(|b| b.remote).map(|b| b.branch.clone()).collect();
+    remote_names.sort();
+    from_list.sort();
+    assert_eq!(remote_names, from_list);
+}
+
+#[test]
+fn tc_br_002_pull_fast_forwards_branch_and_worktree_and_refuses_divergence() {
+    let f = make_fixture();
+    // Worktree のないローカルブランチ
+    sh(&bare(&f), &["branch", "feature/plain", "refs/remotes/origin/feature/plain"]);
+    commit_on_source(&f, "feature/plain", "docs/more.md");
+    let r = f.k.pull("feature/plain").unwrap();
+    assert!(r.updated && r.worktree.is_none());
+    assert_eq!(sh(&bare(&f), &["rev-parse", "refs/heads/feature/plain"]), sh(&f.src, &["rev-parse", "feature/plain"]));
+    assert!(!f.k.pull("feature/plain").unwrap().updated, "最新なら何もしない");
+    // Worktree でチェックアウト中のブランチ（未コミット変更があっても、ぶつからなければ取り込む）
+    let wt = add_login(&f);
+    fs::write(Path::new(&wt.path).join("README.md"), "changed\n").unwrap();
+    commit_on_source(&f, "claude/fix-login", "apps/web/more.ts");
+    let r = f.k.pull("claude/fix-login").unwrap();
+    assert!(r.updated && r.worktree.is_some());
+    assert!(Path::new(&wt.path).join("apps/web/more.ts").exists());
+    assert_eq!(fs::read_to_string(Path::new(&wt.path).join("README.md")).unwrap(), "changed\n", "変更はそのまま");
+    // 分岐していれば取り込まない
+    write(Path::new(&wt.path), &[("local.txt", "x\n")]);
+    sh(Path::new(&wt.path), &["add", "local.txt"]);
+    sh(Path::new(&wt.path), &["commit", "-qm", "local"]);
+    commit_on_source(&f, "claude/fix-login", "apps/web/more2.ts");
+    let head = sh(Path::new(&wt.path), &["rev-parse", "HEAD"]);
+    assert_eq!(code(f.k.pull("claude/fix-login")), ErrorCode::NotFastForward);
+    assert_eq!(sh(Path::new(&wt.path), &["rev-parse", "HEAD"]), head);
+    // ローカルにない・リモートにないブランチ
+    assert_eq!(code(f.k.pull("copilot/add-tests")), ErrorCode::NotFound);
+    sh(&bare(&f), &["branch", "local-only", "refs/remotes/origin/main"]);
+    assert_eq!(code(f.k.pull("local-only")), ErrorCode::NotFound);
+    assert_eq!(code(f.k.pull("-x")), ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn tc_br_003_delete_protects_default_checked_out_orphan_unmerged_and_in_use() {
+    let f = make_fixture();
+    let del = |b: &str, local: bool, remote: bool, force: bool| f.k.delete_branch(b, &DeleteOptions { local, remote, force });
+    add_login(&f);
+    assert_eq!(code(del("main", true, false, false)), ErrorCode::InvalidArgument);
+    assert_eq!(code(del("claude/fix-login", true, false, false)), ErrorCode::InvalidArgument, "チェックアウト中");
+    assert_eq!(code(del("agent-board", false, true, false)), ErrorCode::InvalidArgument, "Orphan");
+    assert_eq!(code(del("copilot/add-tests", true, false, false)), ErrorCode::NotFound, "ローカルにない");
+    // 取り込み済みのローカルは消せる（指定なしはローカルだけ）
+    sh(&bare(&f), &["branch", "feature/plain", "refs/remotes/origin/feature/plain"]);
+    f.k.delete_branch("feature/plain", &DeleteOptions::default()).unwrap();
+    assert!(branch_of(&f, "feature/plain").unwrap().remote, "リモートは残る");
+    assert!(!branch_of(&f, "feature/plain").unwrap().local);
+    // 既定ブランチに取り込まれていないリモートは --force が要る
+    let e = del("feature/plain", false, true, false).unwrap_err();
+    assert_eq!(e.code, ErrorCode::UnmergedBranch);
+    assert!(sh(&f.src, &["branch", "--list", "feature/plain"]).contains("feature/plain"));
+    del("feature/plain", false, true, true).unwrap();
+    assert!(sh(&f.src, &["branch", "--list", "feature/plain"]).is_empty(), "origin から消える");
+    assert!(branch_of(&f, "feature/plain").is_none());
+    // ローカルにしかないコミットは --force が要る
+    sh(&bare(&f), &["branch", "local-only", "refs/remotes/origin/main"]);
+    let wt = f.k.add(NewWorktree { name: "wt-only".into(), branch: Some("local-only".into()), ..Default::default() }).unwrap();
+    write(Path::new(&wt.path), &[("new.txt", "x\n")]);
+    sh(Path::new(&wt.path), &["add", "."]);
+    sh(Path::new(&wt.path), &["commit", "-qm", "local work"]);
+    f.k.remove("wt-only", false).unwrap();
+    assert_eq!(code(del("local-only", true, false, false)), ErrorCode::UnmergedBranch);
+    del("local-only", true, false, true).unwrap();
+    // 他の人の使用中の記録があれば --force が要る
+    let other = second_pc(&f, "Other Person");
+    other.use_branch("copilot/add-tests").unwrap();
+    f.k.project.fetch().unwrap();
+    sh(&bare(&f), &["branch", "copilot/add-tests", "refs/remotes/origin/copilot/add-tests"]);
+    let e = del("copilot/add-tests", true, false, false).unwrap_err();
+    assert_eq!(e.code, ErrorCode::BranchInUse);
+    assert!(e.message.contains("Other Person@"), "{}", e.message);
+    del("copilot/add-tests", true, false, true).unwrap();
+}
+
+/// 同じ origin を使う別のプロジェクト（別の PC 相当）。`user` は使用者名
+fn second_pc(f: &Fixture, user: &str) -> kumie_core::Kumie {
+    let root2 = f.tmp.path().join(format!("proj-{}", user.replace(' ', "-")));
+    init_project(&root2, Some(&f.url), &f.registry).unwrap();
+    configure_bare(&root2);
+    sh(&root2.join(".bare"), &["config", "user.name", user]);
+    kumie_core::Kumie::open(&root2).unwrap().with_github(false)
+}
+
+#[test]
+fn tc_agt_009_usage_records_are_shared_through_remote_board() {
+    let f = make_fixture();
+    let me = kumie_core::usage::identity(&f.k.project).unwrap().unwrap();
+    assert_eq!(me.user, "Kumie Test");
+    assert!(!f.k.usage().unwrap().exists, "記録がなければ空");
+    // 作成で自動に記録し、Worktree 名と担当も残す
+    let (wt, warning) = f
+        .k
+        .add_with_usage(NewWorktree { name: "wt-login".into(), branch: Some("claude/fix-login".into()), ..Default::default() })
+        .unwrap();
+    assert!(warning.is_none(), "{warning:?}");
+    let u = f.k.usage().unwrap();
+    let recs = &u.branches["claude/fix-login"];
+    assert_eq!(recs.len(), 1);
+    assert_eq!((recs[0].user.as_str(), recs[0].host.as_str()), (me.user.as_str(), me.host.as_str()));
+    assert_eq!(recs[0].worktree.as_deref(), Some("wt-login"));
+    assert_eq!(recs[0].assignee.as_deref(), Some("claude-code"));
+    let since = recs[0].since.clone();
+    // origin の remote-board に JSON で push され、Orphan のまま。ホワイトボードの一覧には出ない
+    let pushed: serde_json::Value = serde_json::from_str(&sh(&f.src, &["show", "remote-board:.kumie/branch-usage.json"])).unwrap();
+    assert_eq!(pushed["version"], 1);
+    assert_eq!(pushed["branches"]["claude/fix-login"][0]["user"], "Kumie Test");
+    let rb = f.k.remote_board(None).unwrap();
+    assert!(rb.list().unwrap().entries.is_empty());
+    assert_eq!(code(rb.show(".kumie/branch-usage.json")), ErrorCode::InvalidArgument);
+    assert_eq!(code(rb.append(".kumie/x.md", "x", "human")), ErrorCode::InvalidArgument);
+    assert_eq!(f.k.orphans().unwrap().iter().filter(|b| b.branch == "remote-board").count(), 1);
+    // 記録し直しても開始日時は変わらず、内容が同じならコミットしない
+    let commits = sh(&f.src, &["rev-list", "--count", "remote-board"]);
+    f.k.use_branch("claude/fix-login").unwrap();
+    assert_eq!(f.k.usage().unwrap().branches["claude/fix-login"][0].since, since);
+    assert_eq!(sh(&f.src, &["rev-list", "--count", "remote-board"]), commits);
+    // 別の PC の記録は、Fetch で見える。並んだ記録は競合として扱える
+    let other = second_pc(&f, "Other Person");
+    other.use_branch("claude/fix-login").unwrap();
+    other.use_branch("feature/plain").unwrap();
+    assert_eq!(f.k.usage().unwrap().branches["claude/fix-login"].len(), 1, "Fetch するまで手元は古いまま");
+    f.k.project.fetch().unwrap();
+    let u = f.k.usage().unwrap();
+    assert_eq!(kumie_core::usage::others(&u, "claude/fix-login"), vec![format!("Other Person@{}", me.host)]);
+    assert_eq!(branch_of(&f, "feature/plain").unwrap().usage[0].user, "Other Person");
+    // 削除で自分の記録だけを消す
+    assert!(f.k.remove_with_usage(&wt.name, false).unwrap().is_none());
+    let u = f.k.usage().unwrap();
+    assert_eq!(u.branches["claude/fix-login"].len(), 1);
+    assert_eq!(u.branches["claude/fix-login"][0].user, "Other Person");
+    assert_eq!(code(f.k.release_branch("-bad")), ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn tc_agt_010_usage_needs_user_name_and_auto_failure_keeps_worktree() {
+    let f = make_fixture();
+    sh(&bare(&f), &["config", "--unset", "user.name"]);
+    // グローバルの設定があれば使われるため、この確認は設定がない環境でだけ行う
+    if kumie_core::usage::identity(&f.k.project).unwrap().is_none() {
+        assert_eq!(code(f.k.use_branch("feature/plain")), ErrorCode::InvalidArgument);
+        let (wt, warning) = f.k.add_with_usage(NewWorktree { name: "wt-a".into(), ..Default::default() }).unwrap();
+        assert!(warning.unwrap().contains("user.name"));
+        assert!(Path::new(&wt.path).exists(), "記録に失敗しても Worktree は作られる");
+    }
+}
+
+#[test]
+fn tc_wt_008_open_with_external_tools() {
+    let f = make_fixture();
+    let wt = add_web(&f);
+    let dir = temp_dir();
+    let bin = dir.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(bin.join("code.cmd"), "@echo off\n").unwrap();
+    fs::write(bin.join("antigravity.exe"), "").unwrap();
+    let path_var = Some(std::ffi::OsString::from(bin.as_os_str()));
+    let folder = Path::new(&wt.path);
+    let l = launch::plan(App::Vscode, folder, path_var.clone(), false).unwrap();
+    assert_eq!(l.program, bin.join("code.cmd"));
+    assert_eq!(l.args, vec![std::ffi::OsString::from(wt.path.replace('/', "\\"))]);
+    assert_eq!(launch::plan(App::Antigravity, folder, path_var.clone(), false).unwrap().program, bin.join("antigravity.exe"));
+    let e = launch::plan(App::Vscode, folder, None, false).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Unsupported);
+    assert!(e.message.contains("`code`"));
+    let c = launch::plan(App::Claude, folder, None, true).unwrap();
+    assert_eq!(c.program, Path::new("explorer.exe"));
+    let link = c.args[0].to_string_lossy().into_owned();
+    assert!(link.starts_with("claude://code/new?folder=") && !link.contains('\\') && !link.contains(' '), "{link}");
+    assert_eq!(code(launch::plan(App::Claude, folder, None, false)), ErrorCode::Unsupported);
+    // 名前から Worktree を決めて起動する（実際には起動しない）
+    let mut seen = None;
+    let r = f.k.open_in_with("wt-web", App::Claude, |l| {
+        seen = Some(l.clone());
+        Ok(())
+    });
+    if let Ok(l) = r {
+        assert_eq!(seen.unwrap(), l);
+    } else {
+        assert_eq!(r.unwrap_err().code, ErrorCode::Unsupported, "Claude がない環境");
+    }
+    assert_eq!(code(f.k.open_in_with("none", App::Vscode, |_| Ok(()))), ErrorCode::NotFound);
+    fs::remove_dir_all(&wt.path).unwrap();
+    assert_eq!(code(f.k.open_in_with("wt-web", App::Vscode, |_| Ok(()))), ErrorCode::NotFound, "フォルダなし");
 }
 
 // ---- LCK ----

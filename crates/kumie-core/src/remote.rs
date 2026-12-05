@@ -38,7 +38,7 @@ pub fn suggest_agent(path: &str, branch: Option<&str>) -> Option<&'static str> {
     branch.and_then(infer_agent)
 }
 
-fn remote_branches(p: &Project) -> Result<Vec<RemoteBranch>> {
+pub(crate) fn remote_branches(p: &Project) -> Result<Vec<RemoteBranch>> {
     let out = p.git_out([
         "for-each-ref",
         "--sort=-committerdate",
@@ -84,7 +84,7 @@ pub fn remote_work(p: &Project, checked_out: &HashSet<String>, now: DateTime<Utc
 ///
 /// 共通の祖先があるブランチは、既定ブランチの根のコミット（親のないコミット）のどれかを含む。
 /// 画面が一定間隔で呼ぶため、ブランチごとに `merge-base` を実行せず、git の実行は 2 回にする。
-fn orphan_names(p: &Project, def: &str, all: &[RemoteBranch]) -> Result<HashSet<String>> {
+pub(crate) fn orphan_names(p: &Project, def: &str, all: &[RemoteBranch]) -> Result<HashSet<String>> {
     if !all.iter().any(|b| b.branch == def) {
         return Ok(HashSet::new());
     }

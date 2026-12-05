@@ -40,7 +40,7 @@ function SuggestInput({ value, suggestion, placeholder, onValue, ...props }: Omi
   );
 }
 
-export function Wizard({ project, info, onClose, onCreated }: { project: number; info: ProjectInfo | null; onClose: () => void; onCreated: (name: string) => void }) {
+export function Wizard({ project, info, onClose, onCreated }: { project: number; info: ProjectInfo | null; onClose: () => void; onCreated: (name: string, usageWarning?: string) => void }) {
   const [step, setStep] = useState(1);
   const [branches, setBranches] = useState<{ local: string[]; remote: string[] }>({ local: [], remote: [] });
   const [mode, setMode] = useState<'new' | 'existing'>('new');
@@ -101,14 +101,14 @@ export function Wizard({ project, info, onClose, onCreated }: { project: number;
     setBusy(true);
     setError('');
     try {
-      await api.createWorktree(project, {
+      const created = await api.createWorktree(project, {
         name,
         branch: mode === 'new' ? branch.trim() || name : branch,
         base: mode === 'new' ? newBase : undefined,
         sparse: [...selected],
         meta: { assignee, status, task: task || undefined, note: note || undefined, environment: 'local' },
       });
-      onCreated(name);
+      onCreated(name, created.usageWarning);
     } catch (e) {
       setError((e as Error).message);
     } finally {

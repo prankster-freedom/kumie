@@ -17,6 +17,12 @@ pub enum ErrorCode {
     LockTimeout,
     Unsupported,
     IoFailed,
+    /// 早送りで取り込めない（FR-061）
+    NotFastForward,
+    /// 取り込まれていないコミットがあるブランチの削除（FR-062）
+    UnmergedBranch,
+    /// 他の人が使用中として記録しているブランチの削除（FR-062・036）
+    BranchInUse,
 }
 
 impl ErrorCode {
@@ -32,6 +38,9 @@ impl ErrorCode {
             ErrorCode::LockTimeout => "LOCK_TIMEOUT",
             ErrorCode::Unsupported => "UNSUPPORTED",
             ErrorCode::IoFailed => "IO_FAILED",
+            ErrorCode::NotFastForward => "NOT_FAST_FORWARD",
+            ErrorCode::UnmergedBranch => "UNMERGED_BRANCH",
+            ErrorCode::BranchInUse => "BRANCH_IN_USE",
         }
     }
 }

@@ -30,6 +30,9 @@ const SPECS: &[Spec] = &[
     Spec { long: "file", short: None, takes_value: true },
     Spec { long: "author", short: None, takes_value: true },
     Spec { long: "overwrite", short: None, takes_value: false },
+    Spec { long: "local", short: None, takes_value: false },
+    Spec { long: "remote", short: None, takes_value: false },
+    Spec { long: "with", short: Some('w'), takes_value: true },
 ];
 
 #[derive(Debug, Default)]

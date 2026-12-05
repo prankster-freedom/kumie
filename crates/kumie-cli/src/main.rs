@@ -4,10 +4,10 @@ mod args;
 mod format;
 
 use args::Args;
-use format::{format_remote, format_tree, format_worktree, format_worktrees, table};
+use format::{format_branches, format_remote, format_tree, format_usage, format_worktree, format_worktrees, table};
 use kumie_core::{
-    ApplyOptions, BoardSource, ErrorCode, Kumie, KumieError, NewWorktree, Registry, Result, STATUSES, TreeQuery, WorktreeMeta,
-    find_project_root, git::git_version, init_project, util::path_str, version_label,
+    App, ApplyOptions, BoardSource, DeleteOptions, ErrorCode, Kumie, KumieError, NewWorktree, Registry, Result, STATUSES,
+    TreeQuery, WorktreeMeta, find_project_root, git::git_version, init_project, util::path_str, version_label,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -38,6 +38,14 @@ Worktree
   remove <name> [--force]       Worktree を削除する（未コミット変更があれば --force が必要）
   assign <name> [--assignee A] [--env local|remote] [--task T] [--status S] [--note N]
   show <name>                   1 件の詳細
+  open [name] --with vscode|antigravity|claude   Worktree を外部ツールで開く（claude は Claude デスクトップアプリ）
+
+ブランチ
+  branch list                   Worktree に紐づいていないローカル・リモートのブランチ（進み・遅れ、使用中の記録）
+  branch pull <branch>          リモートの更新を早送りで取り込む（分岐していれば取り込まない）
+  branch delete <branch> [--local] [--remote] [--force]   削除する（指定なしはローカルだけ）
+  use [branch] / release [branch]   自分を使用中として記録・解除する（リモートホワイトボードに push）
+  usage                         使用中の記録の一覧（Worktree の作成・削除で自動に記録・解除。KUMIE_NO_USAGE=1 で止める）
 
 エージェント向け（Worktree の中で実行すると名前を省略できる）
   status                        自分の割り当てを表示する
@@ -111,6 +119,62 @@ fn name_or_here(k: &Kumie, name: Option<&String>) -> Result<String> {
     match name {
         Some(n) => Ok(n.clone()),
         None => Ok(k.worktree_at(&cwd()?)?.name),
+    }
+}
+
+/// 使用中の自動の記録（FR-036）の失敗を、表示では警告に、`--json` では `usageWarning` にする
+fn usage_warning(mut o: Out, warning: Option<String>) -> Result<Out> {
+    if let Some(w) = warning {
+        if let Some(obj) = o.data.as_object_mut() {
+            obj.insert("usageWarning".into(), Value::String(w.clone()));
+        }
+        o.warnings.push(w);
+    }
+    Ok(o)
+}
+
+/// ブランチの指定がなければカレントディレクトリの Worktree のブランチ
+fn branch_or_here(k: &Kumie, branch: Option<&String>) -> Result<String> {
+    match branch {
+        Some(b) => Ok(b.clone()),
+        None => k
+            .worktree_at(&cwd()?)?
+            .branch
+            .ok_or_else(|| KumieError::invalid("この Worktree はブランチをチェックアウトしていません（detached）")),
+    }
+}
+
+fn cmd_branch(a: &Args, args: &[String]) -> Result<Out> {
+    let k = kumie(a)?;
+    match args.first().map(String::as_str).unwrap_or("list") {
+        "list" => {
+            let list = k.branches()?;
+            let text = format_branches(&list);
+            out(list, text)
+        }
+        "pull" => {
+            let branch = need(args, 1, "ブランチ")?;
+            let r = k.pull(branch)?;
+            let text = if r.updated {
+                format!("{branch} を取り込みました（{} → {}）", &r.from[..r.from.len().min(8)], &r.to[..r.to.len().min(8)])
+            } else {
+                format!("{branch} は最新です。")
+            };
+            out(r, text)
+        }
+        "delete" => {
+            let branch = need(args, 1, "ブランチ")?;
+            let opts = DeleteOptions { local: a.flag("local"), remote: a.flag("remote"), force: a.flag("force") };
+            let local = opts.local || !opts.remote;
+            k.delete_branch(branch, &opts)?;
+            let place = match (local, opts.remote) {
+                (true, true) => "ローカルとリモート",
+                (false, true) => "リモート",
+                _ => "ローカル",
+            };
+            out(json!({ "deleted": branch, "local": local, "remote": opts.remote }), format!("{place}の {branch} を削除しました。"))
+        }
+        other => Err(KumieError::invalid(format!("不明なサブコマンド: branch {other}"))),
     }
 }
 
@@ -489,7 +553,7 @@ fn run(a: &Args) -> Result<Out> {
         "add" => {
             let name = need(args, 0, "Worktree 名")?.to_string();
             let sparse = a.get("sparse").map(|s| s.split(',').map(String::from).collect()).unwrap_or_default();
-            let wt = kumie(a)?.add(NewWorktree {
+            let (wt, warning) = kumie(a)?.add_with_usage(NewWorktree {
                 name,
                 branch: opt(a, "branch"),
                 base: opt(a, "base"),
@@ -497,12 +561,35 @@ fn run(a: &Args) -> Result<Out> {
                 meta: meta_from(a),
             })?;
             let text = format!("Worktree を作成しました: {}\n文脈ファイル: {}", wt.path, wt.context_file);
-            out(wt, text)
+            usage_warning(out(wt, text)?, warning)
         }
         "remove" => {
             let name = need(args, 0, "Worktree 名")?;
-            kumie(a)?.remove(name, a.flag("force"))?;
-            out(json!({ "removed": name }), format!("削除しました: {name}"))
+            let warning = kumie(a)?.remove_with_usage(name, a.flag("force"))?;
+            usage_warning(out(json!({ "removed": name }), format!("削除しました: {name}"))?, warning)
+        }
+        "open" => {
+            let k = kumie(a)?;
+            let name = name_or_here(&k, args.first())?;
+            let app = App::parse(a.get("with").ok_or_else(|| KumieError::invalid("--with に vscode・antigravity・claude のどれかを指定してください"))?)?;
+            let l = k.open_in(&name, app)?;
+            out(json!({ "name": name, "app": app, "program": path_str(&l.program) }), format!("{} で開きました: {name}", app.label()))
+        }
+        "branch" => cmd_branch(a, args),
+        "use" | "release" => {
+            let k = kumie(a)?;
+            let branch = branch_or_here(&k, args.first())?;
+            let list = if cmd == "use" { k.use_branch(&branch)? } else { k.release_branch(&branch)? };
+            let verb = if cmd == "use" { "使用中として記録しました" } else { "使用中の記録を解除しました" };
+            out(list, format!("{verb}: {branch}"))
+        }
+        "usage" => {
+            let list = kumie(a)?.usage()?;
+            let text = format_usage(&list);
+            let warnings = list.warnings.clone();
+            let mut o = out(list, text)?;
+            o.warnings.extend(warnings);
+            Ok(o)
         }
         "assign" => {
             let wt = kumie(a)?.assign(need(args, 0, "Worktree 名")?, &meta_from(a))?;
@@ -534,7 +621,7 @@ fn run(a: &Args) -> Result<Out> {
 fn exit_code(code: ErrorCode) -> u8 {
     match code {
         ErrorCode::InvalidArgument => 2,
-        ErrorCode::DirtyPaths | ErrorCode::DirtyWorktree => 3,
+        ErrorCode::DirtyPaths | ErrorCode::DirtyWorktree | ErrorCode::UnmergedBranch | ErrorCode::BranchInUse => 3,
         ErrorCode::NotFound | ErrorCode::NotAProject => 4,
         _ => 1,
     }

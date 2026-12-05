@@ -177,6 +177,49 @@ fn tc_ipc_005_reference_commands_and_missing_project() {
     assert_eq!(fail(&c, "worktrees.context", json!({ "project": 1, "name": "nope" })).code, ErrorCode::NotFound);
 }
 
+#[test]
+fn tc_ipc_009_branches_usage_and_open() {
+    let f = make_fixture();
+    let c = ctx(&f);
+    let bare = f.root.join(".bare");
+    // 作成で使用中を記録する（失敗していなければ usageWarning はない）
+    let wt = call(&c, "worktrees.add", json!({ "project": 1, "name": "wt-login", "branch": "claude/fix-login" }));
+    assert!(wt.get("usageWarning").is_none(), "{wt}");
+    let usage = call(&c, "usage.list", json!({ "project": 1 }));
+    assert_eq!(usage["exists"], true);
+    assert_eq!(usage["me"]["user"], "Kumie Test");
+    assert_eq!(usage["branches"]["claude/fix-login"][0]["worktree"], "wt-login");
+    let released = call(&c, "usage.release", json!({ "project": 1, "branch": "claude/fix-login" }));
+    assert!(released["branches"].get("claude/fix-login").is_none());
+    let used = call(&c, "usage.use", json!({ "project": 1, "branch": "feature/plain" }));
+    assert_eq!(used["branches"]["feature/plain"][0]["user"], "Kumie Test");
+    // 一覧は使用中の記録を含む
+    sh(&bare, &["branch", "feature/plain", "refs/remotes/origin/feature/plain"]);
+    let list = call(&c, "branches.list", json!({ "project": 1 }));
+    let plain = list.as_array().unwrap().iter().find(|b| b["branch"] == "feature/plain").unwrap().clone();
+    assert_eq!((plain["local"].clone(), plain["remote"].clone(), plain["ahead"].clone()), (json!(true), json!(true), json!(0)));
+    assert_eq!(plain["usage"][0]["user"], "Kumie Test");
+    assert!(!list.as_array().unwrap().iter().any(|b| b["branch"] == "claude/fix-login"), "チェックアウト中");
+    // pull と delete
+    let pulled = call(&c, "branches.pull", json!({ "project": 1, "branch": "feature/plain" }));
+    assert_eq!(pulled["updated"], false);
+    assert_eq!(fail(&c, "branches.pull", json!({ "project": 1, "branch": "copilot/add-tests" })).code, ErrorCode::NotFound);
+    let e = fail(&c, "branches.delete", json!({ "project": 1, "branch": "feature/plain", "remote": true }));
+    assert_eq!(e.code, ErrorCode::UnmergedBranch);
+    assert!(e.details.unwrap()["reasons"].as_array().unwrap().len() == 1);
+    let deleted = call(&c, "branches.delete", json!({ "project": 1, "branch": "feature/plain", "local": true }));
+    assert_eq!(deleted, json!({ "deleted": "feature/plain", "local": true, "remote": false }));
+    assert_eq!(fail(&c, "branches.delete", json!({ "project": 1, "branch": "main" })).code, ErrorCode::InvalidArgument);
+    // open: 不正なツールは INVALID_ARGUMENT、存在しない Worktree は NOT_FOUND
+    assert_eq!(fail(&c, "worktrees.open", json!({ "project": 1, "name": "wt-login", "app": "emacs" })).code, ErrorCode::InvalidArgument);
+    assert_eq!(fail(&c, "worktrees.open", json!({ "project": 1, "name": "nope", "app": "vscode" })).code, ErrorCode::NotFound);
+    // 削除で自分の記録を消す
+    call(&c, "usage.use", json!({ "project": 1, "branch": "claude/fix-login" }));
+    let removed = call(&c, "worktrees.remove", json!({ "project": 1, "name": "wt-login" }));
+    assert!(removed.get("usageWarning").is_none(), "{removed}");
+    assert!(call(&c, "usage.list", json!({ "project": 1 }))["branches"].get("claude/fix-login").is_none());
+}
+
 fn src_tauri() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri")
 }
