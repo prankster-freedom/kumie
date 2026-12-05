@@ -52,7 +52,7 @@ Worktree
 
 コミュニケーション
   remote                        Worktree に紐づいていないリモートブランチ（90 日以内に更新。担当は名前からの推測）
-  board list | show <f> | post <f> [--text T|--file F] | append <f> [--text T] [--author A]
+  local-board list | show <f> | post <f> [--text T|--file F] | append <f> [--text T] [--author A]
   orphan list | orphan show <branch> [path]
 
 共通: --json（機械可読な出力）、--root <dir>（プロジェクトの指定）、--version",
@@ -216,7 +216,7 @@ fn cmd_sparse(a: &Args, args: &[String]) -> Result<Out> {
     }
 }
 
-/// 掲示板の投稿者名（FR-040）。担当が未指定の Worktree の中では、指定がなければ引数の誤りにする
+/// ローカルホワイトボードの投稿者名（FR-040）。担当が未指定の Worktree の中では、指定がなければ引数の誤りにする
 fn default_author(k: &Kumie, a: &Args) -> Result<String> {
     if let Some(au) = a.get("author").map(str::trim).filter(|s| !s.is_empty()) {
         return Ok(au.to_string());
@@ -244,7 +244,7 @@ fn cmd_board(a: &Args, args: &[String]) -> Result<Out> {
         "list" => {
             let list = k.board.list()?;
             let text = if list.is_empty() {
-                format!("掲示板は空です: {}", path_str(&k.board.dir))
+                format!("ローカルホワイトボードは空です: {}", path_str(&k.board.dir))
             } else {
                 let mut rows = vec![vec!["FILE".to_string(), "SIZE".into(), "MODIFIED".into()]];
                 rows.extend(list.iter().map(|e| vec![e.name.clone(), e.size.to_string(), e.modified_at.clone()]));
@@ -268,7 +268,7 @@ fn cmd_board(a: &Args, args: &[String]) -> Result<Out> {
             let msg = format!("{verb}しました: {}", path_str(&k.board.dir.join(&e.name)));
             out(e, msg)
         }
-        other => Err(KumieError::invalid(format!("不明なサブコマンド: board {other}"))),
+        other => Err(KumieError::invalid(format!("不明なサブコマンド: local-board {other}"))),
     }
 }
 
@@ -395,7 +395,9 @@ fn run(a: &Args) -> Result<Out> {
             let text = format_remote(&list);
             out(list, text)
         }
-        "board" => cmd_board(a, args),
+        "local-board" => cmd_board(a, args),
+        // 旧コマンドは残さない。古い文脈ファイルから実行されても書き先が分かるように案内する
+        "board" => Err(KumieError::invalid("kumie board は廃止しました。kumie local-board を使ってください")),
         "orphan" => cmd_orphan(a, args),
         "ui" => cmd_ui(a),
         other => Err(KumieError::invalid(format!("不明なコマンド: {other}（kumie --help）"))),

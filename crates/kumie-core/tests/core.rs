@@ -475,6 +475,24 @@ fn tc_brd_003_rejects_names_outside_board() {
 }
 
 #[test]
+fn tc_brd_005_opens_board_folder_only_when_it_exists() {
+    let f = make_fixture();
+    let dir = f.root.join(".shared-board");
+    let b = Board::new(&dir);
+    let mut opened = None;
+    b.open_folder_with(|p| {
+        opened = Some(p.to_string());
+        Ok(())
+    })
+    .unwrap();
+    let opened = opened.unwrap();
+    assert!(opened.ends_with("\\.shared-board") && !opened.contains('/'), "{opened}");
+    fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(code(b.open_folder_with(|_| panic!("起動しない"))), ErrorCode::NotFound);
+    assert!(!dir.exists(), "作成しない");
+}
+
+#[test]
 fn tc_brd_004_orphan_branches_list_files_and_show() {
     let f = make_fixture();
     let orphans: Vec<String> = f.k.orphans().unwrap().into_iter().map(|o| o.branch).collect();

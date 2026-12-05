@@ -113,6 +113,18 @@ fn tc_ipc_004_board_append_show_and_outside_paths() {
 }
 
 #[test]
+fn tc_ipc_007_board_open_without_folder_does_not_create_it() {
+    let f = make_fixture();
+    let c = ctx(&f);
+    let dir = f.root.join(".shared-board");
+    std::fs::remove_dir_all(&dir).unwrap();
+    let e = fail(&c, "board.open", json!({ "project": 1 }));
+    assert_eq!(e.code, ErrorCode::NotFound);
+    assert!(e.message.contains("未作成"), "{}", e.message);
+    assert!(!dir.exists());
+}
+
+#[test]
 fn tc_ipc_005_reference_commands_and_missing_project() {
     let f = make_fixture();
     let c = ctx(&f);

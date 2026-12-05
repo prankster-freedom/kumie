@@ -152,24 +152,28 @@ fn tc_cli_004_sparse_tree_set_and_dirty_exit_code() {
 #[test]
 fn tc_cli_005_board_post_append_from_stdin_show_list() {
     let c = Cli::new().with_project();
-    assert_eq!(c.run(&c.root, &["board", "post", "plan.md", "--text", "# Plan"]).code, 0);
-    let r = c.run_in(&c.wt(), &["board", "append", "plan.md"], Some("標準入力からの追記\n"));
+    assert_eq!(c.run(&c.root, &["local-board", "post", "plan.md", "--text", "# Plan"]).code, 0);
+    let r = c.run_in(&c.wt(), &["local-board", "append", "plan.md"], Some("標準入力からの追記\n"));
     assert_eq!(r.code, 0, "{}", r.stderr);
-    let shown = c.run(&c.root, &["board", "show", "plan.md"]).stdout;
+    let shown = c.run(&c.root, &["local-board", "show", "plan.md"]).stdout;
     assert!(shown.contains("antigravity @ wt-a\n\n標準入力からの追記"), "{shown}");
-    let list = c.json(&c.root, &["board", "list"]);
+    let list = c.json(&c.root, &["local-board", "list"]);
     assert_eq!(list[0]["name"], "plan.md");
     assert_eq!(list.as_array().unwrap().len(), 1);
-    assert_eq!(c.run(&c.root, &["board", "show", "../x"]).code, 2);
+    assert_eq!(c.run(&c.root, &["local-board", "show", "../x"]).code, 2);
     // 担当が未指定の Worktree からは、投稿者名の指定がないと追記できない
     assert_eq!(c.run(&c.root, &["add", "wt-b"]).code, 0);
     let wt_b = c.root.join("worktrees").join("wt-b");
-    let r = c.run(&wt_b, &["board", "append", "plan.md", "--text", "指定なし"]);
+    let r = c.run(&wt_b, &["local-board", "append", "plan.md", "--text", "指定なし"]);
     assert_eq!(r.code, 2, "{}", r.stdout);
     assert!(r.stderr.contains("--author"), "{}", r.stderr);
-    assert_eq!(c.run(&wt_b, &["board", "append", "plan.md", "--text", "指定あり", "--author", "taro @ wt-b"]).code, 0);
-    let shown = c.run(&c.root, &["board", "show", "plan.md"]).stdout;
+    assert_eq!(c.run(&wt_b, &["local-board", "append", "plan.md", "--text", "指定あり", "--author", "taro @ wt-b"]).code, 0);
+    let shown = c.run(&c.root, &["local-board", "show", "plan.md"]).stdout;
     assert!(shown.contains("taro @ wt-b\n\n指定あり") && !shown.contains("指定なし"), "{shown}");
+    // 廃止した board は実行せず、置き換え先を案内する
+    let r = c.run(&c.root, &["board", "list"]);
+    assert_eq!(r.code, 2, "{}", r.stdout);
+    assert!(r.stderr.contains("local-board"), "{}", r.stderr);
 }
 
 #[test]

@@ -47,6 +47,7 @@ pub const COMMANDS: &[&str] = &[
     "board.show",
     "board.post",
     "board.append",
+    "board.open",
     "orphans.list",
     "orphans.files",
     "orphans.show",
@@ -270,6 +271,11 @@ pub fn dispatch(ctx: &IpcContext, cmd: &str, args: &Value) -> Result<Value> {
             let a: AppendArg = parse(args)?;
             let author = a.author.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("human");
             to_value(ctx.open(a.project)?.board.append(&a.file, &a.text, author)?)
+        }
+        "board.open" => {
+            let a: ProjectArg = parse(args)?;
+            ctx.open(a.project)?.board.open_folder()?;
+            Ok(json!({ "ok": true }))
         }
         "orphans.list" => {
             let a: ProjectArg = parse(args)?;

@@ -55,7 +55,7 @@ export function Inspector({
             </TabsTrigger>
             <TabsTrigger value="board" className="flex-1 gap-1" data-testid="tab-board">
               <MessagesSquare className="size-3.5" />
-              Shared Board
+              ホワイトボード
             </TabsTrigger>
           </TabsList>
         </div>
@@ -67,7 +67,7 @@ export function Inspector({
           {wt ? <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} toast={toast} /> : empty}
         </TabsContent>
         <TabsContent value="board" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
-          <BoardPanel project={project} assignee={wt?.meta.assignee} worktree={wt?.name} toast={toast} />
+          <BoardPanel project={project} worktree={wt?.name} toast={toast} />
         </TabsContent>
       </Tabs>
     </aside>
@@ -175,7 +175,7 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
     try {
       const text = full
         ? (await api.context(project, wt.name)).markdown
-        : `作業を始める前に ${wt.contextFile} を読み、割り当て・見えている範囲・共有掲示板の使い方に従ってください。作業場所: ${wt.path}`;
+        : `作業を始める前に ${wt.contextFile} を読み、割り当て・見えている範囲・ローカルホワイトボードの使い方に従ってください。作業場所: ${wt.path}`;
       toast((await copyText(text)) ? 'コピーしました' : 'コピーできませんでした');
     } catch (e) {
       toast(`コピーできません: ${(e as Error).message}`);
