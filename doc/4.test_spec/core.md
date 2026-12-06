@@ -6,11 +6,11 @@ tags: ["Kumie", "テスト仕様", "コア"]
 
 # テスト仕様: コア（REPO・WT・SPC・AGT・BRD・LCK）
 
-要求: [core-engine.md](../1.SRS/features/core-engine.md)、[agent-hub.md](../1.SRS/features/agent-hub.md)／設計: [2.ARCHITECTURE.md](../2.ARCHITECTURE.md)／自動テスト: `crates/kumie-core/tests/core.rs`（テスト名の先頭が TC ID）
+要求: [core-engine.md](../1.SRS/features/core-engine.md)、[agent-hub.md](../1.SRS/features/agent-hub.md)／設計: [2.ARCHITECTURE.md](../2.ARCHITECTURE.md)／自動テスト: `test/unit/core.test.ts`（テスト名の先頭が TC ID）
 
 ## 前提
 
-- テスト専用のソースリポジトリ（`main` と `claude/fix-login`・`copilot/add-tests`・`feature/plain`、Orphan ブランチ `agent-board`）を作り、`init_project` でプロジェクトを作ってから実施する。テストごとに別のプロジェクトと登録簿を使い、並行して実行する。
+- テスト専用のソースリポジトリ（`main` と `claude/fix-login`・`copilot/add-tests`・`feature/plain`、Orphan ブランチ `agent-board`）を作り、`initProject` でプロジェクトを作ってから実施する。テストごとに別のプロジェクトと登録簿を使う。並行の確かめは子プロセス（`test/unit/child.ts`）を並べて行う。
 - ベアリポジトリの設定に `core.autocrlf=false` とテスト用のコミット作成者を書く（Windows の改行変換でサイズの期待値がずれるのを防ぎ、`git stash` が作者を要するため）。
 - 「Blob を取得しない」ことは、ベアリポジトリで `git rev-list --objects --all --missing=print` が返す未取得オブジェクトの数で確かめる。
 
@@ -57,7 +57,7 @@ tags: ["Kumie", "テスト仕様", "コア"]
 | `TC-BRD-007`  | 書けないブランチと名前     | Boundary             | 既定ブランチ、不正なブランチ名、Orphan でないブランチへの一覧・追記、掲示板の外を指す名前 | すべて `INVALID_ARGUMENT` で、ソースのブランチは変わらない | 自動 | `FR-092`, `NFR-004` |
 | `TC-BRD-008`  | push の拒否とやり直し      | Behavior             | Kumie の push の直前に、別の作業者の書き込みが push されるようにして追記する（pre-push フック） | 強制 push せず、取得し直して相手の書き込みの上に当て直す。両方の内容が残り、履歴が一直線 | 自動 | `FR-092`, `ARC-015` |
 | `TC-BRD-009`  | 一覧で中身を取得しない     | Integration Contract | 別のプロジェクト（別の PC 相当）から一覧し、次に閲覧する    | 一覧の前後で未取得の数が変わらず、閲覧したファイルだけが取得される | 自動     | `FR-092`, `NFR-002`           |
-| `TC-WT-008`   | 外部ツールで開く           | Boundary             | `PATH` と Claude のリンクの登録の有無を変えて起動の内容を作る（起動は差し替える）。存在しない Worktree を開く | VS Code・Antigravity は `PATH` の実行ファイルに Worktree の絶対パスを渡し、Claude はパーセントエンコードした `claude://code/new?folder=` を開く。見つからなければ `UNSUPPORTED`、存在しない Worktree は `NOT_FOUND` | 自動 | `FR-090`, `ARC-018` |
+| `TC-WT-008`   | 外部ツールで開く           | Boundary             | `PATH` に VS Code 型の `code.cmd`（`"%~dp0..\Code.exe"` を呼ぶ）と本体、本体を割り出せない `antigravity.cmd` と `antigravity.exe` を置いて開く対象を作る（開く処理は差し替える）。Claude の関連付けがない失敗（`ERROR_NO_ASSOCIATION`）を返す。存在しない Worktree を開く | VS Code はバッチではなく本体の `Code.exe` に Worktree の絶対パスを渡し、Antigravity は `antigravity.exe` を使う。Claude はパーセントエンコードした `claude://code/new?folder=` を URL として開く。見つからなければ `UNSUPPORTED`、関連付けがなければ `UNSUPPORTED` と Claude デスクトップアプリを入れる案内、存在しない Worktree は `NOT_FOUND`。開く側（VS Code 拡張）が自分のエディタの開き方を返すときは、それ（`host`）を使う | 自動 | `FR-090`, `ARC-018`, `ARC-019`, `NFR-008` |
 | `TC-BR-001`   | ブランチの一覧             | Integration Contract | ローカルだけ・リモートだけ・両方にあるブランチ、先行・遅れのあるブランチを作って一覧する | ローカルとリモートを突き合わせて 1 行にし、先行・遅れ・取り込み済みが分かる。既定・Orphan・チェックアウト中は出ない | 自動 | `FR-060` |
 | `TC-BR-002`   | Pull                       | Behavior             | リモートが進んだブランチを Worktree あり・なしで Pull し、分岐したブランチを Pull する | 早送りされ、前後のコミットを返す。分岐は `NOT_FAST_FORWARD` で変わらない | 自動 | `FR-061` |
 | `TC-BR-003`   | ブランチの削除             | Boundary             | 既定・チェックアウト中・Orphan、未取り込み、他者の使用中の記録があるブランチを削除し、`force` でも削除する。ローカルだけ・リモートだけを指定する | 前 3 つは `INVALID_ARGUMENT`、未取り込みは `UNMERGED_BRANCH`、他者の記録は `BRANCH_IN_USE`。`force` で消え、指定した側だけが消える | 自動 | `FR-062` |
@@ -70,4 +70,4 @@ tags: ["Kumie", "テスト仕様", "コア"]
 | ID           | 内容                                         | 理由                                           |
 | :----------- | :------------------------------------------- | :--------------------------------------------- |
 | `TC-BRD-001` | （旧）macOS・Linux での掲示板リンクの作成    | 対象 OS を Windows のみにし、リンク作成（`--link-board`）を廃止したため。到達手段の確認に置き換えた |
-| 全件         | （旧）`test/core.test.ts`（Node.js）での実施 | コアを Rust に移したため。観点と期待結果は同じ |
+| 全件         | （旧）`crates/kumie-core/tests/core.rs`（Rust）での実施 | 実行ファイルをやめ、コアを TypeScript（`src/core/`）に戻したため（Issue #26）。観点と期待結果は同じ |

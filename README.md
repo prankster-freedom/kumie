@@ -1,6 +1,6 @@
 ---
 title: Kumie — 人間と AI エージェントのための Git Worktree オーケストレーター
-description: ベアリポジトリ・パーシャルクローン・スパースチェックアウトで軽量な Worktree を作り、人間と複数の AI エージェントの並行開発を CLI と 3 ペイン UI で精密に組み上げるスタンドアロンアプリ。
+description: ベアリポジトリ・パーシャルクローン・スパースチェックアウトで軽量な Worktree を作り、人間と複数の AI エージェントの並行開発を CLI と VS Code 拡張の 3 ペイン UI で精密に組み上げるツール。
 tags: ["Kumie", "Git", "Worktree", "AI エージェント", "スパースチェックアウト"]
 ---
 
@@ -35,23 +35,34 @@ Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分�
 
 - Windows 10・11（x64）
 - Git 2.38 以降
-- Microsoft Edge WebView2 ランタイム（Windows 11 には入っています）
+- VS Code 1.95 以降（または互換のエディタ。Antigravity など）
+- VS Code の外で CLI だけを使う場合は Node.js 22.18 以降
 
-Node.js などのランタイムは要りません。
+実行ファイル（exe）は配布しません。署名のない exe がウイルス対策ソフトに警告されるのを避けるためです。
 
 ## インストール
 
-[GitHub Releases の最新版](https://github.com/prankster-freedom/kumie/releases/latest)から `kumie-<版>-windows-x64.zip` をダウンロードして展開し、そのフォルダを `PATH` に加えます（`<版>` はダウンロードしたファイルの版に読み替えてください）。`kumie.exe`（CLI）と `kumie-app.exe`（デスクトップアプリ）は同じフォルダに置いてください。
+[GitHub Releases の最新版](https://github.com/prankster-freedom/kumie/releases/latest)から配布ファイルをダウンロードします（`<版>` はダウンロードしたファイルの版に読み替えてください）。
+
+**VS Code 拡張**（ダッシュボードと、統合ターミナルの `kumie`）: `kumie-<版>.vsix` を入れます。
 
 ```powershell
-Expand-Archive .\kumie-<版>-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
+code --install-extension .\kumie-<版>.vsix
+```
+
+拡張を入れると、VS Code の統合ターミナルで `kumie` コマンドが使えます（VS Code に同梱の実行環境で動くため Node.js は要りません）。
+
+**CLI だけ**（VS Code の外の端末から使う場合）: `kumie-cli-<版>.zip` を展開し、その中の `bin` を `PATH` に加えます。
+
+```powershell
+Expand-Archive .\kumie-cli-<版>.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
 ```
 
 ```powershell
-[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie", 'User')
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie\bin", 'User')
 ```
 
-新しいターミナルを開き、`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。
+新しいターミナルを開き、`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。以前の版の `kumie.exe` を `PATH` に置いていた場合は、そのフォルダを `PATH` から外してください。
 
 ## クイックスタート
 
@@ -67,7 +78,7 @@ cd my-project; kumie add wt-web --sparse apps/web,packages/types --assignee clau
 kumie ui
 ```
 
-`kumie ui` はデスクトップアプリ（`kumie-app.exe`）を開きます。ネットワークでは待ち受けません。
+`kumie ui` は VS Code にダッシュボードを開きます（コマンドパレットの「Kumie: ダッシュボードを開く」と同じ）。ネットワークでは待ち受けません。
 
 作成されるプロジェクトの構成:
 
@@ -122,7 +133,7 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | `local-board list\|show\|post\|append`        | ローカルホワイトボード                                             |
 | `remote-board list\|show\|post\|append [--branch B]` | リモートホワイトボード（既定は Orphan ブランチ `remote-board`。書くたびにコミットして push。強制 push はしない） |
 | `orphan list` / `orphan show <branch> [path]` | Orphan ブランチの閲覧                                              |
-| `ui [--root DIR]`                             | ダッシュボード（デスクトップアプリ）を起動                         |
+| `ui [--root DIR]`                             | ダッシュボード（VS Code 拡張）を開く                               |
 
 作業主体は `human`・`claude-code`・`antigravity`・`copilot`・`cursor`・`custom:<名前>`（指定がなくブランチ名からも推測できなければ未指定。未指定の Worktree から CLI でホワイトボードに追記するときは `--author` で投稿者名を指定します）、状態は `active`・`review`・`blocked`・`idle` です。担当が未指定の Worktree で、作成場所（Antigravity の Worktree の保存先）やブランチ名から推測できるものは、画面のカードに提案が出てボタンで割り当てられます（`--json` では `suggestedAssignee`）。終了コードは、引数の誤り 2、未コミット変更・未取り込み・他者の使用中による停止 3、見つからない 4 です。
 
@@ -130,15 +141,15 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 
 | 目的                | コマンド                                                      |
 | :------------------ | :------------------------------------------------------------ |
-| 準備                | Rust（stable）・Node.js 22 以降を入れて `npm ci`              |
-| UI のビルド         | `npm run build`（Rust のビルドより先に行う）                  |
-| CLI・アプリのビルド | `cargo build --workspace`（リリース版は `--release`）         |
-| 型検査・静的解析    | `npm run typecheck`・`cargo clippy --workspace --all-targets` |
-| テスト（E2E 以外）  | `cargo test --workspace`                                      |
+| 準備                | Node.js 26 を入れて `npm ci`                                  |
+| ビルド              | `npm run build`（画面と、拡張・CLI のバンドル）               |
+| 型検査              | `npm run typecheck`                                           |
+| テスト（E2E 以外）  | `npm test`                                                    |
 | E2E                 | `npx playwright install chromium` の後 `npm run test:e2e`     |
-| アプリの開発起動    | `npm run tauri dev`（UI の変更を即時に反映）                  |
+| 配布ファイル        | `npm run package`（`.vsix` と CLI の zip）                    |
+| 拡張の開発起動      | VS Code で `code --extensionDevelopmentPath=<このフォルダ>`   |
 
-構成は Rust の共通コア（`crates/kumie-core`）、CLI（`crates/kumie-cli`）、Tauri v2 のデスクトップアプリ（`src-tauri`）、React と shadcn/ui の画面（`ui/`）です。仕様・設計は [doc/](doc/) にあります: [要求仕様](doc/1.SRS.md)、[アーキテクチャ](doc/2.ARCHITECTURE.md)、[テスト仕様](doc/4.test_spec/README.md)、[名称とコンセプト](doc/0.DTP/product-name-concept.md)。AI エージェントで作業する場合は、まず [AGENTS.md](AGENTS.md) と [AGENTS.repo.md](AGENTS.repo.md) を読んでください。
+構成は TypeScript の共通コア（`src/core`）、CLI（`src/cli`）、VS Code 拡張（`src/extension`）、React と shadcn/ui の画面（`ui/`）です。仕様・設計は [doc/](doc/) にあります: [要求仕様](doc/1.SRS.md)、[アーキテクチャ](doc/2.ARCHITECTURE.md)、[テスト仕様](doc/4.test_spec/README.md)、[名称とコンセプト](doc/0.DTP/product-name-concept.md)。AI エージェントで作業する場合は、まず [AGENTS.md](AGENTS.md) と [AGENTS.repo.md](AGENTS.repo.md) を読んでください。
 
 ## 既知の課題（MVP の対象外）
 

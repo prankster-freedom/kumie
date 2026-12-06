@@ -1,6 +1,6 @@
 ---
 title: Kumie — Git Worktree Orchestrator for Humans and AI Agents
-description: A standalone app that builds lightweight Git worktrees with bare repositories, partial clones and sparse checkout, and interlocks parallel work by humans and multiple AI agents through a CLI and a three-pane UI.
+description: A CLI and VS Code extension that builds lightweight Git worktrees with bare repositories, partial clones and sparse checkout, and interlocks parallel work by humans and multiple AI agents through a CLI and a three-pane UI.
 tags: ["Kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 ---
 
@@ -35,23 +35,34 @@ Kumie combines a single bare repository (`--bare`) as a core trunk with multiple
 
 - Windows 10 or 11 (x64)
 - Git 2.38 or later
-- Microsoft Edge WebView2 Runtime (included in Windows 11)
+- VS Code 1.95 or later (or a compatible editor such as Antigravity)
+- Node.js 22.18 or later, only if you use the CLI outside VS Code
 
-No Node.js or other runtime is needed.
+No executable (exe) is distributed, so that antivirus software does not flag an unsigned exe.
 
 ## Install
 
-Download `kumie-<version>-windows-x64.zip` from the [latest GitHub Release](https://github.com/prankster-freedom/kumie/releases/latest), extract it, and add the folder to `PATH`. Keep `kumie.exe` (CLI) and `kumie-app.exe` (desktop app) in the same folder.
+Download the files from the [latest GitHub Release](https://github.com/prankster-freedom/kumie/releases/latest).
+
+**VS Code extension** (dashboard and `kumie` in the integrated terminal): install `kumie-<version>.vsix`.
 
 ```powershell
-Expand-Archive .\kumie-<version>-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
+code --install-extension .\kumie-<version>.vsix
+```
+
+With the extension installed, `kumie` works in the VS Code integrated terminal (it runs on the runtime bundled with VS Code, so Node.js is not needed).
+
+**CLI only** (for terminals outside VS Code): extract `kumie-cli-<version>.zip` and add its `bin` folder to `PATH`.
+
+```powershell
+Expand-Archive .\kumie-cli-<version>.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
 ```
 
 ```powershell
-[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie", 'User')
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie\bin", 'User')
 ```
 
-Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` when the installation is complete.
+Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` when the installation is complete. If an older `kumie.exe` is on your `PATH`, remove that folder from `PATH`.
 
 ## Quick start
 
@@ -67,7 +78,7 @@ cd my-project; kumie add wt-web --sparse apps/web,packages/types --assignee clau
 kumie ui
 ```
 
-`kumie ui` opens the desktop app (`kumie-app.exe`). It does not listen on the network.
+`kumie ui` opens the dashboard in VS Code (same as "Kumie: ダッシュボードを開く" in the Command Palette). It does not listen on the network.
 
 Each worktree gets a `.kumie-context.md` (assignment, visible scope, whiteboard locations and commands). Tell your agent: "Read `.kumie-context.md` before you start and follow it." Inside a worktree, agents can run `kumie status set review --note "..."`, `kumie context`, `kumie local-board append <file> --text "..."` (this PC only) and `kumie remote-board append <file> --text "..."` (commits to the orphan branch `remote-board` and pushes it to origin, never force-pushing) without naming the worktree. `kumie board list|show` reads both whiteboards; to write, pick `local-board` or `remote-board`. If a worktree has no assignee (none given and none guessed from the branch name), `append` also needs `--author <name>`. When an unassigned worktree's assignee can be guessed from its location (where Antigravity creates worktrees) or its branch name, its card shows the suggestion with a button to assign it (`suggestedAssignee` in `--json` output).
 

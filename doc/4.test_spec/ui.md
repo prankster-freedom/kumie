@@ -10,8 +10,8 @@ tags: ["Kumie", "テスト仕様", "UI", "E2E"]
 
 ## 前提
 
-- テスト専用のプロジェクトを作り、E2E 専用の中継 `ipc_bridge`（`crates/kumie-core/examples/`）を起動して、ビルドした UI を Chromium（Playwright、1440×900）で開く。画面の読み込み前に、Tauri の IPC（`window.__TAURI_INTERNALS__.invoke`）を中継へ送る差し替えを入れる。画面のコードは配布物と同じで、IPC の先にあるコアも同じ（`kumie_core::ipc::dispatch`）。
-- **背景・根拠**: WebView2 を自動操作する E2E は Windows でしか動かず、手元の開発環境で確かめられない。画面と IPC の取り決めを中継で確かめ、ウィンドウの起動は CI のビルドと目視で補う。
+- テスト専用のプロジェクトを作り、E2E 専用の中継 `test/e2e/bridge.ts`（ビルドした `ui/dist` の配信と `POST /ipc`）を起動して、UI を Chromium（Playwright、1440×900）で開く。画面の読み込み前に、VS Code の Webview の API（`acquireVsCodeApi().postMessage`）を中継へ送る差し替え（`VSCODE_SHIM`）を入れる。画面のコードは配布物と同じで、IPC の先にあるコアも同じ（`dispatchSafe`）。
+- **背景・根拠**: VS Code の Webview を自動操作する E2E は重く、手元の開発環境で確かめにくい。画面と IPC の取り決めを中継で確かめ、VS Code の中での動作は `TC-EXT-001`（[cli-ipc.md](cli-ipc.md)）の目視で補う。
 - テストケースは記載の順に続けて実施する（前のケースで作った Worktree を使う）。
 - 画面写真は `work/test/ui/` に出す。見た目の最終確認はこの写真で行う。
 

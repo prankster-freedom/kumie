@@ -28,15 +28,15 @@
 
 ## 3. ローカル開発環境と検証
 
-- ビルド・検証のコマンド: `npm run build`（UI。Rust のビルドより先に行う）、`npm run typecheck`、`cargo test --workspace`（E2E 以外）、`cargo clippy --workspace --all-targets`、`npm run test:e2e`。部分実行・出力先・環境ごとの注意は [doc/4.test_spec/README.md](doc/4.test_spec/README.md)。
+- ビルド・検証のコマンド: `npm run build`（画面と、拡張・CLI のバンドル）、`npm run typecheck`、`npm test`（E2E 以外）、`npm run test:e2e`、`npm run package`（配布ファイル）。部分実行・出力先・環境ごとの注意は [doc/4.test_spec/README.md](doc/4.test_spec/README.md)。
 - ソースの構成と依存の向きは [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 2 章を正とし、ファイルを足したら同章を更新する。
 
 ## 4. 版番号とリリース（`release` スキルの具体値）
 
 配布形式・ワークフロー構成・必須チェック名は `release` スキルの「リリースの標準構成」に従う。本リポジトリの具体値は次のとおりで、手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)、版の埋め込み方と配布の設計は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 4 章を参照する。
 
-- 単位名は `kumie`。版管理ファイルは `Cargo.toml` の `[workspace.package] version`（`Cargo.lock` も追従）とし、`README.md`・`README.en.md` の Version 表記を合わせる。`package.json` は版を持たない。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
-- 配布ファイルは `kumie-<版>-windows-x64.zip`（Canary は `kumie-<版>-canary-windows-x64.zip`）。GitHub Release 以外（GitHub Pages・npm・crates.io 等）へは公開しない。
+- 単位名は `kumie`。版管理ファイルは `package.json` の `version`（`package-lock.json` も追従）とし、`README.md`・`README.en.md` の Version 表記を合わせる。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
+- 配布ファイルは VS Code 拡張 `kumie-<版>.vsix` と CLI `kumie-cli-<版>.zip`（Canary は `kumie-<版>-canary.vsix`・`kumie-cli-<版>-canary.zip`）。実行ファイル（exe）は配布しない（ウイルス対策ソフトの誤検知を避けるため。Issue #26）。GitHub Release 以外（VS Code Marketplace・Open VSX・npm 等）へは公開しない。
 
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 
@@ -47,15 +47,13 @@
 
 ## 6. 開発ツール
 
-本リポジトリの開発で PC に導入して使うツールは下表のとおり。npm の依存（Vite・Tauri CLI 等）は `package.json` と `package-lock.json` で管理するため載せない。
+本リポジトリの開発で PC に導入して使うツールは下表のとおり。npm の依存（Vite・rolldown・vsce 等）は `package.json` と `package-lock.json` で管理するため載せない。
 
 | ツール                        | 用途                                                       | 必要な版 |
 | :---------------------------- | :--------------------------------------------------------- | :------- |
 | Git                           | バージョン管理と worktree 操作（製品も `git` CLI を使う）  | 2.38 以降（SRS の NFR-001） |
 | Node.js・npm                  | UI のビルド、型検査、E2E、補助スクリプト                   | Node.js 26（CI と同じ）。npm は同梱版以上 |
-| Rust（rustup・cargo・clippy） | コア・CLI・デスクトップアプリのビルドとテスト              | stable（`Cargo.toml` の `rust-version` 以上） |
-| MSVC Build Tools・Windows SDK | Windows での Rust のリンク                                 | 指定なし |
-| WebView2 Runtime              | デスクトップアプリ（Tauri）の実行                          | 指定なし |
+| VS Code                       | 拡張の実行と手動確認（`--extensionDevelopmentPath`）       | 1.95 以降（`package.json` の `engines.vscode`） |
 | GitHub CLI（`gh`）            | PR・Issue・リリースの操作                                  | 指定なし |
 | uv                            | Python の導入と版の管理                                    | 指定なし |
 | Python                        | エージェントの作業用の補助（製品のビルド・テストには不要） | 指定なし（uv で導入する） |
