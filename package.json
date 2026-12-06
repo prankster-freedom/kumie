@@ -49,7 +49,8 @@
     "test": "node --test --test-timeout=120000 \"test/unit/*.test.ts\"",
     "pretest:e2e": "npm run build:ui",
     "test:e2e": "node --test --test-timeout=180000 \"test/e2e/*.test.ts\"",
-    "package": "npm run build && node tools/package.ts"
+    "package": "npm run build && node tools/package.ts",
+    "shot:readme": "npm run build:ui && node tools/readme-shot.ts"
   },
   "devDependencies": {
     "@radix-ui/react-checkbox": "^1.4.1",
