@@ -1,4 +1,14 @@
 {
   "version": 1,
-  "branches": {}
+  "branches": {
+    "feature/resolve-waning": [
+      {
+        "user": "prankster-freedom",
+        "host": "SEMS-DESKTOP-89",
+        "worktree": "wt-feature-resolve-waning",
+        "assignee": "claude-code",
+        "since": "2026-12-06T03:39:38.611Z"
+      }
+    ]
+  }
 }
