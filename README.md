@@ -15,7 +15,7 @@ tags: ["Kumie", "Git", "Worktree", "AI エージェント", "スパースチェ�
 Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分岐した複数の Worktree（枝）と、必要なディレクトリだけを切り出すスパースチェックアウトを、CLI と直感的な UI に統合します。「どの Worktree で・誰が・どのタスクを進めているか」を視覚的・論理的に整理された構造として 1 つの視界に収めます。
 
 <p align="center">
-  <img src="doc/images/readme/dashboard.png" alt="Kumie のダッシュボード（Worktree カード、Worktree に紐づいていないリモートブランチ、インスペクター）" width="90%">
+  <img src="doc/images/readme/dashboard.png" alt="Kumie のダッシュボード（木の枝でつながったリモートとローカルの作業環境のカード、光の線で結んだ 2 つのホワイトボード）" width="90%">
 </p>
 
 ## 特長

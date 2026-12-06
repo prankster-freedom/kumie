@@ -15,7 +15,7 @@ tags: ["Kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 Kumie combines a single bare repository (`--bare`) as a core trunk with multiple worktrees (branches) and sparse checkout of only the directories you need, in a CLI and a dashboard. See which worktree, which agent and which task at a glance in a clear, interlocking structure.
 
 <p align="center">
-  <img src="doc/images/readme/dashboard.png" alt="Kumie dashboard (worktree cards, remote branches without a worktree, inspector)" width="90%">
+  <img src="doc/images/readme/dashboard.png" alt="Kumie dashboard (remote and local workspace cards joined by tree branches, and two whiteboards linked by lines of light)" width="90%">
 </p>
 
 ## Features
