@@ -215,6 +215,27 @@ test("TC-IPC-009 ブランチ・使用中の記録・外部ツールで開く", 
   assert.equal(r.app, "claude");
   assert.ok(String(r.target).startsWith("claude://code/new?folder="));
   assert.equal(opened.length, 1);
+  // ツールを省くと、ホストのエディタで開く（カードのダブルクリック）。`newWindow` の既定は新しいウィンドウ
+  assert.equal(fail(c, "worktrees.open", { project: 1, name: "wt-login" }).code, ErrorCode.Unsupported, "ホストのエディタがない");
+  const hosted: Launch[] = [];
+  const hc: IpcContext = {
+    ...c,
+    opener: {
+      hostApp: "vscode",
+      plan: (app, folder, newWindow) => ({ kind: "host", app, folder, newWindow }),
+      open(l) {
+        hosted.push(l);
+      },
+      revealFolder() {},
+    },
+  };
+  assert.deepEqual(call(hc, "worktrees.open", { project: 1, name: "wt-login", newWindow: false }), { app: "vscode", target: "vscode.openFolder" });
+  call(hc, "worktrees.open", { project: 1, name: "wt-login" });
+  assert.deepEqual(
+    hosted.map((l) => l.kind === "host" && l.newWindow),
+    [false, true],
+  );
+  assert.equal(fail(hc, "worktrees.open", { project: 1, name: "wt-login", newWindow: "yes" }).code, ErrorCode.InvalidArgument);
   // 削除で自分の記録を消す
   call(c, "usage.use", { project: 1, branch: "claude/fix-login" });
   const removed = call(c, "worktrees.remove", { project: 1, name: "wt-login" });

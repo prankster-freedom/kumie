@@ -951,13 +951,17 @@ test("TC-WT-008 外部ツールで開く", () => {
   // エディタの API で開くホスト（拡張）は、PATH のコマンドがなくても開ける
   let hosted: Launch | undefined;
   const h = f.k.openIn("wt-web", "vscode", {
-    plan: (app, folder) => ({ kind: "host", app, folder }),
+    plan: (app, folder, newWindow) => ({ kind: "host", app, folder, newWindow }),
     open(x) {
       hosted = x;
     },
   });
   assert.equal(h.kind, "host");
   assert.deepEqual(hosted, h);
+  // 既定は新しいウィンドウ。指定すれば同じウィンドウで開く対象をホストに渡す
+  assert.ok(h.kind === "host" && h.newWindow);
+  const same = f.k.openIn("wt-web", "vscode", { plan: (app, folder, newWindow) => ({ kind: "host", app, folder, newWindow }), open() {} }, { newWindow: false });
+  assert.ok(same.kind === "host" && !same.newWindow);
   fs.rmSync(wt.path, { recursive: true, force: true });
   assert.equal(
     code(() => f.k.openIn("wt-web", "vscode", noop)),

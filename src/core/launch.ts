@@ -33,25 +33,34 @@ function command(app: App): string | undefined {
 
 /**
  * 開く対象。`program`: アプリの実行ファイルを、引数を付けて直接起動する。`url`: 既定の関連付けで開く。
- * `host`: 拡張が動いているエディタ自身の API で開く（拡張だけが使う）。`folder`: 開くフォルダ
+ * `host`: 拡張が動いているエディタ自身の API で開く（拡張だけが使う。`newWindow` が false ならダッシュボードと同じウィンドウで開く）。
+ * `folder`: 開くフォルダ
  */
 export type Launch =
   | { kind: "program"; app: App; program: string; args: string[]; folder: string }
   | { kind: "url"; app: App; url: string; folder: string }
-  | { kind: "host"; app: App; folder: string };
+  | { kind: "host"; app: App; folder: string; newWindow: boolean };
 
 /** 結果に載せる表記（実行ファイルのパス、URL、またはエディタの API の名前） */
 export function launchTarget(l: Launch): string {
   return l.kind === "program" ? l.program : l.kind === "url" ? l.url : "vscode.openFolder";
 }
 
+/** 開き方の指定 */
+export interface OpenOptions {
+  /** 新しいウィンドウで開く（既定）。false なら、エディタの API で開くときにダッシュボードと同じウィンドウで開く */
+  newWindow?: boolean;
+}
+
 /** 開く処理（ホストごとに差し替える） */
 export interface Opener {
+  /** ホスト自身のエディタ（ツールを指定せずに開くときに使う。拡張だけが持つ） */
+  hostApp?: App;
   /**
    * 開く対象を自分で決める（任意）。undefined を返すと既定の `plan` に任せる。
    * VS Code 拡張は、自分が動いているエディタで開くときに `host` を返し、PATH のコマンドを要らなくする
    */
-  plan?(app: App, folder: string): Launch | undefined;
+  plan?(app: App, folder: string, newWindow: boolean): Launch | undefined;
   /** 外部ツールで開く */
   open(l: Launch): void;
   /** フォルダをエクスプローラーで開く */
@@ -152,9 +161,10 @@ function openWithExplorer(target: string): void {
 }
 
 /** フォルダをツールで開く。`opener` で開く処理を差し替えられる（ホスト・テスト用） */
-export function openWith(app: App, folder: string, opener: Pick<Opener, "open" | "plan">): Launch {
+export function openWith(app: App, folder: string, opener: Pick<Opener, "open" | "plan">, opts: OpenOptions = {}): Launch {
   if (!isDir(folder)) throw KumieError.notFound(`フォルダがありません: ${folder}`);
-  const l = opener.plan?.(app, folder.replaceAll("/", "\\")) ?? plan(app, folder, process.env.PATH ?? process.env.Path);
+  const newWindow = opts.newWindow ?? true;
+  const l = opener.plan?.(app, folder.replaceAll("/", "\\"), newWindow) ?? plan(app, folder, process.env.PATH ?? process.env.Path);
   try {
     opener.open(l);
   } catch (e) {

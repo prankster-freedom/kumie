@@ -31,9 +31,10 @@ const ctx: IpcContext = {
   version: init.version,
   useGithub: githubEnabledByEnv(),
   opener: {
-    plan(app, folder): Launch | undefined {
+    hostApp: init.hostApp,
+    plan(app, folder, newWindow): Launch | undefined {
       // 自分が動いているエディタで開くときは、エディタの API で開く（PATH のコマンドは要らない）
-      return app === init.hostApp ? { kind: "host", app, folder } : undefined;
+      return app === init.hostApp ? { kind: "host", app, folder, newWindow } : undefined;
     },
     open(launch) {
       post({ type: "open", launch });
