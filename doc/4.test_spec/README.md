@@ -29,7 +29,8 @@ tags: ["Kumie", "テスト仕様", "E2E", "単体テスト"]
 - テスト名は TC ID で始める（例: `TC-SPC-003 新しいコーンの外の…`）。
 - テストはテスト専用の Git リポジトリを OS の一時ディレクトリ（`KUMIE_TEST_TMP` で変更可）に作り、`file://` でパーシャル・ベアクローンする。ネットワークと GitHub には接続しない（`KUMIE_NO_GITHUB=1` 相当）。
 - コアのテストは登録簿の場所（`KUMIE_HOME` 相当）や GitHub の使用有無を環境変数ではなく引数で渡す。CLI のテストは子プロセスの環境変数で渡す。並行の確かめ（`TC-AGT-002`・`TC-LCK-001`）は子プロセス（`test/unit/child.ts`）を並べて行う（コアが同期処理のため）。
-- E2E の画面写真は `work/test/ui/`（git 管理外）に出す。
+- E2E の画面写真は `work/test/ui/`（git 管理外）に出す。一時フォルダのパス（PC のユーザー名を含みうる）が写るため、README には流用しない。
+- README の画面写真（`doc/images/readme/dashboard.png`）は `npm run shot:readme`（`tools/readme-shot.ts`）で撮り直す。E2E と同じ中継でデモ用のプロジェクトを作り、カード 6 枚とホワイトボードのファイルを入れ、パスを隠してトーストが消えてから撮る。画面の見た目を変えたら撮り直し、README・README.en の alt が画面と合っているかも確かめる。
 - テストは開発用に Linux でも動くように書く（保証と CI の対象は Windows）。
 - CI（`.github/workflows/ci.yml`）では、必須チェック `test` が Windows で型検査・ビルド・全体・E2E・配布ファイルの作成を実行する（対象 OS が Windows のみのため。SRS 1.2）。
 - VS Code の中での動作（拡張の起動、Webview からの IPC、統合ターミナルの `kumie`）は自動テストの対象外とし、`TC-EXT-001`（[cli-ipc.md](cli-ipc.md)）として手で確かめる。
