@@ -67,6 +67,43 @@
   }
 }
 
+/*
+ * 光の線（DTP-UI-020〜022）: 淡い線の上を、光の粒が左右両方向へ常に流れる。
+ * どちらの向きの粒も線と見分けられるよう、同じ濃いシアンにして長さと速さを変える
+ * （淡い色の粒は線に埋もれて見えなかった。RGH-002 の所見）。周期は破線の長さの合計（104）にそろえる。
+ */
+.kumie-flow-base {
+  fill: none;
+  stroke: #a9e2f0;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.kumie-flow {
+  fill: none;
+  stroke: #0aa5c9;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.kumie-flow-ltr {
+  stroke-dasharray: 16 88;
+  animation: kumie-flow-ltr 2.4s linear infinite;
+}
+.kumie-flow-rtl {
+  stroke-dasharray: 9 95;
+  animation: kumie-flow-rtl 3.2s linear infinite;
+}
+@keyframes kumie-flow-ltr {
+  from { stroke-dashoffset: 104; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes kumie-flow-rtl {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 104; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kumie-flow { animation: none; }
+}
+
 /* 掲示板・Orphan の Markdown プレビュー */
 .md {
   line-height: 1.7;

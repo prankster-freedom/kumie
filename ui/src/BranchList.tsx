@@ -1,4 +1,4 @@
-import { ArrowDownToLine, LoaderCircle, Trash2 } from 'lucide-react';
+import { ArrowDownToLine, GitBranch, LoaderCircle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { IpcError, api, type BranchWork } from './api';
 import { Badge } from './components/ui/badge';
@@ -7,9 +7,9 @@ import { Card } from './components/ui/card';
 import { Checkbox } from './components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
 import { cn } from './lib/utils';
-import { AgentBadge, SectionTitle, UsageBadge, splitUsage, timeAgo, type UsageMe } from './util';
+import { AgentBadge, UsageBadge, splitUsage, timeAgo, type UsageMe } from './util';
 
-// 中央の節「Worktree に紐づいていないブランチ」（FR-050・FR-060〜062）。
+// リモートの作業環境: Worktree に紐づいていないブランチのカード（FR-050・FR-060〜062）。
 
 /** 進み・遅れの表示。分岐していれば「分岐」 */
 export function AheadBehind({ ahead, behind }: { ahead: number | null; behind: number | null }) {
@@ -73,39 +73,45 @@ export function BranchSection({
 }) {
   const [deleting, setDeleting] = useState<BranchWork | null>(null);
   return (
-    <section className="mt-8" data-testid="branch-section">
-      <SectionTitle className="px-0">Worktree に紐づいていないブランチ</SectionTitle>
-      <Card className="divide-y border-dashed shadow-none">
+    <>
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="branch-list">
         {branches.map((b) => (
-          <div key={b.branch} className="flex items-center gap-3 px-3 py-2 text-sm" data-testid="branch-row">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 truncate font-mono" data-testid="branch-name">
-                  {b.branch}
-                </span>
-                {b.local && <Badge className="shrink-0 text-[11px] font-normal">ローカル</Badge>}
-                {b.remote && <Badge className="shrink-0 text-[11px] font-normal">リモート</Badge>}
-                <AheadBehind ahead={b.ahead} behind={b.behind} />
+          <Card
+            key={b.branch}
+            className="relative z-[2] flex min-w-0 flex-col gap-2 p-3.5 text-sm"
+            data-testid="branch-row"
+            data-art-card="remote"
+            data-art-key={b.branch}
+          >
+            <div className="flex min-w-0 items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1 truncate font-mono text-sm font-semibold" data-testid="branch-name">
+                <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+                {b.branch}
               </div>
-              <div className="flex min-w-0 items-center gap-3">
-                <UsageBadge records={b.usage} me={me} local={false} />
-                <span className="hidden min-w-0 truncate text-xs text-muted-foreground lg:block">{b.subject}</span>
-              </div>
+              <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(b.lastCommitAt)}</span>
             </div>
-            {b.agent && (
-              <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                推測
-                <AgentBadge id={b.agent} />
-              </span>
-            )}
-            <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(b.lastCommitAt)}</span>
-            {b.local && b.remote && canPull(b.ahead, b.behind) && <PullButton project={project} branch={b.branch} onDone={onChanged} toast={toast} />}
-            <Button size="icon" variant="ghost" className="size-7 shrink-0 text-destructive hover:text-destructive" aria-label={`${b.branch} を削除`} data-testid={`delete-${b.branch}`} onClick={() => setDeleting(b)}>
-              <Trash2 />
-            </Button>
-          </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {b.local && <Badge className="text-[11px] font-normal">ローカル</Badge>}
+              {b.remote && <Badge className="text-[11px] font-normal">リモート</Badge>}
+              <AheadBehind ahead={b.ahead} behind={b.behind} />
+              {b.agent && (
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  推測
+                  <AgentBadge id={b.agent} />
+                </span>
+              )}
+            </div>
+            <UsageBadge records={b.usage} me={me} local={false} />
+            {b.subject && <p className="line-clamp-1 text-xs text-muted-foreground">{b.subject}</p>}
+            <div className="mt-auto flex items-center justify-end gap-1.5 border-t pt-2">
+              {b.local && b.remote && canPull(b.ahead, b.behind) && <PullButton project={project} branch={b.branch} onDone={onChanged} toast={toast} />}
+              <Button size="icon" variant="ghost" className="size-7 shrink-0 text-destructive hover:text-destructive" aria-label={`${b.branch} を削除`} data-testid={`delete-${b.branch}`} onClick={() => setDeleting(b)}>
+                <Trash2 />
+              </Button>
+            </div>
+          </Card>
         ))}
-      </Card>
+      </div>
       {deleting && (
         <DeleteBranchDialog
           key={deleting.branch}
@@ -120,7 +126,7 @@ export function BranchSection({
           toast={toast}
         />
       )}
-    </section>
+    </>
   );
 }
 

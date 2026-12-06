@@ -26,6 +26,21 @@ export function DialogContent({ className, children, ...props }: ComponentProps<
   );
 }
 
+/** 右から重ねて開く引き出し（Worktree の詳細。FR-050） */
+export function SheetContent({ className, children, ...props }: ComponentProps<typeof DialogPrimitive.Content>) {
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-slate-950/25" />
+      <DialogPrimitive.Content
+        className={cn('fixed inset-y-0 right-0 z-50 flex w-[min(480px,100vw)] flex-col border-l bg-background shadow-2xl focus:outline-none', className)}
+        {...props}
+      >
+        {children}
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  );
+}
+
 export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('flex flex-col gap-1 border-b px-5 py-4 pr-10', className)} {...props} />;
 }

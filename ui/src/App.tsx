@@ -1,17 +1,21 @@
-import { ArrowLeft, CloudUpload, GitBranch, GitFork, MessagesSquare, Plus, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { api, type BoardSource, type BranchWork, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
+import { ArrowLeft, GitBranch, Plus, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { api, type BranchWork, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
+import { BoardPanel } from './BoardPanel';
 import { BranchSection } from './BranchList';
+import { BranchTree } from './BranchTree';
 import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
-import { Input } from './components/ui/input';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
+import { Input, NativeSelect } from './components/ui/input';
 import { Inspector, type Tab } from './Inspector';
 import { cn } from './lib/utils';
 import { Wizard } from './Wizard';
-import { AgentBadge, Markdown, SectionTitle, StatusDot, UsageBadge, agentOf, timeAgo } from './util';
+import { AgentBadge, Markdown, StatusDot, UsageBadge, agentOf, timeAgo } from './util';
 
-// 3 ペインのダッシュボード（FR-050）。
+// ダッシュボード（FR-050）。上部・リモートとローカルの作業環境・2 つのホワイトボード・詳細の引き出し。
+// 配置と装飾は doc/0.DTP/features/dashboard-layout.md（DTP-UI-*）による。
 
 type Filter = 'all' | 'human' | 'claude-code' | 'antigravity' | 'copilot' | 'remote';
 const FILTERS: [Filter, string][] = [
@@ -35,8 +39,9 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [tab, setTab] = useState<Tab>('sparse');
-  const [boardSource, setBoardSource] = useState<BoardSource>('local');
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [view, setView] = useState<'worktrees' | 'orphans'>('worktrees');
+  const stage = useRef<HTMLDivElement>(null);
   const [wizard, setWizard] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -104,104 +109,128 @@ export function App() {
   const current = worktrees.find((w) => w.name === selected) ?? null;
   const me = usage?.me ?? null;
   const usageOf = (branch: string | null) => (branch ? usage?.branches[branch] : undefined);
+  // 開いていた Worktree が消えたら（削除・外での削除）、引き出しを閉じた状態に戻す。
+  // 次に作った Worktree を選んだときに、押していないのに開かないようにするため
+  const hasCurrent = current !== null;
+  useEffect(() => {
+    if (!hasCurrent) setInspectorOpen(false);
+  }, [hasCurrent]);
+  const fetchRemote = async () => {
+    if (project === null) return;
+    try {
+      await api.fetch(project);
+      toast('フェッチしました');
+      reload();
+    } catch (e) {
+      toast(`フェッチできません: ${(e as Error).message}`);
+    }
+  };
 
   return (
-    <div className="grid h-full grid-cols-[240px_minmax(0,1fr)_minmax(360px,440px)]">
-      <Sidebar
+    <div className="flex h-full min-h-0 flex-col">
+      <TopBar
         projects={projects}
         project={project}
+        info={info}
         version={version}
         setProject={(id) => {
           setProject(id);
           setSelected(null);
+          setInspectorOpen(false);
           setView('worktrees');
         }}
         setProjects={setProjects}
         filter={filter}
         setFilter={setFilter}
-        openBoard={(s) => {
-          setBoardSource(s);
-          setTab('board');
-        }}
-        openOrphans={() => setView('orphans')}
         toast={toast}
       />
-      <main className="flex min-h-0 min-w-0 flex-col bg-muted/40">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/30">
         {project === null ? (
           <EmptyState error={loadError} />
         ) : view === 'orphans' ? (
           <OrphanView project={project} onBack={() => setView('worktrees')} />
         ) : (
-          <>
-            <header className="flex items-center justify-between gap-3 border-b bg-background px-6 py-3">
-              <div className="min-w-0">
-                <h1 className="truncate text-base font-semibold text-primary" data-testid="project-title">
-                  {projects.find((p) => p.id === project)?.name}
-                </h1>
-                <p className="truncate font-mono text-xs text-muted-foreground">{info?.remoteUrl ?? info?.root ?? ''}</p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button
-                  variant="outline"
-                  onClick={async () => {
-                    try {
-                      await api.fetch(project);
-                      toast('フェッチしました');
-                      reload();
-                    } catch (e) {
-                      toast(`フェッチできません: ${(e as Error).message}`);
-                    }
-                  }}
-                >
-                  <RefreshCw />
-                  Fetch
-                </Button>
-                <Button onClick={() => setWizard(true)} data-testid="new-worktree">
-                  <Plus />
-                  New Worktree
-                </Button>
-              </div>
-            </header>
-            <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
-              {loadError && (
-                <Alert variant="error" className="mb-3">
-                  {loadError}
-                </Alert>
-              )}
-              <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]" data-testid="worktree-list">
-                {shown.map((w) => (
-                  <div key={w.path} className="flex min-w-0 flex-col">
-                    <WorktreeCard wt={w} active={w.name === selected} onClick={() => setSelected(w.name)} usage={<UsageBadge records={usageOf(w.branch)} me={me} local />} />
-                    {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
-                  </div>
+          <div className="min-h-0 flex-1 overflow-auto">
+            {/* 版面（DTP-UI-002〜004）: 主幹 | 作業環境（リモート・帯・ローカル） | 光の線 | ホワイトボード */}
+            <div
+              ref={stage}
+              className="relative grid min-w-[880px] grid-cols-[52px_minmax(0,1fr)_56px_minmax(300px,380px)] grid-rows-[auto_56px_auto] content-start px-4 pb-8 pt-4"
+              data-testid="stage"
+            >
+              <BranchTree container={stage} />
+              <div className="col-start-1 row-span-3 row-start-1" data-art="trunk" />
+              <section className="relative z-[1] col-start-2 row-start-1 flex min-w-0 flex-col rounded-xl border bg-transparent p-3.5" data-art="remote" data-testid="remote-envs">
+                <EnvHeading title="リモートの作業環境" sub="この PC に Worktree がないブランチ">
+                  <Button variant="outline" size="sm" onClick={fetchRemote}>
+                    <RefreshCw />
+                    Fetch
+                  </Button>
+                </EnvHeading>
+                {shownBranches.length > 0 ? (
+                  <BranchSection project={project} branches={shownBranches} me={me} onChanged={reload} toast={toast} />
+                ) : (
+                  <Placeholder>表示するブランチはありません。</Placeholder>
+                )}
+              </section>
+              <div className="col-start-2 row-start-2" data-art="band" />
+              <section className="relative z-[1] col-start-2 row-start-3 flex min-w-0 flex-col rounded-xl border bg-transparent p-3.5" data-art="local" data-testid="local-envs">
+                <EnvHeading title="ローカルの作業環境" sub="この PC の Worktree">
+                  <Button size="sm" onClick={() => setWizard(true)} data-testid="new-worktree">
+                    <Plus />
+                    New Worktree
+                  </Button>
+                </EnvHeading>
+                {loadError && (
+                  <Alert variant="error" className="relative z-[2] mb-3">
+                    {loadError}
+                  </Alert>
+                )}
+                <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="worktree-list">
+                  {shown.map((w) => (
+                    <div key={w.path} className="relative z-[2] flex min-w-0 flex-col" data-art-card="local" data-art-key={w.name}>
+                      <WorktreeCard
+                        wt={w}
+                        active={w.name === selected}
+                        onClick={() => {
+                          setSelected(w.name);
+                          setInspectorOpen(true);
+                        }}
+                        usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
+                      />
+                      {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
+                    </div>
+                  ))}
+                </div>
+                {shown.length === 0 && <Placeholder>表示する Worktree はありません。「New Worktree」で作成します。</Placeholder>}
+                {usage?.warnings?.map((w) => (
+                  <Alert key={w} className="relative z-[2] mt-3">
+                    {w}
+                  </Alert>
                 ))}
-              </div>
-              {shown.length === 0 && <p className="text-sm text-muted-foreground">表示する Worktree はありません。「New Worktree」で作成します。</p>}
-              {usage?.warnings?.map((w) => (
-                <Alert key={w} className="mt-3">
-                  {w}
-                </Alert>
-              ))}
-              {shownBranches.length > 0 && <BranchSection project={project} branches={shownBranches} me={me} onChanged={reload} toast={toast} />}
+              </section>
+              <aside className="relative z-[1] col-start-4 row-start-1 self-start rounded-xl border bg-background p-3.5 shadow-sm" data-art="remote-board" data-testid="board-remote">
+                <BoardPanel project={project} worktree={current?.name} source="remote" onOpenOrphans={() => setView('orphans')} toast={toast} />
+              </aside>
+              <aside className="relative z-[1] col-start-4 row-start-3 self-start rounded-xl border bg-background p-3.5 shadow-sm" data-art="local-board" data-testid="board-local">
+                <BoardPanel project={project} worktree={current?.name} source="local" toast={toast} />
+              </aside>
             </div>
-          </>
+          </div>
         )}
       </main>
-      {project !== null ? (
+      {project !== null && (
         <Inspector
           project={project}
           wt={current}
+          open={inspectorOpen}
+          onOpenChange={setInspectorOpen}
           usage={usageOf(current?.branch ?? null)}
           me={me}
           tab={tab}
           setTab={setTab}
-          boardSource={boardSource}
-          setBoardSource={setBoardSource}
           onChanged={onChanged}
           toast={toast}
         />
-      ) : (
-        <aside className="border-l bg-background" />
       )}
       {wizard && project !== null && (
         <Wizard
@@ -308,16 +337,33 @@ function AssigneeSuggestion({ name, agent, onAssign }: { name: string; agent: st
   );
 }
 
-function Sidebar(props: {
+/** 作業環境の欄の見出し（枝が透けて見えるので、文字の後ろだけ白地にする） */
+function EnvHeading({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+  return (
+    <div className="relative z-[2] mb-3 flex flex-wrap items-center gap-2">
+      <h2 className="rounded bg-background px-1 text-sm font-semibold text-primary">{title}</h2>
+      <span className="rounded bg-background px-1 text-xs text-muted-foreground">{sub}</span>
+      <span className="ml-auto flex gap-2">{children}</span>
+    </div>
+  );
+}
+
+function Placeholder({ children }: { children: ReactNode }) {
+  return <p className="relative z-[2] self-start rounded bg-background px-1 text-sm text-muted-foreground">{children}</p>;
+}
+
+const ADD_PROJECT = '__add';
+
+/** 上部（DTP-UI-001）: ロゴ、プロジェクトの切り替え、作業主体のフィルター、版の表記 */
+function TopBar(props: {
   projects: ProjectEntry[];
   project: number | null;
+  info: ProjectInfo | null;
   version: string;
   setProject: (id: number) => void;
   setProjects: (p: ProjectEntry[]) => void;
   filter: Filter;
   setFilter: (f: Filter) => void;
-  openBoard: (source: BoardSource) => void;
-  openOrphans: () => void;
   toast: (m: string) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -341,83 +387,72 @@ function Sidebar(props: {
       setBusy(false);
     }
   };
-  const item = (active: boolean) => cn('w-full truncate rounded-md px-2 py-1.5 text-left text-sm transition-colors', active ? 'bg-accent font-medium text-accent-foreground' : 'text-foreground hover:bg-muted');
   return (
-    <nav className="flex min-h-0 flex-col gap-6 overflow-auto border-r bg-sidebar px-3 py-4">
-      <div className="flex items-center gap-2 px-2">
+    <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background px-4 py-2.5">
+      <div className="flex items-center gap-2">
         <img src="./favicon.svg" alt="" className="size-7" />
         <span className="text-lg font-semibold tracking-wide text-primary">Kumie</span>
       </div>
-      <section>
-        <SectionTitle>Repositories</SectionTitle>
-        <ul className="grid gap-0.5" data-testid="project-list">
+      <div className="flex min-w-0 items-center gap-2">
+        <NativeSelect
+          aria-label="プロジェクトの切り替え"
+          className="h-8 w-56 text-sm"
+          value={props.project ?? ''}
+          onChange={(e) => (e.target.value === ADD_PROJECT ? setAdding(true) : props.setProject(Number(e.target.value)))}
+          data-testid="project-select"
+        >
+          {props.project === null && <option value="">プロジェクトを選択</option>}
           {props.projects.map((p) => (
-            <li key={p.id}>
-              <button type="button" disabled={!p.exists} onClick={() => props.setProject(p.id)} title={p.root} className={cn(item(props.project === p.id), 'disabled:opacity-40')}>
-                {p.name}
-              </button>
-            </li>
+            <option key={p.id} value={p.id} disabled={!p.exists} title={p.root}>
+              {p.name}
+            </option>
           ))}
-        </ul>
-        {adding ? (
-          <div className="mt-2 grid gap-1.5 px-1">
-            <Input placeholder="プロジェクトのフォルダ（絶対パス）" value={dir} onChange={(e) => setDir(e.target.value)} />
-            <Input placeholder="クローンする URL（既存なら空）" value={url} onChange={(e) => setUrl(e.target.value)} />
-            <div className="flex gap-1.5">
-              <Button size="sm" disabled={busy || !dir.trim()} onClick={add}>
-                {busy ? '処理中…' : '追加'}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
-                やめる
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button variant="link" size="sm" className="mt-1 h-7 px-2 text-xs" onClick={() => setAdding(true)}>
-            <Plus />
-            リポジトリを追加
-          </Button>
-        )}
-      </section>
-      <section>
-        <SectionTitle>Filter</SectionTitle>
-        <ul className="grid gap-0.5">
-          {FILTERS.map(([id, label]) => (
-            <li key={id}>
-              <button type="button" onClick={() => props.setFilter(id)} className={item(props.filter === id)} data-testid={`filter-${id}`}>
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section>
-        <SectionTitle>Shared Airspace</SectionTitle>
-        <ul className="grid gap-0.5">
-          <li>
-            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={() => props.openBoard('local')} data-testid="open-board-local">
-              <MessagesSquare className="size-4 text-accent-foreground" />
-              ローカルホワイトボード
-            </button>
-          </li>
-          <li>
-            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={() => props.openBoard('remote')} data-testid="open-board-remote">
-              <CloudUpload className="size-4 text-accent-foreground" />
-              リモートホワイトボード
-            </button>
-          </li>
-          <li>
-            <button type="button" className={cn(item(false), 'flex items-center gap-2')} onClick={props.openOrphans} data-testid="open-orphans">
-              <GitFork className="size-4 text-accent-foreground" />
-              Orphan ブランチ
-            </button>
-          </li>
-        </ul>
-      </section>
-      <p className="mt-auto px-2 font-mono text-[11px] text-muted-foreground" data-testid="app-version">
+          <option value={ADD_PROJECT}>＋ リポジトリを追加…</option>
+        </NativeSelect>
+        <span className="hidden max-w-72 truncate font-mono text-xs text-muted-foreground xl:inline" data-testid="project-root">
+          {props.info?.remoteUrl ?? props.info?.root ?? ''}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1" role="group" aria-label="作業主体のフィルター">
+        {FILTERS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={props.filter === id}
+            onClick={() => props.setFilter(id)}
+            className={cn(
+              'rounded-full border px-3 py-0.5 text-xs font-medium transition-colors',
+              props.filter === id ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-foreground hover:bg-muted',
+            )}
+            data-testid={`filter-${id}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="ml-auto font-mono text-[11px] text-muted-foreground" data-testid="app-version">
         Kumie {props.version}
       </p>
-    </nav>
+      <Dialog open={adding} onOpenChange={(open) => !busy && setAdding(open)}>
+        <DialogContent className="max-w-md" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>リポジトリを追加</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-2 px-5 py-4">
+            <Input placeholder="プロジェクトのフォルダ（絶対パス）" value={dir} onChange={(e) => setDir(e.target.value)} />
+            <Input placeholder="クローンする URL（既存なら空）" value={url} onChange={(e) => setUrl(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setAdding(false)}>
+              やめる
+            </Button>
+            <Button disabled={busy || !dir.trim()} onClick={add}>
+              {busy ? '処理中…' : '追加'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </header>
   );
 }
 
@@ -431,7 +466,7 @@ function EmptyState({ error }: { error: string }) {
       )}
       <p className="mb-2 text-lg font-medium text-foreground">プロジェクトがありません</p>
       <p className="text-sm">
-        左の「リポジトリを追加」から URL を指定するか、ターミナルで <code className="rounded bg-muted px-1 font-mono text-accent-foreground">kumie init &lt;url&gt;</code> を実行してください。
+        上部のプロジェクトの切り替えにある「リポジトリを追加」から URL を指定するか、ターミナルで <code className="rounded bg-muted px-1 font-mono text-accent-foreground">kumie init &lt;url&gt;</code> を実行してください。
       </p>
     </div>
   );

@@ -73,12 +73,14 @@ describe('UI（E2E）', () => {
     await f?.close();
   });
 
-  test('TC-UI-001 3 ペインが表示され、文字が背景と見分けられる', async () => {
-    await page.getByTestId('project-title').filter({ hasText: 'proj' }).waitFor();
-    for (const id of ['project-list', 'new-worktree', 'inspector']) assert.ok(await page.getByTestId(id).isVisible(), id);
-    await assertReadable(page, '[data-testid="project-title"]');
+  test('TC-UI-001 上部・2 つの作業環境・2 つのホワイトボードが表示され、文字が背景と見分けられる', async () => {
+    await page.getByTestId('project-select').locator('option:checked', { hasText: 'proj' }).waitFor({ state: 'attached' });
+    for (const id of ['project-select', 'remote-envs', 'local-envs', 'new-worktree', 'board-remote', 'board-local']) assert.ok(await page.getByTestId(id).isVisible(), id);
+    assert.equal(await page.getByTestId('inspector').count(), 0, '詳細の引き出しはカードを押すまで開かない');
     await assertReadable(page, '[data-testid="filter-all"]');
     await assertReadable(page, '[data-testid="filter-copilot"]');
+    await assertReadable(page, '[data-testid="remote-envs"] h2');
+    await assertReadable(page, '[data-testid="local-envs"] h2');
     await page.screenshot({ path: join(SHOTS, '01-empty.png') });
   });
 
@@ -147,8 +149,45 @@ describe('UI（E2E）', () => {
     assert.equal(show('wt-ui').branch, 'feat/ui');
   });
 
+  test('TC-UI-016 組み枝が各カードへ伸び、光の線が左右に流れる', async () => {
+    const tree = page.getByTestId('branch-tree');
+    // カードの増減に合わせて描き直す: 細い枝はカード 1 枚に 1 本
+    await page.waitForFunction(() => {
+      const keys = [...document.querySelectorAll('[data-art-card]')].map((n) => `${n.getAttribute('data-art-card')}:${n.getAttribute('data-art-key')}`).sort();
+      const drawn = [...document.querySelectorAll('[data-testid="branch-tree"] [data-part="thin"]')].map((n) => n.getAttribute('data-card')).sort();
+      return keys.length > 0 && JSON.stringify(keys) === JSON.stringify(drawn);
+    });
+    assert.ok((await tree.locator('[data-card="local:wt-ui"]').count()) === 1, 'ローカルのカードへの枝');
+    assert.ok((await tree.locator('[data-card^="remote:"]').count()) >= 1, 'リモートのカードへの枝');
+    assert.equal(await tree.locator('[data-part="trunk"]').count(), 1);
+    assert.equal(await tree.locator('[data-part="band"]').count(), 1);
+    // 光の線は 3 本（リモート同士・ローカル同士・ローカルとリモートホワイトボード）で、両方向に動く
+    const flows = await tree.locator('[data-part="flow"]').evaluateAll((gs) =>
+      gs.map((g) => ({
+        name: g.getAttribute('data-flow'),
+        anim: [...g.querySelectorAll('.kumie-flow')].map((p) => getComputedStyle(p).animationName),
+      })),
+    );
+    assert.deepEqual(flows.map((x) => x.name).sort(), ['cross', 'local', 'remote']);
+    for (const x of flows) assert.deepEqual(x.anim, ['kumie-flow-ltr', 'kumie-flow-rtl'], `${x.name} の光`);
+    // 装飾はカードの後ろにある（カードの中央を指すとカードが返る）
+    assert.ok(
+      await page.getByTestId('card-wt-ui').evaluate((card) => {
+        const r = card.getBoundingClientRect();
+        return card.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }),
+    );
+    await page.getByTestId('toast').waitFor({ state: 'detached' });
+    await page.screenshot({ path: join(SHOTS, '00-layout.png') });
+    // 動きを減らす設定では光を止める
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.deepEqual(await tree.locator('.kumie-flow').evaluateAll((ps) => [...new Set(ps.map((p) => getComputedStyle(p).animationName))]), ['none']);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  });
+
   test('TC-UI-003 スパースの Apply と、未コミット変更の警告から退避して適用', async () => {
     await page.getByTestId('card-wt-ui').click();
+    await page.getByTestId('inspector-title').filter({ hasText: 'wt-ui' }).waitFor();
     await page.getByTestId('tab-sparse').click();
     await page.getByTestId('tree-check-packages').check();
     await page.getByTestId('apply-sparse').click();
@@ -178,6 +217,9 @@ describe('UI（E2E）', () => {
     f.cli(join(f.root, 'worktrees', 'wt-ui', 'apps', 'web'), 'status', 'set', 'blocked');
     await page.getByTestId('card-wt-ui').getByText('Blocked').waitFor({ timeout: 12_000 });
     await page.waitForFunction(() => (document.querySelector('[data-testid="meta-status"]') as HTMLSelectElement | null)?.value === 'blocked');
+    await page.screenshot({ path: join(SHOTS, '04-inspector.png') });
+    await page.getByTestId('inspector-close').click();
+    await page.getByTestId('inspector').waitFor({ state: 'detached' });
     await page.getByTestId('filter-copilot').click();
     await page.getByTestId('card-wt-ui').waitFor({ state: 'detached' });
     await page.getByTestId('filter-claude-code').click();
@@ -188,21 +230,22 @@ describe('UI（E2E）', () => {
 
   test('TC-UI-005 ローカルホワイトボードの作成・追記・プレビューと、危険な HTML の無害化', async () => {
     writeFileSync(join(f.root, '.shared-board', 'xss.md'), '# XSS\n\n<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>\n');
-    await page.getByTestId('open-board-local').click();
-    await page.getByTestId('board-new-name').fill('handoff');
-    await page.getByTestId('board-create').click();
-    await page.getByTestId('board-files').getByText('handoff.md').waitFor();
-    await page.getByTestId('board-draft').fill('**次は API**');
-    await page.getByTestId('board-append').click();
-    await page.getByTestId('board-preview').locator('strong', { hasText: '次は API' }).waitFor();
+    // ローカルホワイトボードはローカルの作業環境の横に常にある。投稿者には最後に選んだ Worktree を添える
+    const board = page.getByTestId('board-local');
+    await board.getByRole('heading', { name: 'ローカルホワイトボード' }).waitFor();
+    await board.getByTestId('board-new-name').fill('handoff');
+    await board.getByTestId('board-create').click();
+    await board.getByTestId('board-files').getByText('handoff.md').waitFor();
+    await board.getByTestId('board-draft').fill('**次は API**');
+    await board.getByTestId('board-append').click();
+    await board.getByTestId('board-preview').locator('strong', { hasText: '次は API' }).waitFor();
     assert.match(f.cli(f.root, 'local-board', 'show', 'handoff.md'), /human @ wt-ui\n\n\*\*次は API\*\*/);
-    await page.getByTestId('board-panel').getByRole('heading', { name: 'ローカルホワイトボード' }).waitFor();
-    await page.getByTestId('board-files').getByText('xss.md').click();
-    await page.getByTestId('board-preview').locator('h1', { hasText: 'XSS' }).waitFor();
+    await board.getByTestId('board-files').getByText('xss.md').click();
+    await board.getByTestId('board-preview').locator('h1', { hasText: 'XSS' }).waitFor();
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), undefined);
-    assert.equal(await page.getByTestId('board-preview').locator('script, img, [onerror]').count(), 0);
-    assert.match((await page.getByTestId('board-preview').textContent()) ?? '', /<img src=x onerror=/, '生の HTML は文字として表示する');
+    assert.equal(await board.getByTestId('board-preview').locator('script, img, [onerror]').count(), 0);
+    assert.match((await board.getByTestId('board-preview').textContent()) ?? '', /<img src=x onerror=/, '生の HTML は文字として表示する');
     await page.screenshot({ path: join(SHOTS, '05-board.png') });
   });
 
@@ -210,7 +253,7 @@ describe('UI（E2E）', () => {
     const dir = join(f.root, '.shared-board');
     renameSync(dir, `${dir}.bak`);
     try {
-      await page.getByTestId('board-open-folder').click();
+      await page.getByTestId('board-local').getByTestId('board-open-folder').click();
       await page.getByText('ローカルホワイトボードは未作成です').waitFor();
       assert.equal(existsSync(dir), false, '作成しない');
     } finally {
@@ -218,38 +261,37 @@ describe('UI（E2E）', () => {
     }
   });
 
-  test('TC-UI-014 リモートホワイトボードに切り替えて作成・追記し、ローカルと取り違えない', async () => {
-    const panel = page.getByTestId('board-panel');
-    await page.getByTestId('open-board-remote').click();
-    await panel.getByRole('heading', { name: 'リモートホワイトボード' }).waitFor();
-    assert.equal(await panel.getAttribute('data-source'), 'remote');
-    assert.equal(await page.getByTestId('board-source-remote').getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.getByTestId('board-branch').inputValue(), 'remote-board');
-    await page.getByTestId('board-empty').getByText('remote-board はまだありません').waitFor();
-    await page.getByTestId('board-new-name').fill('remote-plan');
-    await page.getByTestId('board-create').click();
-    await page.getByTestId('board-files').getByText('remote-plan.md').waitFor();
-    await page.getByTestId('board-draft').fill('**push 済み**');
-    await page.getByTestId('board-append').click();
-    await page.getByTestId('board-preview').locator('strong', { hasText: 'push 済み' }).waitFor();
+  test('TC-UI-014 リモートホワイトボードの欄で作成・追記し、ローカルと取り違えない', async () => {
+    const remote = page.getByTestId('board-remote');
+    await remote.getByRole('heading', { name: 'リモートホワイトボード' }).waitFor();
+    assert.equal(await remote.getByTestId('board-panel').getAttribute('data-source'), 'remote');
+    assert.equal(await remote.getByTestId('board-branch').inputValue(), 'remote-board');
+    assert.match((await remote.getByTestId('board-where').textContent()) ?? '', /origin \/ remote-board/);
+    await remote.getByTestId('board-empty').getByText('remote-board はまだありません').waitFor();
+    await remote.getByTestId('board-new-name').fill('remote-plan');
+    await remote.getByTestId('board-create').click();
+    await remote.getByTestId('board-files').getByText('remote-plan.md').waitFor();
+    await remote.getByTestId('board-draft').fill('**push 済み**');
+    await remote.getByTestId('board-append').click();
+    await remote.getByTestId('board-preview').locator('strong', { hasText: 'push 済み' }).waitFor();
     // origin に push されている（CLI は origin から取得し直して読む）
     assert.match(f.cli(f.root, 'remote-board', 'show', 'remote-plan.md'), /human @ wt-ui\n\n\*\*push 済み\*\*/);
     await page.screenshot({ path: join(SHOTS, '07-remote-board.png') });
     // 別の Orphan ブランチも選べる
-    await page.getByTestId('board-branch').selectOption('agent-board');
-    await page.getByTestId('board-files').getByText('notes.md').click();
-    await page.getByTestId('board-preview').getByText('hello from orphan').waitFor();
-    // ローカルに戻すと、ローカルのファイルだけが見える
-    await page.getByTestId('board-source-local').click();
-    await panel.getByRole('heading', { name: 'ローカルホワイトボード' }).waitFor();
-    await page.getByTestId('board-files').getByText('handoff.md').waitFor();
-    assert.equal(await page.getByTestId('board-files').getByText('remote-plan.md').count(), 0);
+    await remote.getByTestId('board-branch').selectOption('agent-board');
+    await remote.getByTestId('board-files').getByText('notes.md').click();
+    await remote.getByTestId('board-preview').getByText('hello from orphan').waitFor();
+    // ローカルの欄にはローカルのファイルだけが見え、ローカルには書かれていない
+    const local = page.getByTestId('board-local');
+    assert.equal(await local.getByTestId('board-panel').getAttribute('data-source'), 'local');
+    await local.getByTestId('board-files').getByText('handoff.md').waitFor();
+    assert.equal(await local.getByTestId('board-files').getByText('remote-plan.md').count(), 0);
     assert.equal(existsSync(join(f.root, '.shared-board', 'remote-plan.md')), false, 'ローカルには書かない');
   });
 
-  test('TC-UI-006 リモートブランチと Orphan ブランチを表示する', async () => {
-    const remote = page.getByTestId('branch-section');
-    await remote.waitFor();
+  test('TC-UI-006 リモートの作業環境のブランチと Orphan ブランチを表示する', async () => {
+    const remote = page.getByTestId('remote-envs');
+    await remote.getByTestId('branch-row').first().waitFor();
     const branches = async () => (await remote.getByTestId('branch-name').allTextContents()).sort();
     // 接頭辞のないブランチも出る。既定ブランチと Orphan は出ない
     assert.deepEqual(await branches(), ['claude/fix-login', 'copilot/add-tests', 'feature/plain']);
@@ -259,7 +301,8 @@ describe('UI（E2E）', () => {
     await page.getByTestId('filter-copilot').click();
     assert.deepEqual(await branches(), ['copilot/add-tests']);
     await page.getByTestId('filter-human').click();
-    await remote.waitFor({ state: 'detached' });
+    await remote.getByText('表示するブランチはありません').waitFor();
+    assert.equal(await remote.getByTestId('branch-row').count(), 0);
     await page.getByTestId('filter-remote').click();
     assert.equal((await branches()).length, 3);
     await page.getByTestId('filter-all').click();
@@ -281,9 +324,11 @@ describe('UI（E2E）', () => {
     await card.getByTestId('usage-badge').filter({ hasText: '使用中（この PC）' }).waitFor();
     const usage = f.json<{ branches: Record<string, { user: string; host: string; worktree?: string }[]> }>(f.root, 'usage');
     assert.deepEqual((usage.branches['feat/ui'] ?? []).map((r) => [r.user, r.host, r.worktree]), [['Kumie Test', 'PC-E2E', 'wt-ui']]);
-    // 別の使用者の記録は、中央の節に「使用中」と出る
+    await page.getByTestId('inspector-close').click();
+    await page.getByTestId('inspector').waitFor({ state: 'detached' });
+    // 別の使用者の記録は、リモートの作業環境のカードに「使用中」と出る
     f.cliEnv({ GIT_AUTHOR_NAME: 'Other' }, f.root, 'use', 'feature/plain');
-    const section = page.getByTestId('branch-section');
+    const section = page.getByTestId('remote-envs');
     const row = (name: string) => section.getByTestId('branch-row').filter({ hasText: name });
     await row('feature/plain').getByTestId('usage-badge').filter({ hasText: '使用中: Other@PC-E2E' }).waitFor();
     assert.match((await row('copilot/add-tests').getByTestId('usage-badge').textContent()) ?? '', /空き/);
@@ -318,6 +363,8 @@ describe('UI（E2E）', () => {
     });
     assert.match(f.cli(f.root, 'branch', 'list'), /feature\/plain\s+remote/);
     // 外部ツールで開く（実際には起動しないよう、応答を差し替えて送った内容を確かめる）
+    await card.click();
+    await page.getByTestId('inspector-title').filter({ hasText: 'wt-ui' }).waitFor();
     const sent: unknown[] = [];
     await page.route('**/ipc', async (route) => {
       const body = route.request().postDataJSON();
@@ -333,11 +380,13 @@ describe('UI（E2E）', () => {
     // 解除すると未登録に戻る
     await page.getByTestId('usage-release').click();
     await card.getByTestId('usage-badge').filter({ hasText: '未登録' }).waitFor();
+    await page.getByTestId('inspector-close').click();
+    await page.getByTestId('inspector').waitFor({ state: 'detached' });
   });
 
   test('TC-UI-007 Worktree を削除できる', async () => {
     await page.getByTestId('card-wt-ui').click();
-    for (const tab of ['tab-agent', 'tab-board', 'tab-sparse']) {
+    for (const tab of ['tab-agent', 'tab-sparse']) {
       await page.getByTestId(tab).click();
       assert.ok(await page.getByTestId('remove-worktree').isVisible(), `${tab} でも削除できる`);
     }
@@ -386,12 +435,14 @@ describe('UI（E2E）', () => {
     await card.waitFor();
     assert.match((await card.textContent()) ?? '', /未指定/);
     await card.click();
-    await page.getByTestId('tab-board').click();
-    await page.getByTestId('board-files').getByText('handoff.md').click();
-    await page.getByTestId('board-draft').fill('担当なしの追記');
+    await page.getByTestId('inspector-close').click();
+    await page.getByTestId('inspector').waitFor({ state: 'detached' });
+    const board = page.getByTestId('board-local');
+    await board.getByTestId('board-files').getByText('handoff.md').click();
+    await board.getByTestId('board-draft').fill('担当なしの追記');
     assert.equal(await page.getByTestId('board-author').count(), 0, '投稿者名は入力させない');
-    await page.getByTestId('board-append').click();
-    await page.getByTestId('board-preview').getByText('担当なしの追記').waitFor();
+    await board.getByTestId('board-append').click();
+    await board.getByTestId('board-preview').getByText('担当なしの追記').waitFor();
     assert.match(f.cli(f.root, 'local-board', 'show', 'handoff.md'), /human @ wt-plain\n\n担当なしの追記/);
   });
 

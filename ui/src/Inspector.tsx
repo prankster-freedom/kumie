@@ -1,11 +1,10 @@
-import { Copy, ExternalLink, FolderTree, LoaderCircle, MessagesSquare, Trash2, UserRound } from 'lucide-react';
+import { Copy, ExternalLink, FolderTree, LoaderCircle, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { IpcError, api, type BoardSource, type OpenApp, type TreeInfo, type UsageRecord, type WorktreeInfo, type WorktreeMeta } from './api';
-import { BoardPanel } from './BoardPanel';
+import { IpcError, api, type OpenApp, type TreeInfo, type UsageRecord, type WorktreeInfo, type WorktreeMeta } from './api';
 import { PullButton, canPull } from './BranchList';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SheetContent } from './components/ui/dialog';
 import { Input, NativeSelect, Textarea } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
@@ -13,85 +12,77 @@ import { cn } from './lib/utils';
 import { SparseTree } from './SparseTree';
 import { AGENTS, AgentBadge, STATUSES, SectionTitle, StatusDot, UsageBadge, agentOf, copyText, splitUsage, timeAgo, type UsageMe } from './util';
 
-// 右ペイン: インスペクター（FR-050 の右、FR-052）。
+// Worktree の詳細の引き出し（FR-050 の「詳細」、FR-052）。カードを押すと右から重ねて開く。
+// ホワイトボードは作業環境の横に常に出すので、ここには置かない。
 
-export type Tab = 'sparse' | 'agent' | 'board';
+export type Tab = 'sparse' | 'agent';
 
 export function Inspector({
   project,
   wt,
+  open,
+  onOpenChange,
   usage,
   me,
   tab,
   setTab,
-  boardSource,
-  setBoardSource,
   onChanged,
   toast,
 }: {
   project: number;
   wt: WorktreeInfo | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** 選択した Worktree のブランチの使用中の記録（FR-036） */
   usage: UsageRecord[] | undefined;
   me: UsageMe;
   tab: Tab;
   setTab: (t: Tab) => void;
-  boardSource: BoardSource;
-  setBoardSource: (s: BoardSource) => void;
   onChanged: (selectName?: string | null) => Promise<void>;
   toast: (msg: string) => void;
 }) {
-  const empty = <p className="text-sm text-muted-foreground">中央の一覧から Worktree を選ぶと、ここで詳細を編集できます。</p>;
   return (
-    <aside className="flex h-full min-h-0 flex-col border-l bg-background" data-testid="inspector">
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b px-4 pb-3 pt-4">
-          <div className="mb-3 min-h-[22px] truncate text-sm">
-            {wt ? (
-              <span className="font-mono font-semibold" data-testid="inspector-title">
-                {wt.name}
-              </span>
-            ) : (
-              <span className="text-muted-foreground">Worktree を選択してください</span>
-            )}
-          </div>
-          {wt && <WorktreeActions key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />}
-          <TabsList className="w-full">
-            <TabsTrigger value="sparse" className="flex-1 gap-1" data-testid="tab-sparse">
-              <FolderTree className="size-3.5" />
-              Sparse Checkout
-            </TabsTrigger>
-            <TabsTrigger value="agent" className="flex-1 gap-1" data-testid="tab-agent">
-              <UserRound className="size-3.5" />
-              Agent & Context
-            </TabsTrigger>
-            <TabsTrigger value="board" className="flex-1 gap-1" data-testid="tab-board">
-              <MessagesSquare className="size-3.5" />
-              ホワイトボード
-            </TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent value="sparse" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
-          {wt ? <SparseTab key={wt.name + wt.head} project={project} wt={wt} onChanged={onChanged} toast={toast} /> : empty}
-        </TabsContent>
-        <TabsContent value="agent" className="min-h-0 flex-1 overflow-auto p-4">
-          {/* メタデータが外から（エージェントの申告などで）変わったらフォームを最新に合わせる */}
-          {wt ? (
-            <>
+    <Dialog open={open && wt !== null} onOpenChange={onOpenChange}>
+      <SheetContent data-testid="inspector" aria-describedby={undefined}>
+        {wt && (
+          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-h-0 flex-1 flex-col">
+            <div className="border-b px-4 pb-3 pt-4">
+              <div className="mb-3 flex items-center gap-2">
+                <DialogTitle className="min-w-0 flex-1 truncate font-mono text-sm" data-testid="inspector-title">
+                  {wt.name}
+                </DialogTitle>
+                <DialogClose asChild>
+                  <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label="閉じる" data-testid="inspector-close">
+                    <X />
+                  </Button>
+                </DialogClose>
+              </div>
+              <WorktreeActions key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />
+              <TabsList className="w-full">
+                <TabsTrigger value="sparse" className="flex-1 gap-1" data-testid="tab-sparse">
+                  <FolderTree className="size-3.5" />
+                  Sparse Checkout
+                </TabsTrigger>
+                <TabsTrigger value="agent" className="flex-1 gap-1" data-testid="tab-agent">
+                  <UserRound className="size-3.5" />
+                  Agent & Context
+                </TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="sparse" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
+              <SparseTab key={wt.name + wt.head} project={project} wt={wt} onChanged={onChanged} toast={toast} />
+            </TabsContent>
+            <TabsContent value="agent" className="min-h-0 flex-1 overflow-auto p-4">
+              {/* メタデータが外から（エージェントの申告などで）変わったらフォームを最新に合わせる */}
               <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} toast={toast} />
               {wt.branch && <UsageSection project={project} branch={wt.branch} usage={usage} me={me} onChanged={onChanged} toast={toast} />}
-            </>
-          ) : (
-            empty
-          )}
-        </TabsContent>
-        <TabsContent value="board" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
-          <BoardPanel project={project} worktree={wt?.name} source={boardSource} setSource={setBoardSource} toast={toast} />
-        </TabsContent>
-      </Tabs>
-      {/* 削除は Worktree そのものへの操作なので、タブの外に置いてどのタブからも使えるようにする（FR-050） */}
-      {wt && <RemoveWorktree key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />}
-    </aside>
+            </TabsContent>
+          </Tabs>
+        )}
+        {/* 削除は Worktree そのものへの操作なので、タブの外に置いてどのタブからも使えるようにする（FR-050） */}
+        {wt && <RemoveWorktree key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />}
+      </SheetContent>
+    </Dialog>
   );
 }
 

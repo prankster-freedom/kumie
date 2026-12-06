@@ -1,4 +1,4 @@
-import { CloudUpload, FileText, FolderOpen, HardDrive, Plus, RefreshCw } from 'lucide-react';
+import { CloudUpload, FileText, FolderOpen, GitFork, HardDrive, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_REMOTE_BOARD, api, type BoardEntry, type BoardSource } from './api';
 import { Button } from './components/ui/button';
@@ -7,8 +7,8 @@ import { Input, NativeSelect, Textarea } from './components/ui/input';
 import { cn } from './lib/utils';
 import { Markdown, timeAgo } from './util';
 
-// ホワイトボード（FR-040・FR-092、ui.md FR-050）。ローカルとリモートを切り替えて、一覧・プレビュー・追記・新規作成を行う。
-// どちらに書くかを取り違えないよう、混ぜた一覧にはせず、いま見ているホワイトボードを常に示す。
+// ホワイトボード（FR-040・FR-092、ui.md FR-050）。一覧・プレビュー・追記・新規作成を行う。
+// ローカルとリモートは別々の欄に 1 つずつ置き（source は固定）、どちらに書くかを位置と見出しで取り違えないようにする。
 
 /** 見ているホワイトボードへの操作（ローカルとリモートの違いをここで吸収する） */
 interface BoardOps {
@@ -39,13 +39,15 @@ export function BoardPanel({
   project,
   worktree,
   source,
-  setSource,
+  onOpenOrphans,
   toast,
 }: {
   project: number;
+  /** 最後に選んだ Worktree（投稿者名に添える） */
   worktree?: string;
   source: BoardSource;
-  setSource: (s: BoardSource) => void;
+  /** Orphan ブランチ（読み取り専用）の一覧を開く。リモートの欄だけに置く */
+  onOpenOrphans?: () => void;
   toast: (m: string) => void;
 }) {
   const [branch, setBranch] = useState(DEFAULT_REMOTE_BOARD);
@@ -142,75 +144,60 @@ export function BoardPanel({
   };
 
   const branches = Array.from(new Set([DEFAULT_REMOTE_BOARD, ...orphans, branch]));
-  const sourceButton = (s: BoardSource, label: string, Icon: typeof HardDrive) => (
-    <button
-      type="button"
-      aria-pressed={source === s}
-      onClick={() => setSource(s)}
-      disabled={busy}
-      data-testid={`board-source-${s}`}
-      className={cn(
-        'flex flex-1 items-center justify-center gap-1.5 rounded-sm px-3 py-1 text-xs font-medium transition-colors',
-        source === s ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-      )}
-    >
-      <Icon className="size-3.5" />
-      {label}
-    </button>
-  );
+  const Icon = remote ? CloudUpload : HardDrive;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="board-panel" data-source={source}>
-      <div className="flex rounded-md bg-muted p-1" role="group" aria-label="ホワイトボードの切り替え">
-        {sourceButton('local', 'ローカル', HardDrive)}
-        {sourceButton('remote', 'リモート', CloudUpload)}
-      </div>
-      <div className="grid gap-2 rounded-md border p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">{title}</h2>
+    <div className="flex min-h-0 flex-col gap-2.5" data-testid="board-panel" data-source={source}>
+      <div className="flex items-center gap-2">
+        <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+          <Icon className="size-4 shrink-0 text-accent-foreground" />
+          {title}
+        </h2>
+        <span className="ml-auto shrink-0">
           {remote ? (
-            <Button variant="outline" size="sm" onClick={() => reload()} disabled={loading || busy} data-testid="board-refresh">
+            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => reload()} disabled={loading || busy} data-testid="board-refresh">
               <RefreshCw className={cn(loading && 'animate-spin')} />
               取得し直す
             </Button>
           ) : (
-            <Button variant="outline" size="sm" onClick={openFolder} data-testid="board-open-folder">
+            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={openFolder} data-testid="board-open-folder">
               <FolderOpen />
               エクスプローラーで開く
             </Button>
           )}
-        </div>
-        {remote ? (
-          <>
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="shrink-0">ブランチ</span>
-              <NativeSelect value={branch} onChange={(e) => setBranch(e.target.value)} disabled={busy} className="h-8 font-mono text-xs" data-testid="board-branch">
-                {branches.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            <p className="text-xs text-muted-foreground">origin の Orphan ブランチ。他の PC とも共有され、書くたびにコミットして push します。</p>
-          </>
-        ) : (
-          <p className="text-xs text-muted-foreground">この PC の全 Worktree で共有します（Git 管理外）。</p>
-        )}
+        </span>
       </div>
+      {/* いまどのホワイトボード（どこ）に書くかを常に示す（FR-050） */}
+      <span className="self-start break-all rounded bg-accent px-1.5 py-0.5 font-mono text-[11px] text-accent-foreground" data-testid="board-where">
+        {remote ? `origin / ${branch}` : 'この PC / .shared-board'}
+      </span>
+      {remote ? (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground" title="origin の Orphan ブランチ。他の PC とも共有され、書くたびにコミットして push します。">
+          <span className="shrink-0">書き先</span>
+          <NativeSelect value={branch} onChange={(e) => setBranch(e.target.value)} disabled={busy} className="h-8 font-mono text-xs" data-testid="board-branch">
+            {branches.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      ) : (
+        <p className="text-xs text-muted-foreground">この PC の全 Worktree で共有します（Git 管理外）。</p>
+      )}
       {loadError && (
         <Alert variant="error" data-testid="board-error">
           {title}を読めません: {loadError}
         </Alert>
       )}
       <div className="flex gap-2">
-        <Input placeholder="新しいファイル名（例: handoff.md）" value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} data-testid="board-new-name" />
-        <Button variant="outline" onClick={create} disabled={busy || !newName.trim()} data-testid="board-create">
+        <Input className="h-8 text-xs" placeholder="新しいファイル名（例: handoff.md）" value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} data-testid="board-new-name" />
+        <Button variant="outline" size="sm" className="h-8" onClick={create} disabled={busy || !newName.trim()} data-testid="board-create">
           <Plus />
           作成
         </Button>
       </div>
-      <ul className="max-h-36 shrink-0 overflow-auto rounded-md border" data-testid="board-files">
+      <ul className="max-h-28 shrink-0 overflow-auto rounded-md border" data-testid="board-files">
         {files.map((f) => (
           <li key={f.name}>
             <button
@@ -236,11 +223,11 @@ export function BoardPanel({
       </ul>
       {current && (
         <>
-          <div className="min-h-24 flex-1 overflow-auto rounded-md border bg-sidebar p-3" data-testid="board-preview">
+          <div className="max-h-48 min-h-16 overflow-auto rounded-md border bg-sidebar p-3 text-[13px]" data-testid="board-preview">
             <Markdown text={text} />
           </div>
           <div className="grid gap-2">
-            <Textarea placeholder={`${current} に追記（Markdown）`} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={busy} data-testid="board-draft" />
+            <Textarea className="min-h-14 text-xs" rows={2} placeholder={`${current} に追記（Markdown）`} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={busy} data-testid="board-draft" />
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
               <span className="min-w-0 truncate">
                 投稿者: {author}
@@ -252,6 +239,12 @@ export function BoardPanel({
             </div>
           </div>
         </>
+      )}
+      {onOpenOrphans && (
+        <Button variant="link" size="sm" className="h-6 justify-start px-0 text-xs" onClick={onOpenOrphans} data-testid="open-orphans">
+          <GitFork />
+          Orphan ブランチを見る（読み取り専用）
+        </Button>
       )}
     </div>
   );
