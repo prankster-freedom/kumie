@@ -1,8 +1,8 @@
-// デスクトップアプリの IPC クライアント（ARC-004・ARC-012）。
-// すべての呼び出しを単一の Tauri コマンド `kumie` に { cmd, args } で渡し、コア（kumie_core::ipc::dispatch）が処理する。
-import { invoke } from '@tauri-apps/api/core';
+// ダッシュボードの IPC クライアント（ARC-004・ARC-012）。
+// VS Code の Webview から拡張へ { id, cmd, args } をメッセージで送り、拡張がコア（src/core/ipc.ts の dispatch）で処理して
+// { id, result: {ok, value} | {ok: false, error} } を返す。
 
-// ---- コアが返す JSON の形（crates/kumie-core/src/types.rs と同じ） ----
+// ---- コアが返す JSON の形（src/core/types.ts と同じ） ----
 
 export const ASSIGNEES = ['human', 'claude-code', 'antigravity', 'copilot', 'cursor'] as const;
 export const WORK_STATUSES = ['active', 'review', 'blocked', 'idle'] as const;
@@ -178,16 +178,50 @@ export class IpcError extends Error {
   }
 }
 
-async function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  try {
-    return await invoke<T>('kumie', { cmd, args });
-  } catch (e) {
-    if (e && typeof e === 'object' && 'code' in e) {
-      const x = e as { code: string; message?: string; details?: unknown };
-      throw new IpcError(x.code, x.message ?? x.code, x.details);
+type IpcResult = { ok: true; value: unknown } | { ok: false; error: { code: string; message?: string; details?: unknown } };
+
+interface VsCodeApi {
+  postMessage(message: unknown): void;
+}
+
+declare function acquireVsCodeApi(): VsCodeApi;
+
+let vscodeApi: VsCodeApi | undefined;
+let nextId = 1;
+const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
+
+function host(): VsCodeApi {
+  if (vscodeApi) return vscodeApi;
+  if (typeof acquireVsCodeApi !== 'function') throw new IpcError('IPC_FAILED', 'VS Code の Webview の外では動きません');
+  vscodeApi = acquireVsCodeApi();
+  window.addEventListener('message', (ev: MessageEvent) => {
+    const m = ev.data as { id?: unknown; result?: IpcResult } | null;
+    if (!m || typeof m.id !== 'number' || !m.result) return;
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    if (m.result.ok) p.resolve(m.result.value);
+    else {
+      const x = m.result.error;
+      p.reject(new IpcError(x.code, x.message ?? x.code, x.details));
     }
-    throw new IpcError('IPC_FAILED', String(e));
-  }
+  });
+  return vscodeApi;
+}
+
+function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let api: VsCodeApi;
+    try {
+      api = host();
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    const id = nextId++;
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    api.postMessage({ id, cmd, args });
+  });
 }
 
 export interface NewWorktree {

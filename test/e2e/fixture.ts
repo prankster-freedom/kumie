@@ -5,13 +5,11 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
-// E2E 用のテスト専用プロジェクトと、IPC の中継（crates/kumie-core/examples/ipc_bridge.rs）を用意する。
-// 実行ファイルは `npm run test:e2e` の前段（pretest:e2e）が cargo でビルドする。
+// E2E 用のテスト専用プロジェクトと、IPC の中継（test/e2e/bridge.ts）を用意する。
+// CLI と中継は TypeScript のソースを Node.js でそのまま動かす。画面（ui/dist）は前段（pretest:e2e）がビルドする。
 
-const EXE = process.platform === 'win32' ? '.exe' : '';
-const TARGET = resolve(process.env.CARGO_TARGET_DIR || 'target', 'debug');
-export const KUMIE_BIN = join(TARGET, `kumie${EXE}`);
-export const BRIDGE_BIN = join(TARGET, 'examples', `ipc_bridge${EXE}`);
+const CLI_ENTRY = resolve('src/cli/bin.ts');
+const BRIDGE_ENTRY = resolve('test/e2e/bridge.ts');
 
 /** 子プロセスに渡す環境（作者名の固定、改行変換の無効化、GitHub API を使わない） */
 function testEnv(home: string): NodeJS.ProcessEnv {
@@ -46,7 +44,7 @@ function write(root: string, files: Record<string, string>): void {
   }
 }
 
-/** ソースリポジトリの構成（crates/kumie-core/tests/common/mod.rs と同じ） */
+/** ソースリポジトリの構成（test/unit/common.ts と同じ） */
 const MAIN_FILES: Record<string, string> = {
   'README.md': '# fixture\n',
   'package.json': '{}\n',
@@ -73,7 +71,7 @@ function makeSource(tmp: string, env: NodeJS.ProcessEnv): string {
     ['claude/fix-login', 'apps/web/login.ts'],
     ['copilot/add-tests', 'apps/api/test.go'],
     ['feature/plain', 'docs/plain.md'],
-  ]) {
+  ] as const) {
     git(src, env, 'switch', '-q', '-c', b);
     write(src, { [file]: `${b}\n` });
     git(src, env, 'add', '.');
@@ -110,19 +108,22 @@ export async function makeFixture(): Promise<Fixture> {
   const src = makeSource(tmp, env);
   const root = join(tmp, 'proj');
   const cliEnv = (extra: NodeJS.ProcessEnv, cwd: string, ...args: string[]): string => {
-    const r = spawnSync(KUMIE_BIN, args, { cwd, env: { ...env, ...extra }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [CLI_ENTRY, ...args], { cwd, env: { ...env, ...extra }, encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`kumie ${args.join(' ')} failed (${r.status}): ${r.stderr}${r.error ?? ''}`);
     return r.stdout;
   };
   const cli = (cwd: string, ...args: string[]): string => cliEnv({}, cwd, ...args);
   cli(tmp, 'init', pathToFileURL(src).href, root);
 
-  const bridge: ChildProcess = spawn(BRIDGE_BIN, ['--root', root], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const bridge: ChildProcess = spawn(process.execPath, [BRIDGE_ENTRY, '--root', root, '--ui', resolve('ui/dist')], {
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
   const url = await new Promise<string>((ok, ng) => {
     const rl = createInterface({ input: bridge.stdout! });
     rl.once('line', (line) => ok(line.replace(/^listening\s+/, '').trim()));
     bridge.once('error', ng);
-    bridge.once('exit', (code) => ng(new Error(`ipc_bridge が終了しました: ${code}`)));
+    bridge.once('exit', (code) => ng(new Error(`中継（bridge.ts）が終了しました: ${code}`)));
   });
 
   return {
@@ -145,19 +146,23 @@ export async function makeFixture(): Promise<Fixture> {
 }
 
 /**
- * 画面の読み込み前に入れる、Tauri の IPC の差し替え。
- * `@tauri-apps/api` の invoke が呼ぶ `window.__TAURI_INTERNALS__.invoke` を中継の `POST /ipc` へ送る。
+ * 画面の読み込み前に入れる、VS Code の Webview の差し替え。
+ * 画面（ui/src/api.ts）が `acquireVsCodeApi().postMessage({ id, cmd, args })` で送った呼び出しを中継の `POST /ipc` へ送り、
+ * 拡張と同じ形 `{ id, result }` の message イベントで返す。
  */
-export const TAURI_SHIM = `
-window.__TAURI_INTERNALS__ = {
-  metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
-  transformCallback: (cb) => { const id = Math.floor(Math.random() * 1e9); window['_' + id] = cb; return id; },
-  invoke: async (cmd, args) => {
-    if (cmd !== 'kumie') throw { code: 'INVALID_ARGUMENT', message: 'unknown command: ' + cmd };
-    const res = await fetch('/ipc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: args.cmd, args: args.args }) });
-    const data = await res.json();
-    if (data.ok) return data.value;
-    throw data.error;
+export const VSCODE_SHIM = `
+window.acquireVsCodeApi = () => ({
+  postMessage: async (m) => {
+    let result;
+    try {
+      const res = await fetch('/ipc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: m.cmd, args: m.args }) });
+      result = await res.json();
+    } catch (e) {
+      result = { ok: false, error: { code: 'IPC_FAILED', message: String(e) } };
+    }
+    window.dispatchEvent(new MessageEvent('message', { data: { id: m.id, result } }));
   },
-};
+  getState: () => undefined,
+  setState: () => undefined,
+});
 `;

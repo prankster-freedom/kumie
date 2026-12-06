@@ -1,0 +1,10 @@
+**
+!package.json
+!README.md
+!LICENSE
+!assets/icon.png
+!bin/kumie.cmd
+!dist/extension.cjs
+!dist/worker.cjs
+!dist/kumie.cjs
+!ui/dist/**

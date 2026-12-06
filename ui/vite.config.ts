@@ -5,7 +5,8 @@ import { defineConfig } from 'vite';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
-// 出力先 ui/dist は src-tauri/tauri.conf.json の frontendDist と E2E の中継（ipc_bridge）が読む
+// 出力先 ui/dist は VS Code 拡張の Webview（src/extension/panel.ts）と E2E の中継（test/e2e/bridge.ts）が読む。
+// Webview は CSP で外部の読み込みを禁じるため、すべて相対パスの同梱ファイルにする
 export default defineConfig({
   root,
   base: './',

@@ -33,49 +33,37 @@ jobs:
           status=1
         fi
         exit $status
-  # 対象 OS は Windows のみ（SRS 1.2・NFR-001）のため、Windows で型検査・UI のビルド・clippy・テスト・E2E・アプリのビルドを行う。
+  # 対象 OS は Windows のみ（SRS 1.2・NFR-001）のため、Windows で型検査・ビルド・テスト・E2E・配布ファイルの作成を行う。
   # ワークフローやジョブをスキップすると必須チェック test が待機のままになるため、ステップ単位でスキップする
   test:
-    timeout-minutes: 45
+    timeout-minutes: 30
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
     steps:
     - uses: actions/checkout@v7.0.1
     - uses: actions/setup-node@v7.2.0
       with:
         node-version: 26
         cache: npm
-    - name: Install Rust toolchain
-      run: |
-        rustup toolchain install stable --profile minimal --component clippy
-        rustup default stable
-        rustc --version
-    # canary への PR は、canary-release.yml の ci-cache が同じ鍵で作ったキャッシュを読む
-    - uses: Swatinem/rust-cache@v2
-      with:
-        shared-key: windows-debug
     # 依存のインストールスクリプトは不要
     - name: Install dependencies
       run: npm ci --ignore-scripts
     - name: Type check
       run: npm run typecheck
-    # Tauri のビルドは ui/dist を読むため、Rust より先に UI をビルドする
-    - name: Build UI
+    # 画面（ui/dist）と、拡張・ワーカー・CLI のバンドル（dist/）
+    - name: Build
       run: npm run build
-    - name: Clippy
-      run: cargo clippy --workspace --all-targets -- -D warnings
-    # CLI・デスクトップアプリ（kumie-app.exe）がリンクまで通ることを確かめる
-    - name: Build workspace
-      run: cargo build --workspace
     # コア・IPC・CLI のテスト（doc/4.test_spec/）
     - name: Unit and integration tests
-      run: cargo test --workspace
+      run: npm test
     - name: Install Chromium for E2E
       run: npx playwright install chromium
     - name: UI E2E tests
       run: npm run test:e2e
+    # 配布ファイル（vsix と CLI の zip）を作れることと、バンドルした CLI が動くことを確かめる
+    - name: Package
+      run: |
+        node tools/package.ts
+        node dist/kumie.cjs --version

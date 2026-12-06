@@ -4,20 +4,23 @@
 //   release-notes.en.md・release-notes.md の該当版の節を添える。日本語の節がなければ失敗する（書き忘れを公開前に止める）。
 // - Canary 版（.github/workflows/canary-release.yml）: `--canary` を付けると、リリースノートの代わりに
 //   検証用であることとビルド元のコミットを示す（リリースノートは求めない）。
-// 使い方: node tools/release-body.cjs <版> <タグ> <owner/repo> <出力ファイル> [--canary <ファイル名> <版の表記> <コミット>]
+// 配布ファイルは VS Code 拡張（kumie-<版>.vsix）と CLI だけの zip（kumie-cli-<版>.zip）。Canary は版に `-canary` を付ける。
+// 使い方: node tools/release-body.cjs <版> <タグ> <owner/repo> <出力ファイル> [--canary <版の表記> <コミット>]
 const fs = require('node:fs');
 
-const [version, tag, repo, out, mode, canaryFile, canaryLabel, canarySha] = process.argv.slice(2);
+const [version, tag, repo, out, mode, canaryLabel, canarySha] = process.argv.slice(2);
 const canary = mode === '--canary';
-if (!version || !tag || !repo || !out || (mode && !canary) || (canary && (!canaryFile || !canaryLabel || !canarySha))) {
-  console.error('使い方: node tools/release-body.cjs <版> <タグ> <owner/repo> <出力ファイル> [--canary <ファイル名> <版の表記> <コミット>]');
+if (!version || !tag || !repo || !out || (mode && !canary) || (canary && (!canaryLabel || !canarySha))) {
+  console.error('使い方: node tools/release-body.cjs <版> <タグ> <owner/repo> <出力ファイル> [--canary <版の表記> <コミット>]');
   process.exit(2);
 }
 
-const file = canary ? canaryFile : `kumie-${version}-windows-x64.zip`;
+const suffix = canary ? `${version}-canary` : version;
+const vsix = `kumie-${suffix}.vsix`;
+const cli = `kumie-cli-${suffix}.zip`;
 const label = canary ? canaryLabel : `${version} (build id: <run_id>)`;
 const dir = `$env:LOCALAPPDATA\\Programs\\Kumie`;
-const url = `https://github.com/${repo}/releases/download/${tag}/${file}`;
+const url = (file) => `https://github.com/${repo}/releases/download/${tag}/${file}`;
 
 /** `## <版>（日付）` から次の `## ` の手前までを取り出す */
 function section(path) {
@@ -44,38 +47,57 @@ if (canary) {
   en = section('release-notes.en.md');
 }
 
-// 展開して PATH に加える手順（PowerShell）。kumie.exe と kumie-app.exe は同じフォルダに置く（kumie ui が隣のアプリを起動するため）
-const install = [
+// VS Code 拡張を入れる手順（PowerShell）
+const installVsix = ['```powershell', `Invoke-WebRequest ${url(vsix)} -OutFile ${vsix}`, `code --install-extension .\\${vsix}`, '```'];
+
+// CLI だけを使う手順（PowerShell）。展開した bin を PATH に加える
+const installCli = [
   '```powershell',
-  `Invoke-WebRequest ${url} -OutFile ${file}`,
-  `Expand-Archive .\\${file} -DestinationPath "${dir}" -Force`,
-  `[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";${dir}", 'User')`,
+  `Invoke-WebRequest ${url(cli)} -OutFile ${cli}`,
+  `Expand-Archive .\\${cli} -DestinationPath "${dir}" -Force`,
+  `[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";${dir}\\bin", 'User')`,
   '```',
 ];
 
 const headerEn = [
   '## How to install',
   '',
-  `Windows (x64) only. Download [**${file}**](${url}), extract it, and add the folder to \`PATH\` (Git 2.38+ and the Microsoft Edge WebView2 Runtime are required; Windows 11 includes WebView2).`,
+  `Kumie is a VS Code extension with a command-line tool. It contains no executable files (exe). Git 2.38+ is required.`,
   '',
-  ...install,
+  `**VS Code extension (recommended)**: download [**${vsix}**](${url(vsix)}) and install it (or use *Extensions: Install from VSIX...* in VS Code).`,
   '',
-  '- Open a new terminal, then run `kumie ui` in a project folder to start the desktop app.',
+  ...installVsix,
+  '',
+  '- Run **Kumie: ダッシュボードを開く** from the Command Palette to open the dashboard.',
+  '- In the VS Code integrated terminal, the `kumie` command is available (it runs on the Node.js bundled with VS Code).',
+  '',
+  `**CLI only (without VS Code)**: requires Node.js 22 or later. Download [**${cli}**](${url(cli)}), extract it, and add its \`bin\` folder to \`PATH\`.`,
+  '',
+  ...installCli,
+  '',
   `- \`kumie --version\` shows \`${label}\`.`,
-  `- \`Source code (zip / tar.gz)\` below is the developer repository. Please use **\`${file}\`**.`,
+  `- \`Source code (zip / tar.gz)\` below is the developer repository. Please use **\`${vsix}\`** or **\`${cli}\`**.`,
   '',
 ];
 
 const headerJa = [
   '## インストール方法',
   '',
-  `Windows（x64）専用です。[**${file}**](${url}) をダウンロードして展開し、そのフォルダを \`PATH\` に加えてください（Git 2.38 以降と Microsoft Edge WebView2 ランタイムが必要です。Windows 11 には WebView2 が入っています）。`,
+  'Kumie は VS Code 拡張とコマンドラインツールです。実行ファイル（exe）は含みません。Git 2.38 以降が必要です。',
   '',
-  ...install,
+  `**VS Code 拡張（推奨）**: [**${vsix}**](${url(vsix)}) をダウンロードして入れてください（VS Code の「拡張機能: VSIX からのインストール...」でも入れられます）。`,
   '',
-  '- 新しいターミナルを開き、プロジェクトのフォルダで `kumie ui` を実行するとデスクトップアプリが起動します。',
+  ...installVsix,
+  '',
+  '- コマンドパレットで **Kumie: ダッシュボードを開く** を実行するとダッシュボードが開きます。',
+  '- VS Code の統合ターミナルで `kumie` コマンドを使えます（VS Code に同梱の Node.js で動きます）。',
+  '',
+  `**CLI だけを使う（VS Code なし）**: Node.js 22 以降が必要です。[**${cli}**](${url(cli)}) をダウンロードして展開し、中の \`bin\` フォルダを \`PATH\` に加えてください。`,
+  '',
+  ...installCli,
+  '',
   `- \`kumie --version\` で \`${label}\` と表示されます。`,
-  `- 下部の \`Source code (zip / tar.gz)\` は開発者向けのリポジトリ全体です。利用者は **\`${file}\`** をお使いください。`,
+  `- 下部の \`Source code (zip / tar.gz)\` は開発者向けのリポジトリ全体です。利用者は **\`${vsix}\`** または **\`${cli}\`** をお使いください。`,
   '',
 ];
 

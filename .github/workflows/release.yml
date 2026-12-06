@@ -1,6 +1,6 @@
 name: Release
-# main の Cargo.toml の版（[workspace.package] version）に対応するタグ（kumie-vX.Y.Z）がまだなければ、
-# Windows でリリースビルドし、kumie-<版>-windows-x64.zip（kumie.exe・kumie-app.exe）を作り、
+# main の package.json の版に対応するタグ（kumie-vX.Y.Z）がまだなければ、ビルドして
+# kumie-<版>.vsix（VS Code 拡張）と kumie-cli-<版>.zip（CLI）を作り、
 # 注釈付きタグの作成・GitHub Release の公開を行う（手順: doc/9.運用資料_リリース手順.md）。
 # release/vX.Y.Z の PR は self-approve.yml が Actions のトークンで main へ進める。その更新では push のワークフローが
 # 起動しないため、Self Approve の完了を起動のきっかけにする。canary の昇格（Canary Auto Merge）ではリリースしない。
@@ -11,7 +11,7 @@ on:
     types: [ completed ]
   push:
     branches: [ main ]
-    paths: [ "Cargo.toml" ]
+    paths: [ "package.json" ]
   workflow_dispatch:
 permissions:
   contents: write
@@ -21,13 +21,11 @@ concurrency:
 jobs:
   release:
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    timeout-minutes: 45
+    timeout-minutes: 20
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
-    env:
-      CARGO_TERM_COLOR: always
     steps:
     - uses: actions/checkout@v7.0.1
       with:
@@ -37,7 +35,7 @@ jobs:
     - name: Check if tag already exists
       id: check
       run: |
-        VERSION="$(node tools/workspace-version.cjs)"
+        VERSION="$(node tools/version.cjs)"
         TAG="kumie-v${VERSION}"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -48,7 +46,7 @@ jobs:
           echo "exists=false" >> "$GITHUB_OUTPUT"
           echo "タグ ${TAG} がないため、リリースする。"
         fi
-    # リリースノートの書き忘れを、時間のかかるビルドの前に止める
+    # リリースノートの書き忘れを、ビルドの前に止める
     - name: Check release notes
       if: steps.check.outputs.exists == 'false'
       run: node tools/release-body.cjs "${{ steps.check.outputs.version }}" "${{ steps.check.outputs.tag }}" "${{ github.repository }}" "$RUNNER_TEMP/release-body.md"
@@ -57,12 +55,6 @@ jobs:
       with:
         node-version: 26
         cache: npm
-    - name: Install Rust toolchain
-      if: steps.check.outputs.exists == 'false'
-      run: |
-        rustup toolchain install stable --profile minimal
-        rustup default stable
-        rustc --version
     - name: Build
       if: steps.check.outputs.exists == 'false'
       env:
@@ -70,25 +62,16 @@ jobs:
         KUMIE_VERSION_OVERRIDE: "${{ steps.check.outputs.version }} (build id: ${{ github.run_id }})"
       run: |
         npm ci --ignore-scripts
-        # Tauri のビルドは ui/dist を読むため、Rust より先に UI をビルドする
+        # 版の表記（X.Y.Z (build id: <run_id>)）はバンドル時に埋め込む（tools/bundle.ts）
         npm run build
-        # 版の表記（X.Y.Z (build id: <run_id>)）を build.rs 経由で埋め込む。
-        # custom-protocol を付けないと UI が埋め込まれず、アプリが開発サーバー（localhost:5173）を読みに行く
-        cargo build --release --locked -p kumie-cli -p kumie-app --features kumie-app/custom-protocol
-        actual="$(target/release/kumie.exe --version | tr -d '\r')"
+        actual="$(node dist/kumie.cjs --version | tr -d '\r')"
         echo "kumie --version: $actual"
         [ "$actual" = "$KUMIE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }
     - name: Package
       if: steps.check.outputs.exists == 'false'
-      shell: pwsh
-      env:
-        VERSION: ${{ steps.check.outputs.version }}
       run: |
-        $name = "kumie-$env:VERSION-windows-x64"
-        New-Item -ItemType Directory -Path "pkg/$name" | Out-Null
-        Copy-Item target/release/kumie.exe, target/release/kumie-app.exe, LICENSE -Destination "pkg/$name"
-        Compress-Archive -Path "pkg/$name/*" -DestinationPath "$name.zip"
-        Get-Item "$name.zip" | Format-List Name, Length
+        node tools/package.ts
+        ls -l kumie-*.vsix kumie-cli-*.zip
     - name: Create tag and GitHub Release
       if: steps.check.outputs.exists == 'false'
       env:
@@ -105,4 +88,4 @@ jobs:
         printf 'Kumie %s\n\nKUMIE_VERSION: %s\n' "$VERSION" "$BUILD_VERSION" > "$RUNNER_TEMP/tag-message.txt"
         git tag -a "$TAG" HEAD -F "$RUNNER_TEMP/tag-message.txt"
         git push origin "$TAG"
-        gh release create "$TAG" "kumie-${VERSION}-windows-x64.zip" --verify-tag --title "Kumie ${VERSION}" --notes-file "$RUNNER_TEMP/release-body.md"
+        gh release create "$TAG" "kumie-${VERSION}.vsix" "kumie-cli-${VERSION}.zip" --verify-tag --title "Kumie ${VERSION}" --notes-file "$RUNNER_TEMP/release-body.md"

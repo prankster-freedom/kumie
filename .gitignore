@@ -3,11 +3,12 @@ node_modules/
 # AI エージェントの作業ディレクトリ（AGENTS.md 1.10）
 work/
 
-# ビルド出力
+# ビルド出力（拡張・CLI のバンドル、画面、配布ファイル）
 dist/
-build-test/
+*.vsix
+/kumie-cli-*.zip
+# 旧 Rust 版のビルド出力（手元に残っていても追跡しない）
 target/
-src-tauri/gen/
 
 # エディタのローカル設定
 .vscode/

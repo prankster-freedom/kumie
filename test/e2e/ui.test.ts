@@ -4,10 +4,10 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
-import { TAURI_SHIM, makeFixture, type Fixture } from './fixture.js';
+import { VSCODE_SHIM, makeFixture, type Fixture } from './fixture.ts';
 
 // UI の E2E（Playwright）。テスト仕様: doc/4.test_spec/ui.md
-// 画面は配布物と同じビルド（ui/dist）。IPC は中継（ipc_bridge）経由で、アプリと同じ kumie_core::ipc::dispatch に届く。
+// 画面は配布物と同じビルド（ui/dist）。IPC は中継（bridge.ts）経由で、拡張と同じコア（src/core/ipc.ts の dispatchSafe）に届く。
 // ブラウザは Playwright の既定の場所から起動する。別の場所の Chromium を使うときは KUMIE_E2E_CHROMIUM で指定する。
 
 const SHOTS = resolve('work/test/ui');
@@ -39,13 +39,13 @@ async function assertReadable(page: Page, selector: string): Promise<void> {
     return [parse(getComputedStyle(el).color), parse(back)];
   });
   const lum = (c: number[]) => {
-    const [r, g, b] = c.map((v) => {
+    const [r = 0, g = 0, b = 0] = c.map((v) => {
       const s = v / 255;
       return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
     });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const [l1, l2] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+  const [l1 = 0, l2 = 0] = [lum(fg), lum(bg)].sort((a, b) => b - a);
   const ratio = (l1 + 0.05) / (l2 + 0.05);
   assert.ok(ratio >= 4.5, `${selector} のコントラスト比が不足: ${ratio.toFixed(2)}`);
 }
@@ -65,7 +65,7 @@ describe('UI（E2E）', () => {
     page.setDefaultTimeout(T);
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
-    await page.addInitScript(TAURI_SHIM);
+    await page.addInitScript(VSCODE_SHIM);
     await page.goto(f.url);
   });
   after(async () => {
@@ -280,7 +280,7 @@ describe('UI（E2E）', () => {
     await page.getByTestId('usage-use').click();
     await card.getByTestId('usage-badge').filter({ hasText: '使用中（この PC）' }).waitFor();
     const usage = f.json<{ branches: Record<string, { user: string; host: string; worktree?: string }[]> }>(f.root, 'usage');
-    assert.deepEqual(usage.branches['feat/ui'].map((r) => [r.user, r.host, r.worktree]), [['Kumie Test', 'PC-E2E', 'wt-ui']]);
+    assert.deepEqual((usage.branches['feat/ui'] ?? []).map((r) => [r.user, r.host, r.worktree]), [['Kumie Test', 'PC-E2E', 'wt-ui']]);
     // 別の使用者の記録は、中央の節に「使用中」と出る
     f.cliEnv({ GIT_AUTHOR_NAME: 'Other' }, f.root, 'use', 'feature/plain');
     const section = page.getByTestId('branch-section');

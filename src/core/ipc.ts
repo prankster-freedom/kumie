@@ -1,0 +1,302 @@
+// IPC 窓口（ARC-005・ARC-012）。VS Code 拡張の画面（Webview）から、コマンド名と JSON の引数で呼ばれる。
+//
+// 拡張は画面からのメッセージをここへ委譲するだけにし、取り決めをここで集中して検査する。
+
+import type { DeleteOptions } from "./branch.ts";
+import { ErrorCode, KumieError, toKumieError } from "./error.ts";
+import { Kumie } from "./kumie.ts";
+import { type Opener, launchTarget, parseApp } from "./launch.ts";
+import { Project, initProject } from "./project.ts";
+import type { Registry } from "./registry.ts";
+import type { WorktreeMeta } from "./types.ts";
+
+/** IPC の実行環境（拡張の起動時に作る） */
+export interface IpcContext {
+  registry: Registry;
+  /** 最初に開くプロジェクトのルート（拡張では開いているフォルダ） */
+  initialRoot?: string;
+  /** 画面に出す版の表記 */
+  version: string;
+  /** GitHub API によるサイズ補完を使うか */
+  useGithub: boolean;
+  /** 外部ツール・フォルダの開き方（ホストが決める） */
+  opener: Opener;
+}
+
+/** UI が呼べるコマンドの一覧（未知のコマンドを拒否するため、ここに載っていないものは受け付けない） */
+export const COMMANDS = [
+  "app.info",
+  "projects.list",
+  "projects.add",
+  "projects.init",
+  "projects.remove",
+  "project.info",
+  "fetch",
+  "worktrees.list",
+  "worktrees.add",
+  "worktrees.remove",
+  "worktrees.assign",
+  "worktrees.context",
+  "worktrees.sparse",
+  "branches",
+  "tree",
+  "remote",
+  "localBoard.list",
+  "localBoard.show",
+  "localBoard.post",
+  "localBoard.append",
+  "localBoard.open",
+  "remoteBoard.list",
+  "remoteBoard.show",
+  "remoteBoard.post",
+  "remoteBoard.append",
+  "orphans.list",
+  "orphans.files",
+  "orphans.show",
+  "branches.list",
+  "branches.pull",
+  "branches.delete",
+  "usage.list",
+  "usage.use",
+  "usage.release",
+  "worktrees.open",
+] as const;
+
+type Obj = Record<string, unknown>;
+
+/** 引数の検査（型が違えば INVALID_ARGUMENT） */
+class Args {
+  private readonly v: Obj;
+
+  constructor(args: unknown) {
+    if (args === null || args === undefined) this.v = {};
+    else if (typeof args === "object" && !Array.isArray(args)) this.v = args as Obj;
+    else throw KumieError.invalid("引数が不正です: オブジェクトではありません");
+  }
+
+  private bad(key: string, why: string): KumieError {
+    return KumieError.invalid(`引数が不正です: ${key} ${why}`);
+  }
+
+  id(key = "project"): number {
+    const x = this.v[key];
+    if (x === undefined || x === null) throw this.bad(key, "がありません");
+    if (typeof x !== "number" || !Number.isSafeInteger(x) || x < 0) throw this.bad(key, "は 0 以上の整数にしてください");
+    return x;
+  }
+
+  str(key: string): string {
+    const x = this.v[key];
+    if (x === undefined || x === null) throw this.bad(key, "がありません");
+    if (typeof x !== "string") throw this.bad(key, "は文字列にしてください");
+    return x;
+  }
+
+  optStr(key: string): string | undefined {
+    const x = this.v[key];
+    if (x === undefined || x === null) return undefined;
+    if (typeof x !== "string") throw this.bad(key, "は文字列にしてください");
+    return x;
+  }
+
+  bool(key: string): boolean {
+    const x = this.v[key];
+    if (x === undefined || x === null) return false;
+    if (typeof x !== "boolean") throw this.bad(key, "は真偽値にしてください");
+    return x;
+  }
+
+  strs(key: string, required: boolean): string[] {
+    const x = this.v[key];
+    if (x === undefined || x === null) {
+      if (required) throw this.bad(key, "がありません");
+      return [];
+    }
+    if (!Array.isArray(x) || x.some((s) => typeof s !== "string")) throw this.bad(key, "は文字列の配列にしてください");
+    return x as string[];
+  }
+
+  meta(key: string, required: boolean): WorktreeMeta {
+    const x = this.v[key];
+    if (x === undefined || x === null) {
+      if (required) throw this.bad(key, "がありません");
+      return {};
+    }
+    if (typeof x !== "object" || Array.isArray(x)) throw this.bad(key, "はオブジェクトにしてください");
+    const m = new Args(x);
+    const out: WorktreeMeta = {};
+    for (const k of ["assignee", "environment", "task", "status", "note"] as const) {
+      const s = m.optStr(k);
+      if (s !== undefined) out[k] = s;
+    }
+    return out;
+  }
+}
+
+/** 使用中の自動の記録（FR-036）に失敗したとき、結果に `usageWarning` を加える */
+function withUsageWarning(v: Obj, warning: string | undefined): Obj {
+  return warning === undefined ? v : { ...v, usageWarning: warning };
+}
+
+/** 画面からの追記の投稿者。指定がなければ人間とする（FR-040） */
+function uiAuthor(author: string | undefined): string {
+  return author?.trim() || "human";
+}
+
+/** 登録簿の番号からプロジェクトを開く */
+function open(ctx: IpcContext, id: number): Kumie {
+  const entry = ctx.registry.get(id);
+  if (!entry.exists) throw KumieError.notFound(`プロジェクトが見つかりません: ${entry.root}`);
+  return new Kumie(new Project(entry.root)).withGithub(ctx.useGithub);
+}
+
+function initialProject(ctx: IpcContext): number | null {
+  if (!ctx.initialRoot) return null;
+  return ctx.registry.find(ctx.initialRoot)?.id ?? null;
+}
+
+/** コマンドを実行して結果を返す。失敗は `KumieError`（UI へは `{code, message, details}`） */
+export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
+  const a = new Args(args);
+  switch (cmd) {
+    case "app.info":
+      return { version: ctx.version, initialProject: initialProject(ctx) };
+    case "projects.list":
+      return ctx.registry.list();
+    case "projects.add":
+      return ctx.registry.register(a.str("root"));
+    case "projects.init": {
+      const dir = a.str("dir");
+      const url = a.optStr("url")?.trim() || undefined;
+      initProject(dir, url, ctx.registry);
+      return ctx.registry.list();
+    }
+    case "projects.remove":
+      return ctx.registry.unregister(a.str("root"));
+    case "project.info":
+      return open(ctx, a.id()).info();
+    case "fetch":
+      open(ctx, a.id()).project.fetch();
+      return { ok: true };
+    case "worktrees.list":
+      return open(ctx, a.id()).list();
+    case "worktrees.add": {
+      const k = open(ctx, a.id());
+      const [wt, warning] = k.addWithUsage({
+        name: a.str("name"),
+        branch: a.optStr("branch"),
+        base: a.optStr("base"),
+        sparse: a.strs("sparse", false),
+        meta: a.meta("meta", false),
+      });
+      return withUsageWarning({ ...wt }, warning);
+    }
+    case "worktrees.remove": {
+      const name = a.str("name");
+      const warning = open(ctx, a.id()).removeWithUsage(name, a.bool("force"));
+      return withUsageWarning({ removed: name }, warning);
+    }
+    case "worktrees.open": {
+      const k = open(ctx, a.id());
+      const name = a.str("name");
+      const app = parseApp(a.str("app"));
+      const l = k.openIn(name, app, ctx.opener);
+      return { app, target: launchTarget(l) };
+    }
+    case "branches.list":
+      return open(ctx, a.id()).branches();
+    case "branches.pull":
+      return open(ctx, a.id()).pull(a.str("branch"));
+    case "branches.delete": {
+      const k = open(ctx, a.id());
+      const branch = a.str("branch");
+      const opts: DeleteOptions = { local: a.bool("local"), remote: a.bool("remote"), force: a.bool("force") };
+      k.deleteBranch(branch, opts);
+      return { deleted: branch, local: Boolean(opts.local) || !opts.remote, remote: Boolean(opts.remote) };
+    }
+    case "usage.list":
+      return open(ctx, a.id()).usage();
+    case "usage.use":
+      return open(ctx, a.id()).useBranch(a.str("branch"));
+    case "usage.release":
+      return open(ctx, a.id()).releaseBranch(a.str("branch"));
+    case "worktrees.assign": {
+      const k = open(ctx, a.id());
+      return k.assign(a.str("name"), a.meta("meta", true));
+    }
+    case "worktrees.context": {
+      const k = open(ctx, a.id());
+      return k.context(a.str("name"));
+    }
+    case "worktrees.sparse": {
+      const k = open(ctx, a.id());
+      return k.setSparse(a.str("name"), a.strs("dirs", true), { stash: a.bool("stash"), force: a.bool("force") });
+    }
+    case "branches":
+      return open(ctx, a.id()).project.branches();
+    case "tree": {
+      const k = open(ctx, a.id());
+      return k.tree({ ref: a.optStr("ref"), worktree: a.optStr("worktree") });
+    }
+    case "remote":
+      return open(ctx, a.id()).remote();
+    case "localBoard.list":
+      return open(ctx, a.id()).board.list();
+    case "localBoard.show": {
+      const k = open(ctx, a.id());
+      const file = a.str("file");
+      return { name: file, text: k.board.show(file) };
+    }
+    case "localBoard.post": {
+      const k = open(ctx, a.id());
+      return k.board.post(a.str("file"), a.str("text"), a.bool("overwrite"));
+    }
+    case "localBoard.append": {
+      const k = open(ctx, a.id());
+      return k.board.append(a.str("file"), a.str("text"), uiAuthor(a.optStr("author")));
+    }
+    case "localBoard.open":
+      open(ctx, a.id()).board.openFolderWith((dir) => ctx.opener.revealFolder(dir));
+      return { ok: true };
+    case "remoteBoard.list":
+      return open(ctx, a.id()).remoteBoard(a.optStr("branch")).list();
+    case "remoteBoard.show": {
+      const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));
+      const file = a.str("file");
+      return { branch: board.branch, name: file, text: board.show(file) };
+    }
+    case "remoteBoard.post": {
+      const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));
+      return board.post(a.str("file"), a.str("text"), a.bool("overwrite"));
+    }
+    case "remoteBoard.append": {
+      const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));
+      return board.append(a.str("file"), a.str("text"), uiAuthor(a.optStr("author")));
+    }
+    case "orphans.list":
+      return open(ctx, a.id()).orphans();
+    case "orphans.files":
+      return open(ctx, a.id()).orphanFiles(a.str("branch"));
+    case "orphans.show": {
+      const k = open(ctx, a.id());
+      const branch = a.str("branch");
+      const file = a.str("path");
+      return { branch, path: file, text: k.orphanShow(branch, file) };
+    }
+    default:
+      throw new KumieError(ErrorCode.InvalidArgument, `不明なコマンドです: ${cmd}`);
+  }
+}
+
+/** IPC の結果（成功か失敗か） */
+export type IpcResult = { ok: true; value: unknown } | { ok: false; error: { code: ErrorCode; message: string; details?: unknown } };
+
+/** 例外を投げずに結果を返す `dispatch`（拡張・テスト用の中継が使う） */
+export function dispatchSafe(ctx: IpcContext, cmd: string, args: unknown): IpcResult {
+  try {
+    // JSON にして返す（undefined の属性を落とし、UI が受け取る形にそろえる）
+    return { ok: true, value: JSON.parse(JSON.stringify(dispatch(ctx, cmd, args) ?? null)) };
+  } catch (e) {
+    return { ok: false, error: toKumieError(e).toJSON() };
+  }
+}

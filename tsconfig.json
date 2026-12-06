@@ -4,15 +4,16 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2023", "DOM"],
-    "types": ["node"],
-    "rootDir": "test",
-    "outDir": "build-test",
+    "types": ["node", "vscode"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
     "strict": true,
     "noUnusedLocals": true,
     "noImplicitReturns": true,
-    "skipLibCheck": true,
-    "sourceMap": false,
-    "declaration": false
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true
   },
-  "include": ["test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "tools/**/*.ts"]
 }

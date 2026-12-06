@@ -1,6 +1,6 @@
 name: Canary Release
-# canary への push（検証済みの PR の FF 統合）ごとに Windows でビルドし、GitHub Release のプレリリース
-# 「Kumie Canary」（タグ kumie-canary）に kumie-<版>-canary-windows-x64.zip を置く（AGENTS.repo.md 4・5 章）。
+# canary への push（検証済みの PR の FF 統合）ごとにビルドし、GitHub Release のプレリリース
+# 「Kumie Canary」（タグ kumie-canary）に kumie-<版>-canary.vsix と kumie-cli-<版>-canary.zip を置く（AGENTS.repo.md 4・5 章）。
 # Canary の Release は 1 つだけを使い回し、push のたびに作り直す（最新の canary だけを置く）。
 # 正式な配布物ではないため、プレリリースとし「Latest」にはしない。版の表記は X.Y.Z-canary (build id: <run_id>)（AGENTS.md 1.9）。
 on:
@@ -15,109 +15,47 @@ concurrency:
   cancel-in-progress: true
 jobs:
   canary-release:
-    timeout-minutes: 45
+    timeout-minutes: 20
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
     env:
-      CARGO_TERM_COLOR: always
       TAG: kumie-canary
-      # Canary は検証用のため、実行ファイルの小ささと速さよりビルド時間を優先して LTO を外し、並列にコード生成する。
-      # 正式版（release.yml）は Cargo.toml の [profile.release] のまま作る
-      CARGO_PROFILE_RELEASE_LTO: "false"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
     - uses: actions/checkout@v7.0.1
     - name: Resolve version
       id: v
       run: |
-        VERSION="$(node tools/workspace-version.cjs)"
+        VERSION="$(node tools/version.cjs)"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "label=${VERSION}-canary (build id: ${{ github.run_id }})" >> "$GITHUB_OUTPUT"
-        echo "file=kumie-${VERSION}-canary-windows-x64.zip" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-node@v7.2.0
       with:
         node-version: 26
         cache: npm
-    - name: Install Rust toolchain
-      run: |
-        rustup toolchain install stable --profile minimal
-        rustup default stable
-        rustc --version
-    # 依存クレートのビルド結果を canary のキャッシュに残し、次の push で使い回す
-    - uses: Swatinem/rust-cache@v2
     - name: Build
       env:
         KUMIE_VERSION_OVERRIDE: ${{ steps.v.outputs.label }}
       run: |
         npm ci --ignore-scripts
-        # Tauri のビルドは ui/dist を読むため、Rust より先に UI をビルドする
         npm run build
-        # custom-protocol を付けないと UI が埋め込まれず、アプリが開発サーバー（localhost:5173）を読みに行く
-        cargo build --release --locked -p kumie-cli -p kumie-app --features kumie-app/custom-protocol
-        actual="$(target/release/kumie.exe --version | tr -d '\r')"
+        actual="$(node dist/kumie.cjs --version | tr -d '\r')"
         echo "kumie --version: $actual"
         [ "$actual" = "$KUMIE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }
     - name: Package
-      shell: pwsh
-      env:
-        FILE: ${{ steps.v.outputs.file }}
       run: |
-        $dir = "pkg/" + [IO.Path]::GetFileNameWithoutExtension($env:FILE)
-        New-Item -ItemType Directory -Path $dir | Out-Null
-        Copy-Item target/release/kumie.exe, target/release/kumie-app.exe, LICENSE -Destination $dir
-        Compress-Archive -Path "$dir/*" -DestinationPath $env:FILE
-        Get-Item $env:FILE | Format-List Name, Length
+        node tools/package.ts --canary
+        ls -l kumie-*.vsix kumie-cli-*.zip
     - name: Publish canary prerelease
       env:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ steps.v.outputs.version }}
         LABEL: ${{ steps.v.outputs.label }}
-        FILE: ${{ steps.v.outputs.file }}
       run: |
-        node tools/release-body.cjs "$VERSION" "$TAG" "${{ github.repository }}" "$RUNNER_TEMP/body.md" --canary "$FILE" "$LABEL" "${{ github.sha }}"
+        node tools/release-body.cjs "$VERSION" "$TAG" "${{ github.repository }}" "$RUNNER_TEMP/body.md" --canary "$LABEL" "${{ github.sha }}"
         # 前回の Canary の Release とタグを消してから、今回のコミットで作り直す
         gh release delete "$TAG" --cleanup-tag --yes || echo "前回の Canary の Release はありません。"
         git push origin ":refs/tags/$TAG" 2>/dev/null || true
-        gh release create "$TAG" "$FILE" --target "${{ github.sha }}" --prerelease --latest=false \
+        gh release create "$TAG" "kumie-${VERSION}-canary.vsix" "kumie-cli-${VERSION}-canary.zip" --target "${{ github.sha }}" --prerelease --latest=false \
           --title "Kumie Canary ${VERSION}-canary (build id: ${{ github.run_id }})" --notes-file "$RUNNER_TEMP/body.md"
-  # CI（ci.yml の test）用のキャッシュを作る。PR の実行が保存したキャッシュはその PR でしか使えず、
-  # CI は canary への push では動かないため、ここで作らないと新しい PR は毎回依存クレートを最初からビルドする。
-  # canary への PR は、ベースの canary のキャッシュを読める。Release の公開を待たせないよう別のジョブにする
-  ci-cache:
-    timeout-minutes: 45
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    # rust-cache の鍵は CARGO_ で始まる環境変数を含むため、ci.yml の test と同じにする
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
-    steps:
-    - uses: actions/checkout@v7.0.1
-    - uses: actions/setup-node@v7.2.0
-      with:
-        node-version: 26
-        cache: npm
-    - name: Install Rust toolchain
-      run: |
-        rustup toolchain install stable --profile minimal --component clippy
-        rustup default stable
-        rustc --version
-    - uses: Swatinem/rust-cache@v2
-      id: cache
-      with:
-        shared-key: windows-debug
-    # 依存（Cargo.lock・ツールチェーン）が変わっていなければ、作り直さない
-    - name: Build for cache
-      if: steps.cache.outputs.cache-hit != 'true'
-      run: |
-        npm ci --ignore-scripts
-        npm run build
-        cargo clippy --workspace --all-targets
-        cargo build --workspace
-        cargo test --workspace --no-run

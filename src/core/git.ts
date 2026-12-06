@@ -1,0 +1,94 @@
+// git の実行（ADS 1.2）。シェルを介さず引数を配列で渡し、ロック競合は待って再試行する（ARC-011）。
+
+import { spawnSync } from "node:child_process";
+import { ErrorCode, KumieError } from "./error.ts";
+import { sleepSync } from "./util.ts";
+
+const LOCK_RETRIES = 5;
+
+export interface GitOutput {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** git に渡す標準入力と追加の環境変数 */
+export interface GitIo {
+  input?: string | Buffer;
+  env?: Record<string, string>;
+}
+
+/** 子プロセスの環境変数（ELECTRON_RUN_AS_NODE などの実行環境の指定は引き継がない） */
+export function childEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return { ...env, ...extra };
+}
+
+/** git を 1 回実行する */
+function spawnGit(args: string[], cwd: string, io: GitIo): GitOutput {
+  const r = spawnSync("git", args, {
+    cwd,
+    env: childEnv({ GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...io.env }),
+    input: io.input,
+    // コンソールのツールなので、アプリから呼ぶたびに窓を開かない（ARC-019）
+    windowsHide: true,
+    maxBuffer: 1024 * 1024 * 1024,
+  });
+  if (r.error) {
+    throw new KumieError(ErrorCode.GitFailed, `git を起動できません: ${r.error.message}`);
+  }
+  return {
+    code: r.status ?? 1,
+    stdout: r.stdout ? r.stdout.toString("utf8") : "",
+    stderr: r.stderr ? r.stderr.toString("utf8") : "",
+  };
+}
+
+/** git がロックファイルの競合で失敗したことを示す標準エラーの形 */
+export function isLockError(stderr: string): boolean {
+  const s = stderr.toLowerCase();
+  return (
+    s.includes(".lock': file exists") ||
+    s.includes('.lock": file exists') ||
+    s.includes(".lock: file exists") ||
+    (s.includes("unable to create '") && s.includes(".lock'")) ||
+    s.includes("another git process seems to be running")
+  );
+}
+
+/** git を実行する。ロック競合は待って再試行する。終了コードが 0 以外でもエラーにしない */
+export function gitAllow(args: string[], cwd: string, io: GitIo = {}): GitOutput {
+  let result = spawnGit(args, cwd, io);
+  for (let attempt = 0; attempt < LOCK_RETRIES; attempt++) {
+    if (result.code === 0 || !isLockError(result.stderr)) break;
+    sleepSync(200 * 2 ** attempt);
+    result = spawnGit(args, cwd, io);
+  }
+  return result;
+}
+
+/** git を実行し、失敗は `GIT_FAILED` にする */
+export function git(args: string[], cwd: string, io: GitIo = {}): GitOutput {
+  const r = gitAllow(args, cwd, io);
+  if (r.code !== 0) {
+    throw new KumieError(ErrorCode.GitFailed, `git ${args[0] ?? ""} に失敗しました: ${r.stderr.trim()}`, {
+      args,
+      stderr: r.stderr,
+    });
+  }
+  return r;
+}
+
+/** git を実行して標準出力（末尾の空白を除く）を返す */
+export function gitOut(args: string[], cwd: string): string {
+  return git(args, cwd).stdout.trimEnd();
+}
+
+/** `git version` から [major, minor] を返す。NFR-001 の確認に使う */
+export function gitVersion(): [number, number] {
+  const out = gitOut(["version"], process.cwd());
+  const m = /(\d+)\D+(\d+)/.exec(out);
+  if (!m) throw new KumieError(ErrorCode.GitFailed, `git の版を読み取れません: ${out}`);
+  return [Number(m[1]), Number(m[2])];
+}
