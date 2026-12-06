@@ -382,6 +382,25 @@ describe('UI（E2E）', () => {
     await card.getByTestId('usage-badge').filter({ hasText: '未登録' }).waitFor();
     await page.getByTestId('inspector-close').click();
     await page.getByTestId('inspector').waitFor({ state: 'detached' });
+    // カードのダブルクリックはツールを指定せずに開く（このウィンドウ）。Shift を押すと新しいウィンドウ。引き出しは開かない
+    const hostSent: unknown[] = [];
+    await page.route('**/ipc', async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.cmd !== 'worktrees.open') return route.continue();
+      hostSent.push(body.args);
+      await route.fulfill({ json: { ok: true, value: { app: 'vscode' } } });
+    });
+    await card.dblclick();
+    await page.getByTestId('toast').filter({ hasText: 'このウィンドウで開きます: wt-ui' }).waitFor();
+    await card.dblclick({ modifiers: ['Shift'] });
+    await page.getByTestId('toast').filter({ hasText: '新しいウィンドウで開きました: wt-ui' }).waitFor();
+    await page.unroute('**/ipc');
+    assert.deepEqual(hostSent, [
+      { project: 1, name: 'wt-ui', newWindow: false },
+      { project: 1, name: 'wt-ui', newWindow: true },
+    ]);
+    await page.waitForTimeout(500);
+    assert.equal(await page.getByTestId('inspector').count(), 0, 'ダブルクリックでは引き出しを開かない');
   });
 
   test('TC-UI-007 Worktree を削除できる', async () => {

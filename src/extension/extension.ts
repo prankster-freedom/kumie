@@ -30,7 +30,12 @@ function hostApp(): App | undefined {
 async function openLaunch(l: Launch): Promise<void> {
   switch (l.kind) {
     case "host":
-      await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(l.folder), { forceNewWindow: true });
+      // 同じウィンドウで開くと、そのウィンドウのダッシュボードも閉じる（フォルダが切り替わるため）
+      await vscode.commands.executeCommand(
+        "vscode.openFolder",
+        vscode.Uri.file(l.folder),
+        l.newWindow ? { forceNewWindow: true } : { forceReuseWindow: true },
+      );
       return;
     case "url":
       await vscode.env.openExternal(vscode.Uri.parse(l.url, true));

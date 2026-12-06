@@ -99,9 +99,9 @@ class Args {
     return x;
   }
 
-  bool(key: string): boolean {
+  bool(key: string, fallback = false): boolean {
     const x = this.v[key];
-    if (x === undefined || x === null) return false;
+    if (x === undefined || x === null) return fallback;
     if (typeof x !== "boolean") throw this.bad(key, "は真偽値にしてください");
     return x;
   }
@@ -199,8 +199,12 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
     case "worktrees.open": {
       const k = open(ctx, a.id());
       const name = a.str("name");
-      const app = parseApp(a.str("app"));
-      const l = k.openIn(name, app, ctx.opener);
+      // ツールを省くと、ダッシュボードを動かしているエディタで開く（カードのダブルクリック）
+      const appArg = a.optStr("app");
+      const app = appArg === undefined ? ctx.opener.hostApp : parseApp(appArg);
+      if (app === undefined) throw new KumieError(ErrorCode.Unsupported, "ダッシュボードを動かしているエディタが分からないため、ツールを指定してください");
+      const newWindow = a.bool("newWindow", true);
+      const l = k.openIn(name, app, ctx.opener, { newWindow });
       return { app, target: launchTarget(l) };
     }
     case "branches.list":

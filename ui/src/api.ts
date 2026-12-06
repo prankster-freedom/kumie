@@ -244,6 +244,8 @@ export const api = {
   removeWorktree: (project: number, name: string, force: boolean) =>
     call<{ removed: string; usageWarning?: string }>('worktrees.remove', { project, name, force }),
   openWorktree: (project: number, name: string, app: OpenApp) => call<{ app: OpenApp }>('worktrees.open', { project, name, app }),
+  /** ダッシュボードを動かしているエディタで開く（`newWindow` が false なら同じウィンドウ） */
+  openWorktreeInHost: (project: number, name: string, newWindow: boolean) => call<{ app: OpenApp }>('worktrees.open', { project, name, newWindow }),
   branchList: (project: number) => call<BranchWork[]>('branches.list', { project }),
   pull: (project: number, branch: string) => call<PullResult>('branches.pull', { project, branch }),
   deleteBranch: (project: number, branch: string, opts: { local: boolean; remote: boolean; force: boolean }) =>

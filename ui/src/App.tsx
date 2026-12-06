@@ -115,6 +115,16 @@ export function App() {
   useEffect(() => {
     if (!hasCurrent) setInspectorOpen(false);
   }, [hasCurrent]);
+  // カードのダブルクリック: ダッシュボードを動かしているエディタで開く（FR-090）
+  const openInHost = async (name: string, newWindow: boolean) => {
+    if (project === null) return;
+    try {
+      await api.openWorktreeInHost(project, name, newWindow);
+      toast(newWindow ? `新しいウィンドウで開きました: ${name}` : `このウィンドウで開きます: ${name}`);
+    } catch (e) {
+      toast(`開けません: ${(e as Error).message}`);
+    }
+  };
   const fetchRemote = async () => {
     if (project === null) return;
     try {
@@ -195,6 +205,7 @@ export function App() {
                           setSelected(w.name);
                           setInspectorOpen(true);
                         }}
+                        onOpen={(newWindow) => openInHost(w.name, newWindow)}
                         usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
                       />
                       {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
@@ -254,11 +265,49 @@ export function App() {
   );
 }
 
-function WorktreeCard({ wt, active, onClick, usage }: { wt: WorktreeInfo; active: boolean; onClick: () => void; usage: ReactNode }) {
+/** 1 回目のクリックを、ダブルクリックにならないと分かるまで待つ時間（ミリ秒） */
+const DOUBLE_CLICK_WAIT_MS = 250;
+
+/**
+ * Worktree のカード。クリックで詳細の引き出しを開き、ダブルクリックでエディタで開く（Shift を押すと新しいウィンドウ。FR-090）。
+ * ダブルクリックのときに引き出しが一瞬開かないよう、1 回目のクリックは少し待ってから扱う。キーボード（detail が 0）はすぐ開く
+ */
+function WorktreeCard({
+  wt,
+  active,
+  onClick,
+  onOpen,
+  usage,
+}: {
+  wt: WorktreeInfo;
+  active: boolean;
+  onClick: () => void;
+  onOpen: (newWindow: boolean) => void;
+  usage: ReactNode;
+}) {
+  const pending = useRef<number | undefined>(undefined);
+  const cancel = () => {
+    if (pending.current !== undefined) window.clearTimeout(pending.current);
+    pending.current = undefined;
+  };
+  useEffect(() => cancel, []);
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={(e) => {
+        cancel();
+        if (e.detail === 0) onClick();
+        else if (e.detail === 1) pending.current = window.setTimeout(onClick, DOUBLE_CLICK_WAIT_MS);
+      }}
+      onDoubleClick={(e) => {
+        cancel();
+        if (!wt.missing) onOpen(e.shiftKey);
+      }}
+      // ダブルクリック・Shift+クリックで文字が選択されないようにする
+      onMouseDown={(e) => {
+        if (e.detail > 1 || e.shiftKey) e.preventDefault();
+      }}
+      title="ダブルクリックでこのウィンドウに開く（Shift+ダブルクリックで新しいウィンドウ）"
       className={cn(
         'flex min-w-0 flex-1 flex-col gap-2.5 rounded-lg border bg-card p-3.5 text-left shadow-sm transition hover:border-ring/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         active && 'border-ring ring-2 ring-ring/30',

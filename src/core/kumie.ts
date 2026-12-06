@@ -6,7 +6,7 @@ import { type DeleteOptions, checkDelete, deleteBranch, listBranches, pullBranch
 import { type ContextInput, type WorktreeContext, renderContext, writeContextFile } from "./context.ts";
 import { KumieError } from "./error.ts";
 import { type GitHubRepo, parseGithubUrl, taskUrl } from "./github.ts";
-import { type App, type Launch, type Opener, openWith } from "./launch.ts";
+import { type App, type Launch, type OpenOptions, type Opener, openWith } from "./launch.ts";
 import { MetadataStore, validateMeta } from "./metadata.ts";
 import { type Project, openProject } from "./project.ts";
 import { RemoteBoard } from "./remote-board.ts";
@@ -326,9 +326,9 @@ export class Kumie {
   }
 
   /** FR-090。`opener` はホストの開き方 */
-  openIn(name: string, app: App, opener: Pick<Opener, "open" | "plan">): Launch {
+  openIn(name: string, app: App, opener: Pick<Opener, "open" | "plan">, opts: OpenOptions = {}): Launch {
     const wt = this.get(name);
     if (wt.missing) throw KumieError.notFound(`Worktree のフォルダがありません: ${wt.path}`);
-    return openWith(app, wt.path, opener);
+    return openWith(app, wt.path, opener, opts);
   }
 }
