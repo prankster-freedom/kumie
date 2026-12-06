@@ -1,6 +1,6 @@
 ---
 title: Kumie — Git Worktree Orchestrator for Humans and AI Agents
-description: A CLI and VS Code extension that builds lightweight Git worktrees with bare repositories, partial clones and sparse checkout, and interlocks parallel work by humans and multiple AI agents through a CLI and a three-pane UI.
+description: A CLI and VS Code extension that builds lightweight Git worktrees with bare repositories, partial clones and sparse checkout, and interlocks parallel work by humans and multiple AI agents through a CLI and a dashboard.
 tags: ["Kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 ---
 
@@ -12,7 +12,7 @@ tags: ["Kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 > Structural branches that interlock parallel collaboration.
 > Git worktree orchestrator that interlocks parallel work by humans and AI agents.
 
-Kumie combines a single bare repository (`--bare`) as a core trunk with multiple worktrees (branches) and sparse checkout of only the directories you need, in a CLI and a three-pane UI. See which worktree, which agent and which task at a glance in a clear, interlocking structure.
+Kumie combines a single bare repository (`--bare`) as a core trunk with multiple worktrees (branches) and sparse checkout of only the directories you need, in a CLI and a dashboard. See which worktree, which agent and which task at a glance in a clear, interlocking structure.
 
 <p align="center">
   <img src="doc/images/readme/dashboard.png" alt="Kumie dashboard (worktree cards, remote branches without a worktree, inspector)" width="90%">

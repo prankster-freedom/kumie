@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>RGH-001 Kumie ダッシュボード レイアウト案（組み枝と光の線）</title>
+<style>
+  :root {
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --muted: #f1f5f9;
+    --muted-foreground: #5b6b80;
+    --border: #e2e8f0;
+    --primary: #0b3a66;
+    --accent: #e6f8fc;
+    --accent-foreground: #0b6d86;
+    --ring: #22b8d8;
+    --sidebar: #f7f9fc;
+    --cc: #b4532a;
+    --cc-bg: #fbeee6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Yu Gothic UI', 'Meiryo UI', system-ui, sans-serif;
+    color: var(--foreground);
+    background: var(--background);
+    font-size: 13px;
+  }
+
+  /* ラフ用の操作（製品には含めない） */
+  .rough-ctl {
+    position: fixed; right: 12px; bottom: 12px; z-index: 50;
+    background: #fff8e1; border: 1px dashed #c9a227; border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; display: flex; gap: 10px; align-items: center;
+    box-shadow: 0 2px 8px rgb(0 0 0 / .08);
+  }
+  .rough-ctl b { color: #8a6d00; }
+
+  /* 上部 */
+  header {
+    display: flex; align-items: center; gap: 16px;
+    height: 52px; padding: 0 16px; border-bottom: 1px solid var(--border);
+  }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; color: var(--primary); }
+  .logo i { width: 28px; height: 28px; border-radius: 6px; background: var(--primary); display: inline-block; }
+  select {
+    font: inherit; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; min-width: 220px;
+  }
+  .filters { display: flex; gap: 4px; }
+  .chip {
+    font: inherit; border: 1px solid var(--border); background: #fff; color: var(--muted-foreground);
+    border-radius: 999px; padding: 3px 10px; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .version { margin-left: auto; color: var(--muted-foreground); font-size: 12px; }
+
+  /* 本体: 主幹 | 作業環境 | 光の線 | ホワイトボード */
+  main {
+    position: relative;
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 64px 340px;
+    grid-template-rows: auto 56px auto;
+    grid-template-areas:
+      "trunk remote gap1 rboard"
+      "trunk band   gap2 rboard"
+      "trunk local  gap3 lboard";
+    padding: 16px 16px 24px 12px;
+    min-height: calc(100% - 52px);
+    align-content: start;
+  }
+  #tree { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: visible; }
+  .trunk { grid-area: trunk; }
+  .band { grid-area: band; }
+
+  section.envs, aside.board {
+    position: relative; z-index: 1;
+    border: 1px solid var(--border); border-radius: 10px; background: transparent;
+  }
+  aside.board { background: #fff; }
+  .sec-head { position: relative; z-index: 2; }
+  .sec-head h2, .sec-head .sub { background: #fff; padding: 0 4px; border-radius: 4px; }
+  section.envs { padding: 10px 14px 14px; }
+  #remote { grid-area: remote; }
+  #local { grid-area: local; }
+  .sec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .sec-head h2 { font-size: 13px; margin: 0; }
+  .sec-head .sub { color: var(--muted-foreground); font-size: 12px; }
+  .sec-head .btns { margin-left: auto; display: flex; gap: 6px; }
+  .btn {
+    font: inherit; font-size: 12px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+  .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+
+  /* カード（今の Worktree カードに合わせる） */
+  .card {
+    position: relative; z-index: 2; background: #fff; border: 1px solid #bfe3ee; border-radius: 10px; padding: 12px 14px;
+    box-shadow: 0 1px 3px rgb(11 58 102 / .08); cursor: pointer; transition: box-shadow .15s, border-color .15s;
+  }
+  .card:hover { border-color: var(--ring); box-shadow: 0 2px 10px rgb(34 184 216 / .25); }
+  .card .top { display: flex; align-items: baseline; gap: 8px; }
+  .card .name { font-weight: 600; font-size: 14px; }
+  .card .state { margin-left: auto; color: var(--accent-foreground); font-size: 12px; white-space: nowrap; }
+  .card .state::before { content: "●"; margin-right: 4px; }
+  .card .branch { color: var(--muted-foreground); font-size: 12px; margin: 4px 0 8px; font-family: 'Cascadia Mono', Consolas, monospace; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font-size: 12px; border: 1px solid; }
+  .badge.cc { color: var(--cc); background: var(--cc-bg); border-color: #f0cdb8; }
+  .badge.ag { color: #3b5bdb; background: #edf2ff; border-color: #c5d3fb; }
+  .badge.human { color: #2f6f4f; background: #eaf6ef; border-color: #c4e3d1; }
+  .badge.other { color: #8a4b00; background: #fff4e0; border-color: #f2d6a8; }
+  .usage { color: var(--accent-foreground); font-size: 12px; margin: 8px 0 6px; }
+  .usage.other { color: #8a4b00; }
+  .tag { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 11px; color: var(--muted-foreground); }
+  .card .foot { display: flex; gap: 12px; border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; color: var(--muted-foreground); font-size: 12px; }
+  .card .foot .t { margin-left: auto; }
+  .card.compact .foot { border: 0; margin-top: 4px; padding-top: 0; }
+
+  /* ホワイトボード */
+  aside.board { display: flex; flex-direction: column; padding: 10px 12px; min-height: 0; }
+  #rboard { grid-area: rboard; align-self: start; }
+  #lboard { grid-area: lboard; align-self: start; }
+  .board h2 { font-size: 13px; margin: 0; display: flex; align-items: center; gap: 6px; }
+  .board .where { font-size: 11px; color: var(--accent-foreground); background: var(--accent); border-radius: 4px; padding: 1px 6px; }
+  .board .tools { display: flex; gap: 6px; margin: 8px 0; }
+  .board .tools select { min-width: 0; flex: 1; font-size: 12px; padding: 3px 6px; }
+  .posts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow: auto; }
+  .posts li { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; background: var(--sidebar); }
+  .posts .meta { font-size: 11px; color: var(--muted-foreground); display: flex; gap: 6px; }
+  .posts .body { font-size: 12px; margin-top: 2px; }
+  .compose { display: flex; gap: 6px; margin-top: 8px; }
+  .compose input { flex: 1; font: inherit; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; }
+  .board .entry { font-size: 11px; margin-top: 6px; color: var(--muted-foreground); }
+  .board .entry a { color: var(--accent-foreground); }
+
+  /* 光の線 */
+  .flow-base { stroke: #9fdcec; stroke-width: 5; fill: none; stroke-linecap: round; }
+  .flow { fill: none; stroke-width: 5; stroke-linecap: round; filter: url(#glow); }
+  .flow.ltr { stroke: #0aa5c9; stroke-dasharray: 14 90; animation: flow-ltr 2.4s linear infinite; }
+  .flow.rtl { stroke: #7fe3f5; stroke-dasharray: 10 94; animation: flow-rtl 3.1s linear infinite; }
+  @keyframes flow-ltr { from { stroke-dashoffset: 104; } to { stroke-dashoffset: 0; } }
+  @keyframes flow-rtl { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 104; } }
+  @media (prefers-reduced-motion: reduce) {
+    .flow { animation: none; opacity: .6; }
+  }
+  .paused .flow { animation-play-state: paused; }
+
+  /* インスペクターの引き出し */
+  .drawer-back { position: fixed; inset: 0; background: rgb(15 23 42 / .25); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 30; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 460px; background: #fff; z-index: 31;
+    border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgb(0 0 0 / .1);
+    transform: translateX(100%); transition: transform .22s ease; display: flex; flex-direction: column;
+  }
+  .open .drawer-back { opacity: 1; pointer-events: auto; }
+  .open .drawer { transform: none; }
+  .drawer .dh { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .drawer .dh h3 { margin: 0; font-size: 15px; }
+  .drawer .dh .x { margin-left: auto; }
+  .drawer .acts { padding: 10px 16px; display: flex; gap: 6px; }
+  .tabs { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+  .tabs span { padding: 8px 10px; font-size: 12px; color: var(--muted-foreground); }
+  .tabs span.on { color: var(--primary); border-bottom: 2px solid var(--primary); font-weight: 600; }
+  .drawer .dbody { flex: 1; padding: 16px; color: var(--muted-foreground); }
+  .drawer .dfoot { padding: 12px 16px; border-top: 1px solid var(--border); }
+  .btn.danger { color: #c62828; border-color: #f0b8b8; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo"><i></i>Kumie</span>
+  <select aria-label="プロジェクトの切り替え">
+    <option>kumie（M:\repos\kumie）</option>
+    <option>sample-app（D:\work\sample-app）</option>
+    <option>＋ プロジェクトを追加…</option>
+  </select>
+  <div class="filters" role="group" aria-label="作業主体のフィルター">
+    <button class="chip" aria-pressed="true">すべて</button>
+    <button class="chip" aria-pressed="false">自分</button>
+    <button class="chip" aria-pressed="false">Claude Code</button>
+    <button class="chip" aria-pressed="false">Antigravity</button>
+    <button class="chip" aria-pressed="false">Copilot</button>
+  </div>
+  <span class="version">0.11.0</span>
+</header>
+
+<main id="main">
+  <svg id="tree" aria-hidden="true">
+    <defs>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="2.5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <g id="branches"></g>
+    <g id="flows"></g>
+  </svg>
+  <div class="trunk" id="trunk"></div>
+  <div class="band" id="band"></div>
+
+  <section class="envs" id="remote" aria-label="リモートの作業環境">
+    <div class="sec-head">
+      <h2>リモートの作業環境</h2>
+      <span class="sub">この PC に Worktree がないブランチ</span>
+      <div class="btns"><button class="btn">Fetch</button></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="top"><span class="name">feature/Gemini-search</span><span class="state">作業中</span></div>
+        <div class="branch">origin/feature/Gemini-search　↑0 ↓2</div>
+        <span class="badge ag">Antigravity（推測）</span>
+        <div class="usage other">● 使用中（他: desk-pc）</div>
+        <div class="foot"><span>リモート</span><span class="t">2 時間前</span></div>
+      </div>
+      <div class="card">
+        <div class="top"><span class="name">fix/login-timeout</span><span class="state" style="color:var(--muted-foreground)">未使用</span></div>
+        <div class="branch">origin/fix/login-timeout　↑0 ↓0</div>
+        <span class="badge human">人間（推測）</span>
+        <div class="usage" style="color:var(--muted-foreground)">○ 記録なし</div>
+        <div class="foot"><span>リモート・ローカル</span><span class="t">3 日前</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="envs" id="local" aria-label="ローカルの作業環境">
+    <div class="sec-head">
+      <h2>ローカルの作業環境</h2>
+      <span class="sub">この PC の Worktree</span>
+      <div class="btns"><button class="btn primary">＋ New Worktree</button></div>
+    </div>
+    <div class="grid" id="localGrid">
+      <div class="card">
+        <div class="top"><span class="name">wt-feature-resolve-waning</span><span class="state">作業中</span></div>
+        <div class="branch">feature/resolve-waning</div>
+        <span class="badge cc">Claude Code</span>
+        <div class="usage">● 使用中（この PC）</div>
+        <span class="tag">全体</span>
+        <div class="foot"><span>● 0 変更</span><span>↑0</span><span class="t">6 時間前</span></div>
+      </div>
+      <div class="card">
+        <div class="top"><span class="name">wt-fix-api</span><span class="state">作業中</span></div>
+        <div class="branch">fix/api</div>
+        <span class="badge ag">Antigravity</span>
+        <div class="usage">● 使用中（この PC）</div>
+        <span class="tag">src/core</span> <span class="tag">doc</span>
+        <div class="foot"><span>● 3 変更</span><span>↑1</span><span class="t">12 分前</span></div>
+      </div>
+      <div class="card">
+        <div class="top"><span class="name">wt-review-main</span><span class="state" style="color:var(--muted-foreground)">待機</span></div>
+        <div class="branch">main</div>
+        <span class="badge human">人間</span>
+        <div class="usage">● 使用中（この PC）</div>
+        <span class="tag">全体</span>
+        <div class="foot"><span>● 0 変更</span><span>↑0 ↓4</span><span class="t">1 日前</span></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="board" id="rboard" aria-label="リモートホワイトボード">
+    <h2>リモートホワイトボード <span class="where">origin / kumie-board</span></h2>
+    <div class="tools">
+      <select aria-label="書き先のブランチ"><option>kumie-board</option></select>
+      <button class="btn">取得し直す</button>
+      <button class="btn">新規</button>
+    </div>
+    <ul class="posts">
+      <li><div class="meta"><span>desk-pc / Antigravity</span><span>2 時間前</span></div><div class="body">検索 API の仕様は handoff.md に追記済み。</div></li>
+      <li><div class="meta"><span>人間</span><span>昨日</span></div><div class="body">今週は配布形式の変更を優先。</div></li>
+    </ul>
+    <div class="compose"><input placeholder="リモートに追記（push します）"><button class="btn">追記</button></div>
+    <div class="entry"><a href="#">Orphan ブランチの一覧</a></div>
+  </aside>
+
+  <aside class="board" id="lboard" aria-label="ローカルホワイトボード">
+    <h2>ローカルホワイトボード <span class="where">この PC / .shared-board</span></h2>
+    <div class="tools">
+      <select aria-label="ファイル"><option>handoff.md</option><option>notes.md</option></select>
+      <button class="btn">エクスプローラーで開く</button>
+      <button class="btn">新規</button>
+    </div>
+    <ul class="posts">
+      <li><div class="meta"><span>Claude Code</span><span>12 分前</span></div><div class="body">wt-fix-api の型エラーは解消。テスト待ち。</div></li>
+      <li><div class="meta"><span>人間</span><span>1 時間前</span></div><div class="body">resolve-waning のレイアウト案を確認すること。</div></li>
+      <li><div class="meta"><span>Antigravity</span><span>3 時間前</span></div><div class="body">src/core のスパース範囲を doc に広げた。</div></li>
+    </ul>
+    <div class="compose"><input placeholder="ローカルに追記"><button class="btn">追記</button></div>
+  </aside>
+</main>
+
+<div id="drawerWrap">
+  <div class="drawer-back" id="drawerBack"></div>
+  <div class="drawer" role="dialog" aria-label="Worktree の詳細">
+    <div class="dh"><h3 id="drawerTitle">wt-fix-api</h3><button class="btn x" id="drawerClose">閉じる</button></div>
+    <div class="acts"><button class="btn">VS Code で開く</button><button class="btn">ターミナル</button><button class="btn">エクスプローラー</button><button class="btn">Pull</button></div>
+    <div class="tabs"><span class="on">Sparse Checkout</span><span>Agent &amp; Context</span></div>
+    <div class="dbody">（今のインスペクターの中身をそのまま移す。ホワイトボードのタブは右の欄へ移したので無くす）</div>
+    <div class="dfoot"><button class="btn danger">Worktree を削除</button></div>
+  </div>
+</div>
+
+<div class="rough-ctl">
+  <b>ラフ用</b>
+  <label>枝の色
+    <select id="palette" style="min-width:0">
+      <option value="wood">木（茶）</option>
+      <option value="indigo">藍</option>
+    </select>
+  </label>
+  <button class="btn" id="addCard">カードを足す</button>
+  <button class="btn" id="pause">光を止める</button>
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const main = document.getElementById('main');
+  const gB = document.getElementById('branches');
+  const gF = document.getElementById('flows');
+  const palettes = {
+    wood:   { thick: ['#5a4030', '#6b4f3a', '#7d5d44', '#4a3426'], thin: ['#8a6a4f', '#9b7a5c'], knot: '#3e2c20' },
+    indigo: { thick: ['#0b3a66', '#164b7c', '#245e92', '#08304f'], thin: ['#3d77a8', '#5a8fbb'], knot: '#062642' },
+  };
+  let pal = palettes.wood;
+
+  // 再描画のたびに同じ形になるよう、決まった種から乱数を作る
+  function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+  function rect(el) {
+    const m = main.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { x: r.left - m.left, y: r.top - m.top, w: r.width, h: r.height, cx: r.left - m.left + r.width / 2, cy: r.top - m.top + r.height / 2, r: r.right - m.left, b: r.bottom - m.top };
+  }
+
+  // 2 点を結ぶ、ゆるく曲がった枝の線
+  function branchPath(x1, y1, x2, y2, rand, amp, segs) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    let d = `M${x1.toFixed(1)},${y1.toFixed(1)}`;
+    for (let i = 1; i <= segs; i++) {
+      const t = i / segs, tm = (i - 0.5) / segs, o = (rand() - 0.5) * 2 * amp;
+      const cx = x1 + dx * tm + nx * o, cy = y1 + dy * tm + ny * o;
+      d += ` Q${cx.toFixed(1)},${cy.toFixed(1)} ${(x1 + dx * t).toFixed(1)},${(y1 + dy * t).toFixed(1)}`;
+    }
+    return d;
+  }
+  function stroke(g, d, color, w, op = 1) {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color);
+    p.setAttribute('stroke-width', w); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-opacity', op);
+    g.appendChild(p); return p;
+  }
+
+  // 太い枝の束（何本かを撚り合わせ、ところどころ斜めの組み材を噛ませる）
+  function thickBundle(x1, y1, x2, y2, seed, horizontal) {
+    const rand = rng(seed);
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    for (let k = 0; k < 4; k++) {
+      const off = (k - 1.5) * 5;
+      const ax = horizontal ? x1 : x1 + off, ay = horizontal ? y1 + off : y1;
+      const bx = horizontal ? x2 : x2 + off * 0.6, by = horizontal ? y2 + off * 0.6 : y2;
+      stroke(gB, branchPath(ax, ay, bx, by, rand, 7, Math.max(3, Math.round(len / 90))), pal.thick[k % pal.thick.length], 7 - k, 0.9);
+    }
+    // 組み材（短い斜めの枝を交差させる）
+    const n = Math.round(len / 70);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.3 + rand() * 0.4) / n, s = rand() > 0.5 ? 1 : -1, h = 7 + rand() * 5;
+      const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
+      const d = horizontal
+        ? `M${px - h},${py - h * s} L${px + h},${py + h * s}`
+        : `M${px - h},${py - h * s} L${px + h},${py + h * s}`;
+      stroke(gB, d, pal.knot, 4, 0.85);
+    }
+  }
+
+  // 細い枝（帯から各カードへ。途中に小枝を 1〜2 本出す）
+  function thinBranch(x1, y1, x2, y2, seed) {
+    const rand = rng(seed);
+    stroke(gB, branchPath(x1, y1, x2, y2, rand, 10, 3), pal.thin[0], 3, 0.95);
+    stroke(gB, branchPath(x1 + 3, y1, x2 - 2, y2, rand, 8, 3), pal.thin[1], 1.6, 0.8);
+    const twigs = 1 + Math.round(rand());
+    for (let i = 0; i < twigs; i++) {
+      const t = 0.35 + rand() * 0.4, px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
+      const s = rand() > 0.5 ? 1 : -1, l = 10 + rand() * 10;
+      stroke(gB, `M${px},${py} q${s * l * 0.5},${(y2 > y1 ? 1 : -1) * l * 0.3} ${s * l},${(y2 > y1 ? 1 : -1) * l * 0.2}`, pal.thin[0], 1.6, 0.9);
+    }
+    const dot = document.createElementNS(NS, 'circle');
+    dot.setAttribute('cx', x2); dot.setAttribute('cy', y2); dot.setAttribute('r', 3.5); dot.setAttribute('fill', pal.thin[0]);
+    gB.appendChild(dot);
+  }
+
+  // 光の線（左右へ流れる 2 層）
+  function flowLine(d) {
+    stroke(gF, d, '#9fdcec', 5).setAttribute('class', 'flow-base');
+    for (const cls of ['ltr', 'rtl']) {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d); p.setAttribute('class', `flow ${cls}`); gF.appendChild(p);
+    }
+  }
+
+  function draw() {
+    gB.replaceChildren(); gF.replaceChildren();
+    const svg = document.getElementById('tree');
+    svg.setAttribute('width', main.scrollWidth); svg.setAttribute('height', main.scrollHeight);
+
+    const trunk = rect(document.getElementById('trunk'));
+    const band = rect(document.getElementById('band'));
+    const remote = rect(document.getElementById('remote'));
+    const local = rect(document.getElementById('local'));
+    const rb = rect(document.getElementById('rboard'));
+    const lb = rect(document.getElementById('lboard'));
+
+    // 主幹（左の縦）と、帯（水平）
+    thickBundle(trunk.cx, remote.y - 4, trunk.cx + 2, local.b + 6, 11, false);
+    thickBundle(trunk.cx, band.cy, remote.r, band.cy + 2, 23, true);
+
+    // 細い枝: 帯 → 各カード
+    let seed = 100;
+    for (const c of document.querySelectorAll('#remote .card')) {
+      const r = rect(c); thinBranch(r.cx - 20, band.cy - 6, r.cx, r.b, seed++);
+    }
+    for (const c of document.querySelectorAll('#local .card')) {
+      const r = rect(c); thinBranch(r.cx - 20, band.cy + 6, r.cx, r.y, seed++);
+    }
+
+    // 光の線: 作業環境 ⇔ ホワイトボード
+    const ry = Math.min(remote.cy, rb.y + 60);
+    flowLine(`M${remote.r},${ry} L${rb.x},${ry}`);
+    const ly = Math.min(local.y + 60, lb.b - 20);
+    flowLine(`M${local.r},${ly} L${lb.x},${ly}`);
+    // ローカルの作業環境もリモートホワイトボードへ書ける
+    flowLine(`M${local.r},${local.y + 20} C${local.r + 30},${local.y + 10} ${rb.x - 10},${rb.b + 30} ${rb.x + 30},${rb.b}`);
+  }
+
+  // 操作
+  document.getElementById('palette').addEventListener('change', e => { pal = palettes[e.target.value]; draw(); });
+  document.getElementById('pause').addEventListener('click', e => {
+    const p = document.body.classList.toggle('paused'); e.target.textContent = p ? '光を流す' : '光を止める';
+  });
+  document.getElementById('addCard').addEventListener('click', () => {
+    const g = document.getElementById('localGrid');
+    const c = g.firstElementChild.cloneNode(true);
+    c.querySelector('.name').textContent = 'wt-new-' + g.children.length;
+    g.appendChild(c); bind(c); draw();
+  });
+  document.querySelectorAll('.chip').forEach(ch => ch.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(o => o.setAttribute('aria-pressed', String(o === ch)));
+  }));
+  const wrap = document.getElementById('drawerWrap');
+  function bind(c) {
+    c.addEventListener('click', () => {
+      document.getElementById('drawerTitle').textContent = c.querySelector('.name').textContent;
+      wrap.classList.add('open');
+    });
+  }
+  document.querySelectorAll('.card').forEach(bind);
+  document.getElementById('drawerBack').addEventListener('click', () => wrap.classList.remove('open'));
+  document.getElementById('drawerClose').addEventListener('click', () => wrap.classList.remove('open'));
+
+  new ResizeObserver(draw).observe(main);
+  draw();
+})();
+</script>
+</body>
+</html>

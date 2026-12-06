@@ -1,6 +1,6 @@
 ---
 title: Kumie — 人間と AI エージェントのための Git Worktree オーケストレーター
-description: ベアリポジトリ・パーシャルクローン・スパースチェックアウトで軽量な Worktree を作り、人間と複数の AI エージェントの並行開発を CLI と VS Code 拡張の 3 ペイン UI で精密に組み上げるツール。
+description: ベアリポジトリ・パーシャルクローン・スパースチェックアウトで軽量な Worktree を作り、人間と複数の AI エージェントの並行開発を CLI と VS Code 拡張のダッシュボードで精密に組み上げるツール。
 tags: ["Kumie", "Git", "Worktree", "AI エージェント", "スパースチェックアウト"]
 ---
 
@@ -118,7 +118,7 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | コマンド                                      | 内容                                                               |
 | :-------------------------------------------- | :----------------------------------------------------------------- |
 | `init <url> [dir]`                            | ベア＋パーシャルクローンしてプロジェクトを作る（URL 省略で既存の `.bare` を取り込む） |
-| `projects [add\|remove <dir>]`                | 登録済みプロジェクト（UI の左ペイン）の一覧・登録・解除            |
+| `projects [add\|remove <dir>]`                | 登録済みプロジェクト（UI の上部の切り替え）の一覧・登録・解除      |
 | `fetch`                                       | リモートの最新を取得                                               |
 | `list` / `show <name>`                        | Worktree の一覧（変更数・Push 待ち・スパース対象・割り当て）／詳細 |
 | `open [name] --with vscode\|antigravity\|claude` | Worktree を外部ツールで開く（`claude` は Claude デスクトップアプリ） |

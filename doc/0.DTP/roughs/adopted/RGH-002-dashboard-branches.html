@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>RGH-002 Kumie ダッシュボード レイアウト案（木の質感の組み枝と光の線）</title>
+<style>
+  :root {
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --muted: #f1f5f9;
+    --muted-foreground: #5b6b80;
+    --border: #e2e8f0;
+    --primary: #0b3a66;
+    --accent: #e6f8fc;
+    --accent-foreground: #0b6d86;
+    --ring: #22b8d8;
+    --sidebar: #f7f9fc;
+    --cc: #b4532a;
+    --cc-bg: #fbeee6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Yu Gothic UI', 'Meiryo UI', system-ui, sans-serif;
+    color: var(--foreground);
+    background: var(--background);
+    font-size: 13px;
+  }
+
+  /* ラフ用の操作（製品には含めない） */
+  .rough-ctl {
+    position: fixed; right: 12px; bottom: 12px; z-index: 50;
+    background: #fff8e1; border: 1px dashed #c9a227; border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; display: flex; gap: 10px; align-items: center;
+    box-shadow: 0 2px 8px rgb(0 0 0 / .08);
+  }
+  .rough-ctl b { color: #8a6d00; }
+
+  /* 上部 */
+  header {
+    display: flex; align-items: center; gap: 16px;
+    height: 52px; padding: 0 16px; border-bottom: 1px solid var(--border);
+  }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; color: var(--primary); }
+  .logo i { width: 28px; height: 28px; border-radius: 6px; background: var(--primary); display: inline-block; }
+  select {
+    font: inherit; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; min-width: 220px;
+  }
+  .filters { display: flex; gap: 4px; }
+  .chip {
+    font: inherit; border: 1px solid var(--border); background: #fff; color: var(--muted-foreground);
+    border-radius: 999px; padding: 3px 10px; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .version { margin-left: auto; color: var(--muted-foreground); font-size: 12px; }
+
+  /* 本体: 主幹 | 作業環境 | 光の線 | ホワイトボード */
+  main {
+    position: relative;
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 64px 340px;
+    grid-template-rows: auto 56px auto;
+    grid-template-areas:
+      "trunk remote gap1 rboard"
+      "trunk band   gap2 rboard"
+      "trunk local  gap3 lboard";
+    padding: 16px 16px 24px 12px;
+    min-height: calc(100% - 52px);
+    align-content: start;
+  }
+  #tree { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: visible; }
+  .trunk { grid-area: trunk; }
+  .band { grid-area: band; }
+
+  section.envs, aside.board {
+    position: relative; z-index: 1;
+    border: 1px solid var(--border); border-radius: 10px; background: transparent;
+  }
+  aside.board { background: #fff; }
+  .sec-head { position: relative; z-index: 2; }
+  .sec-head h2, .sec-head .sub { background: #fff; padding: 0 4px; border-radius: 4px; }
+  section.envs { padding: 10px 14px 14px; }
+  #remote { grid-area: remote; }
+  #local { grid-area: local; }
+  .sec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .sec-head h2 { font-size: 13px; margin: 0; }
+  .sec-head .sub { color: var(--muted-foreground); font-size: 12px; }
+  .sec-head .btns { margin-left: auto; display: flex; gap: 6px; }
+  .btn {
+    font: inherit; font-size: 12px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+  .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+
+  /* カード（今の Worktree カードに合わせる） */
+  .card {
+    position: relative; z-index: 2; background: #fff; border: 1px solid #bfe3ee; border-radius: 10px; padding: 12px 14px;
+    box-shadow: 0 1px 3px rgb(11 58 102 / .08); cursor: pointer; transition: box-shadow .15s, border-color .15s;
+  }
+  .card:hover { border-color: var(--ring); box-shadow: 0 2px 10px rgb(34 184 216 / .25); }
+  .card .top { display: flex; align-items: baseline; gap: 8px; }
+  .card .name { font-weight: 600; font-size: 14px; }
+  .card .state { margin-left: auto; color: var(--accent-foreground); font-size: 12px; white-space: nowrap; }
+  .card .state::before { content: "●"; margin-right: 4px; }
+  .card .branch { color: var(--muted-foreground); font-size: 12px; margin: 4px 0 8px; font-family: 'Cascadia Mono', Consolas, monospace; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font-size: 12px; border: 1px solid; }
+  .badge.cc { color: var(--cc); background: var(--cc-bg); border-color: #f0cdb8; }
+  .badge.ag { color: #3b5bdb; background: #edf2ff; border-color: #c5d3fb; }
+  .badge.human { color: #2f6f4f; background: #eaf6ef; border-color: #c4e3d1; }
+  .badge.other { color: #8a4b00; background: #fff4e0; border-color: #f2d6a8; }
+  .usage { color: var(--accent-foreground); font-size: 12px; margin: 8px 0 6px; }
+  .usage.other { color: #8a4b00; }
+  .tag { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 11px; color: var(--muted-foreground); }
+  .card .foot { display: flex; gap: 12px; border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; color: var(--muted-foreground); font-size: 12px; }
+  .card .foot .t { margin-left: auto; }
+  .card.compact .foot { border: 0; margin-top: 4px; padding-top: 0; }
+
+  /* ホワイトボード */
+  aside.board { display: flex; flex-direction: column; padding: 10px 12px; min-height: 0; }
+  #rboard { grid-area: rboard; align-self: start; }
+  #lboard { grid-area: lboard; align-self: start; }
+  .board h2 { font-size: 13px; margin: 0; display: flex; align-items: center; gap: 6px; }
+  .board .where { font-size: 11px; color: var(--accent-foreground); background: var(--accent); border-radius: 4px; padding: 1px 6px; }
+  .board .tools { display: flex; gap: 6px; margin: 8px 0; }
+  .board .tools select { min-width: 0; flex: 1; font-size: 12px; padding: 3px 6px; }
+  .posts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow: auto; }
+  .posts li { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; background: var(--sidebar); }
+  .posts .meta { font-size: 11px; color: var(--muted-foreground); display: flex; gap: 6px; }
+  .posts .body { font-size: 12px; margin-top: 2px; }
+  .compose { display: flex; gap: 6px; margin-top: 8px; }
+  .compose input { flex: 1; font: inherit; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; }
+  .board .entry { font-size: 11px; margin-top: 6px; color: var(--muted-foreground); }
+  .board .entry a { color: var(--accent-foreground); }
+
+  /* 光の線 */
+  .flow-base { stroke: #9fdcec; stroke-width: 5; fill: none; stroke-linecap: round; }
+  .flow { fill: none; stroke-width: 5; stroke-linecap: round; filter: url(#glow); }
+  .flow.ltr { stroke: #0aa5c9; stroke-dasharray: 14 90; animation: flow-ltr 2.4s linear infinite; }
+  .flow.rtl { stroke: #7fe3f5; stroke-dasharray: 10 94; animation: flow-rtl 3.1s linear infinite; }
+  @keyframes flow-ltr { from { stroke-dashoffset: 104; } to { stroke-dashoffset: 0; } }
+  @keyframes flow-rtl { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 104; } }
+  @media (prefers-reduced-motion: reduce) {
+    .flow { animation: none; opacity: .6; }
+  }
+  .paused .flow { animation-play-state: paused; }
+
+  /* インスペクターの引き出し */
+  .drawer-back { position: fixed; inset: 0; background: rgb(15 23 42 / .25); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 30; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 460px; background: #fff; z-index: 31;
+    border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgb(0 0 0 / .1);
+    transform: translateX(100%); transition: transform .22s ease; display: flex; flex-direction: column;
+  }
+  .open .drawer-back { opacity: 1; pointer-events: auto; }
+  .open .drawer { transform: none; }
+  .drawer .dh { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .drawer .dh h3 { margin: 0; font-size: 15px; }
+  .drawer .dh .x { margin-left: auto; }
+  .drawer .acts { padding: 10px 16px; display: flex; gap: 6px; }
+  .tabs { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+  .tabs span { padding: 8px 10px; font-size: 12px; color: var(--muted-foreground); }
+  .tabs span.on { color: var(--primary); border-bottom: 2px solid var(--primary); font-weight: 600; }
+  .drawer .dbody { flex: 1; padding: 16px; color: var(--muted-foreground); }
+  .drawer .dfoot { padding: 12px 16px; border-top: 1px solid var(--border); }
+  .btn.danger { color: #c62828; border-color: #f0b8b8; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo"><i></i>Kumie</span>
+  <select aria-label="プロジェクトの切り替え">
+    <option>kumie（M:\repos\kumie）</option>
+    <option>sample-app（D:\work\sample-app）</option>
+    <option>＋ プロジェクトを追加…</option>
+  </select>
+  <div class="filters" role="group" aria-label="作業主体のフィルター">
+    <button class="chip" aria-pressed="true">すべて</button>
+    <button class="chip" aria-pressed="false">自分</button>
+    <button class="chip" aria-pressed="false">Claude Code</button>
+    <button class="chip" aria-pressed="false">Antigravity</button>
+    <button class="chip" aria-pressed="false">Copilot</button>
+  </div>
+  <span class="version">0.11.0</span>
+</header>
+
+<main id="main">
+  <svg id="tree" aria-hidden="true">
+    <defs>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="2.5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <!--
+        樹皮の質感: 木目方向に伸ばしたノイズで筋を作り、枝の形の中だけを暗くする。
+        縁はノイズでわずかにずらし、削り出したような滑らかすぎる輪郭を避ける。
+        木目の向きが違うので、縦（主幹）・横（帯）・斜め（細い枝）で 3 つに分ける。
+      -->
+      <filter id="barkV" x="-10%" y="-2%" width="120%" height="104%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.55 0.025" numOctaves="3" seed="7" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.10  0 0 0 0 0.06  0 0 0 0 0.03  0 0 0 -2.2 1.35" result="d"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G" result="g"/>
+        <feComposite in="d" in2="g" operator="in" result="di"/>
+        <feMerge><feMergeNode in="g"/><feMergeNode in="di"/></feMerge>
+      </filter>
+      <filter id="barkH" x="-2%" y="-20%" width="104%" height="140%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.025 0.55" numOctaves="3" seed="11" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.10  0 0 0 0 0.06  0 0 0 0 0.03  0 0 0 -2.2 1.35" result="d"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G" result="g"/>
+        <feComposite in="d" in2="g" operator="in" result="di"/>
+        <feMerge><feMergeNode in="g"/><feMergeNode in="di"/></feMerge>
+      </filter>
+      <filter id="barkT" x="-20%" y="-20%" width="140%" height="140%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.18 0.18" numOctaves="2" seed="5" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.12  0 0 0 0 0.07  0 0 0 0 0.04  0 0 0 -1.8 1.1" result="d"/>
+        <feComposite in="d" in2="SourceGraphic" operator="in" result="di"/>
+        <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="di"/></feMerge>
+      </filter>
+      <!-- 丸太の陰影（光は左上から）。枝ごとの外接矩形に対して塗る -->
+      <linearGradient id="woodV" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#4a3020"/>
+        <stop offset=".28" stop-color="#8b6440"/>
+        <stop offset=".45" stop-color="#a47b55"/>
+        <stop offset=".7" stop-color="#6e4b2f"/>
+        <stop offset="1" stop-color="#32200f"/>
+      </linearGradient>
+      <linearGradient id="woodH" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#4a3020"/>
+        <stop offset=".28" stop-color="#8b6440"/>
+        <stop offset=".45" stop-color="#a47b55"/>
+        <stop offset=".7" stop-color="#6e4b2f"/>
+        <stop offset="1" stop-color="#32200f"/>
+      </linearGradient>
+      <radialGradient id="knot">
+        <stop offset="0" stop-color="#2a180c"/>
+        <stop offset=".45" stop-color="#4d3220"/>
+        <stop offset=".7" stop-color="#8d6644"/>
+        <stop offset="1" stop-color="#8d6644" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
+        <feDropShadow dx="2" dy="3" stdDeviation="2.5" flood-color="#2a1a0c" flood-opacity=".28"/>
+      </filter>
+    </defs>
+    <g id="branches"></g>
+    <g id="flows"></g>
+  </svg>
+  <div class="trunk" id="trunk"></div>
+  <div class="band" id="band"></div>
+
+  <section class="envs" id="remote" aria-label="リモートの作業環境">
+    <div class="sec-head">
+      <h2>リモートの作業環境</h2>
+      <span class="sub">この PC に Worktree がないブランチ</span>
+      <div class="btns"><button class="btn">Fetch</button></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="top"><span class="name">feature/Gemini-search</span><span class="state">作業中</span></div>
+        <div class="branch">origin/feature/Gemini-search　↑0 ↓2</div>
+        <span class="badge ag">Antigravity（推測）</span>
+        <div class="usage other">● 使用中（他: desk-pc）</div>
+        <div class="foot"><span>リモート</span><span class="t">2 時間前</span></div>
+      </div>
+      <div class="card">
+        <div class="top"><span class="name">fix/login-timeout</span><span class="state" style="color:var(--muted-foreground)">未使用</span></div>
+        <div class="branch">origin/fix/login-timeout　↑0 ↓0</div>
+        <span class="badge human">人間（推測）</span>
+        <div class="usage" style="color:var(--muted-foreground)">○ 記録なし</div>
+        <div class="foot"><span>リモート・ローカル</span><span class="t">3 日前</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="envs" id="local" aria-label="ローカルの作業環境">
+    <div class="sec-head">
+      <h2>ローカルの作業環境</h2>
+      <span class="sub">この PC の Worktree</span>
+      <div class="btns"><button class="btn primary">＋ New Worktree</button></div>
+    </div>
+    <div class="grid" id="localGrid">
+      <div class="card">
+        <div class="top"><span class="name">wt-feature-resolve-waning</span><span class="state">作業中</span></div>
+        <div class="branch">feature/resolve-waning</div>
+        <span class="badge cc">Claude Code</span>
+        <div class="usage">● 使用中（この PC）</div>
+        <span class="tag">全体</span>
+        <div class="foot"><span>● 0 変更</span><span>↑0</span><span class="t">6 時間前</span></div>
+      </div>
+      <div class="card">
+        <div class="top"><span class="name">wt-fix-api</span><span class="state">作業中</span></div>
+        <div class="branch">fix/api</div>
+        <span class="badge ag">Antigravity</span>
+        <div class="usage">● 使用中（この PC）</div>
+        <span class="tag">src/core</span> <span class="tag">doc</span>
+        <div class="foot"><span>● 3 変更</span><span>↑1</span><span class="t">12 分前</span></div>
+      </div>
+      <div class="card">
+        <div class="top"><span class="name">wt-review-main</span><span class="state" style="color:var(--muted-foreground)">待機</span></div>
+        <div class="branch">main</div>
+        <span class="badge human">人間</span>
+        <div class="usage">● 使用中（この PC）</div>
+        <span class="tag">全体</span>
+        <div class="foot"><span>● 0 変更</span><span>↑0 ↓4</span><span class="t">1 日前</span></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="board" id="rboard" aria-label="リモートホワイトボード">
+    <h2>リモートホワイトボード <span class="where">origin / kumie-board</span></h2>
+    <div class="tools">
+      <select aria-label="書き先のブランチ"><option>kumie-board</option></select>
+      <button class="btn">取得し直す</button>
+      <button class="btn">新規</button>
+    </div>
+    <ul class="posts">
+      <li><div class="meta"><span>desk-pc / Antigravity</span><span>2 時間前</span></div><div class="body">検索 API の仕様は handoff.md に追記済み。</div></li>
+      <li><div class="meta"><span>人間</span><span>昨日</span></div><div class="body">今週は配布形式の変更を優先。</div></li>
+    </ul>
+    <div class="compose"><input placeholder="リモートに追記（push します）"><button class="btn">追記</button></div>
+    <div class="entry"><a href="#">Orphan ブランチの一覧</a></div>
+  </aside>
+
+  <aside class="board" id="lboard" aria-label="ローカルホワイトボード">
+    <h2>ローカルホワイトボード <span class="where">この PC / .shared-board</span></h2>
+    <div class="tools">
+      <select aria-label="ファイル"><option>handoff.md</option><option>notes.md</option></select>
+      <button class="btn">エクスプローラーで開く</button>
+      <button class="btn">新規</button>
+    </div>
+    <ul class="posts">
+      <li><div class="meta"><span>Claude Code</span><span>12 分前</span></div><div class="body">wt-fix-api の型エラーは解消。テスト待ち。</div></li>
+      <li><div class="meta"><span>人間</span><span>1 時間前</span></div><div class="body">resolve-waning のレイアウト案を確認すること。</div></li>
+      <li><div class="meta"><span>Antigravity</span><span>3 時間前</span></div><div class="body">src/core のスパース範囲を doc に広げた。</div></li>
+    </ul>
+    <div class="compose"><input placeholder="ローカルに追記"><button class="btn">追記</button></div>
+  </aside>
+</main>
+
+<div id="drawerWrap">
+  <div class="drawer-back" id="drawerBack"></div>
+  <div class="drawer" role="dialog" aria-label="Worktree の詳細">
+    <div class="dh"><h3 id="drawerTitle">wt-fix-api</h3><button class="btn x" id="drawerClose">閉じる</button></div>
+    <div class="acts"><button class="btn">VS Code で開く</button><button class="btn">ターミナル</button><button class="btn">エクスプローラー</button><button class="btn">Pull</button></div>
+    <div class="tabs"><span class="on">Sparse Checkout</span><span>Agent &amp; Context</span></div>
+    <div class="dbody">（今のインスペクターの中身をそのまま移す。ホワイトボードのタブは右の欄へ移したので無くす）</div>
+    <div class="dfoot"><button class="btn danger">Worktree を削除</button></div>
+  </div>
+</div>
+
+<div class="rough-ctl">
+  <b>ラフ用</b>
+  <button class="btn" id="addCard">カードを足す</button>
+  <button class="btn" id="pause">光を止める</button>
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const main = document.getElementById('main');
+  const svg = document.getElementById('tree');
+  const defs = svg.querySelector('defs');
+  const gB = document.getElementById('branches');
+  const gF = document.getElementById('flows');
+  const TAU = Math.PI * 2;
+  let gradSeq = 0;
+
+  // 再描画のたびに同じ形になるよう、決まった種から乱数を作る
+  function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+  function el(name, attrs, parent) {
+    const e = document.createElementNS(NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function rect(node) {
+    const m = main.getBoundingClientRect(), r = node.getBoundingClientRect();
+    const x = r.left - m.left, y = r.top - m.top;
+    return { x, y, w: r.width, h: r.height, cx: x + r.width / 2, cy: y + r.height / 2, r: x + r.width, b: y + r.height };
+  }
+
+  // ---- 形の計算 -------------------------------------------------------------
+
+  // 芯線: 2 点の間を、周期の違う 2 つの波を重ねてゆるく曲げる（本物の枝の不規則なうねり）
+  function spine(x1, y1, x2, y2, rand, { amp = 8, waves = 1.5, n = 48, pin = true, extra = null } = {}) {
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    const p1 = rand() * TAU, p2 = rand() * TAU;
+    const f1 = waves * (0.7 + rand() * 0.6), f2 = waves * 2.6 * (0.7 + rand() * 0.6);
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, env = pin ? Math.pow(Math.sin(Math.PI * t), 0.6) : 1;
+      let o = amp * env * (0.68 * Math.sin(t * Math.PI * f1 + p1) + 0.32 * Math.sin(t * Math.PI * f2 + p2));
+      if (extra) o += extra(t, L);
+      pts.push([x1 + dx * t + nx * o, y1 + dy * t + ny * o]);
+    }
+    return pts;
+  }
+  function normals(pts) {
+    return pts.map((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
+      return [-ty / l, tx / l];
+    });
+  }
+  // 中点を通る 2 次ベジェで滑らかにつなぐ
+  function smooth(points, closed) {
+    const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const f = v => v.toFixed(1);
+    if (closed) {
+      let s = m(points[points.length - 1], points[0]), d = `M${f(s[0])},${f(s[1])}`;
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i], q = m(p, points[(i + 1) % points.length]);
+        d += ` Q${f(p[0])},${f(p[1])} ${f(q[0])},${f(q[1])}`;
+      }
+      return d + 'Z';
+    }
+    let d = `M${f(points[0][0])},${f(points[0][1])}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const q = m(points[i], points[i + 1]);
+      d += ` Q${f(points[i][0])},${f(points[i][1])} ${f(q[0])},${f(q[1])}`;
+    }
+    const z = points[points.length - 1];
+    return d + ` L${f(z[0])},${f(z[1])}`;
+  }
+  // 太さ: 根元から先へ細くし、節のようなわずかな膨らみを混ぜる
+  function widthAt(t, w0, w1, ph, bump) {
+    return (w0 + (w1 - w0) * Math.pow(t, 0.85)) * (1 + bump * Math.sin(t * 31 + ph) + bump * 0.6 * Math.sin(t * 83 + ph * 1.7));
+  }
+  function outline(pts, w0, w1, rand, { bump = 0.07, shift = 0, scale = 1, blunt = false } = {}) {
+    const ns = normals(pts), ph = rand() * TAU, L = [], R = [];
+    pts.forEach((p, i) => {
+      const t = i / (pts.length - 1), w = widthAt(t, w0, w1, ph, bump) * scale, h = w / 2, c = shift * widthAt(t, w0, w1, ph, 0);
+      L.push([p[0] + ns[i][0] * (h + c), p[1] + ns[i][1] * (h + c)]);
+      R.push([p[0] - ns[i][0] * (h - c), p[1] - ns[i][1] * (h - c)]);
+    });
+    if (!blunt) { // 先端を丸める
+      const e = pts[pts.length - 1], n = ns[ns.length - 1];
+      L.push([e[0] + n[1] * w1 * 0.4, e[1] - n[0] * w1 * 0.4]);
+    }
+    return smooth(L.concat(R.reverse()), true);
+  }
+  // 丸太の陰影: 枝の向きに直交するグラデーション（光は左上から）
+  function woodGrad(x1, y1, x2, y2, w) {
+    const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1;
+    let nx = -dy / l, ny = dx / l;
+    if (nx + ny > 0) { nx = -nx; ny = -ny; } // 明るい側を左上へ
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, id = 'wg' + gradSeq++;
+    const g = el('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: mx + nx * w * 0.6, y1: my + ny * w * 0.6, x2: mx - nx * w * 0.6, y2: my - ny * w * 0.6 }, defs);
+    [[0, '#5a3b25'], [0.18, '#9a714a'], [0.36, '#b58a5f'], [0.62, '#73503a'], [1, '#2e1d10']]
+      .forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, g));
+    return `url(#${id})`;
+  }
+
+  // ---- 描く部品 -------------------------------------------------------------
+
+  // 1 本の枝（陰影・木目・樹皮の質感・ハイライト付き）
+  function limb(parent, pts, w0, w1, rand, { bark = 'barkT', bump = 0.07, blunt = false, grain = true } = {}) {
+    const a = pts[0], b = pts[pts.length - 1];
+    const g = el('g', {}, parent);
+    el('path', { d: outline(pts, w0, w1, rand, { bump, blunt }), fill: woodGrad(a[0], a[1], b[0], b[1], Math.max(w0, w1)), filter: `url(#${bark})` }, g);
+    // ハイライト（光の当たる側の細い帯）
+    el('path', { d: outline(pts, w0, w1, rand, { bump: 0, scale: 0.22, shift: -0.2, blunt }), fill: '#d8b48a', 'fill-opacity': 0.35 }, g);
+    if (grain && w0 > 5) {
+      // 樹皮の縦筋（途切れ途切れの細い線）
+      const ns = normals(pts);
+      for (const off of [-0.22, 0.1, 0.3]) {
+        const line = pts.map((p, i) => { const t = i / (pts.length - 1), w = w0 + (w1 - w0) * t; return [p[0] + ns[i][0] * w * off, p[1] + ns[i][1] * w * off]; });
+        el('path', { d: smooth(line, false), fill: 'none', stroke: '#2b1a0d', 'stroke-opacity': 0.35, 'stroke-width': 0.8,
+          'stroke-dasharray': `${18 + rand() * 30} ${4 + rand() * 8} ${6 + rand() * 10} ${3 + rand() * 6}`, 'stroke-dashoffset': rand() * 50 }, g);
+      }
+    }
+    return g;
+  }
+  // 節（枝が落ちた跡）
+  function knot(parent, x, y, w, angle) {
+    const g = el('g', { transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${angle.toFixed(1)})` }, parent);
+    el('ellipse', { rx: w * 0.42, ry: w * 0.24, fill: 'url(#knot)' }, g);
+    el('ellipse', { rx: w * 0.2, ry: w * 0.1, fill: 'none', stroke: '#1f1208', 'stroke-width': 0.8, 'stroke-opacity': 0.6 }, g);
+  }
+  // 折れた小枝の跡（切り口つき）
+  function stub(parent, x, y, dirX, dirY, w, len, rand) {
+    const pts = spine(x, y, x + dirX * len, y + dirY * len, rand, { amp: 1.5, n: 8, pin: true });
+    limb(parent, pts, w, w * 0.75, rand, { blunt: true, grain: false });
+    const e = pts[pts.length - 1], ang = Math.atan2(dirY, dirX) * 180 / Math.PI;
+    const g = el('g', { transform: `translate(${e[0].toFixed(1)},${e[1].toFixed(1)}) rotate(${ang.toFixed(1)})` }, parent);
+    el('ellipse', { rx: w * 0.18, ry: w * 0.38, fill: '#caa577', stroke: '#5a3b25', 'stroke-width': 0.8 }, g);
+    el('ellipse', { rx: w * 0.07, ry: w * 0.16, fill: 'none', stroke: '#8a6440', 'stroke-width': 0.6 }, g);
+  }
+  // 小枝（細い枝から脇へ出す）
+  function twig(parent, x, y, angle, len, w, rand) {
+    const x2 = x + Math.cos(angle) * len, y2 = y + Math.sin(angle) * len;
+    const pts = spine(x, y, x2, y2, rand, { amp: len * 0.12, waves: 1, n: 12 });
+    limb(parent, pts, w, w * 0.3, rand, { grain: false, bump: 0.03 });
+    // 先にもう 1 本、さらに細い枝分かれ
+    if (len > 16 && rand() > 0.35) {
+      const k = pts[Math.round(pts.length * 0.6)], a2 = angle + (rand() > 0.5 ? 0.6 : -0.6);
+      const l2 = len * 0.45, p2 = spine(k[0], k[1], k[0] + Math.cos(a2) * l2, k[1] + Math.sin(a2) * l2, rand, { amp: 1.5, n: 8 });
+      limb(parent, p2, w * 0.5, w * 0.2, rand, { grain: false, bump: 0 });
+    }
+  }
+
+  // 太い枝の組み（3 本を撚り合わせ、交差しながら噛み合わせる）
+  function braid(parent, x1, y1, x2, y2, seed, { w0, w1, bark, strands = 3, spread = 8 }) {
+    const rand = rng(seed), L = Math.hypot(x2 - x1, y2 - y1), cycles = L / 190;
+    const wob1 = rand() * TAU, wob2 = rand() * TAU;
+    const list = [];
+    for (let k = 0; k < strands; k++) {
+      const ph = (k / strands) * TAU + rand() * 0.5;
+      const sp = spread * (0.8 + rand() * 0.4);
+      const pts = spine(x1, y1, x2, y2, rand, {
+        amp: 2.5, waves: 3, n: Math.max(40, Math.round(L / 8)), pin: false,
+        extra: t => sp * Math.sin(TAU * cycles * t + ph) + 4 * Math.sin(Math.PI * t * 1.3 + wob1) + 2 * Math.sin(Math.PI * t * 3.1 + wob2),
+      });
+      list.push({ pts, w0: w0 * (0.85 + rand() * 0.3), w1: w1 * (0.85 + rand() * 0.3) });
+    }
+    // 交差して見えるよう、細い順ではなく交互の順に描く
+    const g = el('g', { filter: 'url(#shadow)' }, parent);
+    list.forEach(s => limb(g, s.pts, s.w0, s.w1, rand, { bark, bump: 0.09 }));
+    // 節と、折れた小枝の跡
+    const n = Math.round(L / 120);
+    for (let i = 0; i < n; i++) {
+      const s = list[Math.floor(rand() * list.length)], t = (i + 0.2 + rand() * 0.6) / n, idx = Math.round(t * (s.pts.length - 1));
+      const p = s.pts[idx], q = s.pts[Math.min(s.pts.length - 1, idx + 1)], ang = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+      knot(g, p[0], p[1], s.w0 * (1 - t * 0.3), ang);
+    }
+    return { list, rand };
+  }
+
+  // 細い枝（帯から作業環境のカードへ伸ばし、途中に小枝を出す）
+  function thinBranch(parent, x1, y1, x2, y2, seed) {
+    const rand = rng(seed);
+    const pts = spine(x1, y1, x2, y2, rand, { amp: 13 + rand() * 6, waves: 1.3, n: 36 });
+    const g = el('g', { filter: 'url(#shadow)' }, parent);
+    const twigs = 1 + Math.round(rand() * 1.2);
+    for (let i = 0; i < twigs; i++) {
+      const idx = Math.round((0.3 + rand() * 0.4) * (pts.length - 1)), p = pts[idx], q = pts[idx + 1];
+      const base = Math.atan2(q[1] - p[1], q[0] - p[0]), side = rand() > 0.5 ? 1 : -1;
+      twig(g, p[0], p[1], base + side * (0.6 + rand() * 0.4), 14 + rand() * 14, 3, rand);
+    }
+    limb(g, pts, 7, 2.4, rand, { bump: 0.05 });
+  }
+
+  // 光の線（左右へ流れる 2 層）
+  function flowLine(d) {
+    el('path', { d, class: 'flow-base' }, gF);
+    for (const cls of ['ltr', 'rtl']) el('path', { d, class: `flow ${cls}` }, gF);
+  }
+
+  function draw() {
+    gB.replaceChildren(); gF.replaceChildren();
+    defs.querySelectorAll('[id^="wg"]').forEach(n => n.remove());
+    gradSeq = 0;
+    svg.setAttribute('width', main.scrollWidth); svg.setAttribute('height', main.scrollHeight);
+
+    const trunk = rect(document.getElementById('trunk'));
+    const band = rect(document.getElementById('band'));
+    const remote = rect(document.getElementById('remote'));
+    const local = rect(document.getElementById('local'));
+    const rb = rect(document.getElementById('rboard'));
+    const lb = rect(document.getElementById('lboard'));
+
+    // 1) 細い枝: 帯 → 各カード（帯と主幹より先に描き、根元を太い枝の下に隠す）
+    let seed = 100;
+    for (const c of document.querySelectorAll('#remote .card')) {
+      const r = rect(c), rand = rng(seed);
+      thinBranch(gB, r.cx - 30 + rand() * 20, band.cy - 4, r.cx - 20 + rand() * 40, r.b - 6, seed++);
+    }
+    for (const c of document.querySelectorAll('#local .card')) {
+      const r = rect(c), rand = rng(seed);
+      thinBranch(gB, r.cx - 30 + rand() * 20, band.cy + 4, r.cx - 20 + rand() * 40, r.y + 6, seed++);
+    }
+
+    // 2) 帯（水平の太い枝）: 主幹から右へ、先へ行くほど細く。端は 2 本に分かれて終わる
+    const endX = remote.r - 6;
+    const bandG = el('g', {}, gB);
+    braid(bandG, trunk.cx, band.cy, endX, band.cy + 2, 23, { w0: 15, w1: 7, bark: 'barkH', spread: 6 });
+    {
+      const rand = rng(77);
+      twig(bandG, endX - 4, band.cy - 2, -0.35, 26, 5, rand);
+      twig(bandG, endX - 10, band.cy + 4, 0.4, 20, 4, rand);
+    }
+
+    // 3) 主幹（左の縦の太い枝）: 根元（下）を太くし、折れた小枝の跡を出す
+    const top = remote.y - 8, bottom = local.b + 10;
+    const trunkG = el('g', {}, gB);
+    const { rand: tr } = braid(trunkG, trunk.cx + 1, bottom, trunk.cx - 1, top, 11, { w0: 17, w1: 11, bark: 'barkV', spread: 7 });
+    const stubs = Math.round((bottom - top) / 170);
+    for (let i = 0; i < stubs; i++) {
+      const y = bottom - (i + 0.5) / stubs * (bottom - top), side = i % 2 ? 1 : -1;
+      if (side > 0 && Math.abs(y - band.cy) < 40) continue; // 帯の付け根は避ける
+      stub(trunkG, trunk.cx + side * 8, y, side * 0.9, -0.45, 6 + tr() * 2, 9 + tr() * 6, tr);
+    }
+
+    // 4) 光の線: 作業環境 ⇔ ホワイトボード
+    const ry = Math.min(remote.cy, rb.y + 60);
+    flowLine(`M${remote.r},${ry} L${rb.x},${ry}`);
+    const ly = Math.min(local.y + 60, lb.b - 20);
+    flowLine(`M${local.r},${ly} L${lb.x},${ly}`);
+    // ローカルの作業環境もリモートホワイトボードへ書ける
+    flowLine(`M${local.r},${local.y + 20} C${local.r + 30},${local.y + 10} ${rb.x - 10},${rb.b + 30} ${rb.x + 30},${rb.b}`);
+  }
+
+  // ---- 操作 -----------------------------------------------------------------
+  document.getElementById('pause').addEventListener('click', e => {
+    const p = document.body.classList.toggle('paused'); e.target.textContent = p ? '光を流す' : '光を止める';
+  });
+  document.getElementById('addCard').addEventListener('click', () => {
+    const g = document.getElementById('localGrid');
+    const c = g.firstElementChild.cloneNode(true);
+    c.querySelector('.name').textContent = 'wt-new-' + g.children.length;
+    g.appendChild(c); bind(c); draw();
+  });
+  document.querySelectorAll('.chip').forEach(ch => ch.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(o => o.setAttribute('aria-pressed', String(o === ch)));
+  }));
+  const wrap = document.getElementById('drawerWrap');
+  function bind(c) {
+    c.addEventListener('click', () => {
+      document.getElementById('drawerTitle').textContent = c.querySelector('.name').textContent;
+      wrap.classList.add('open');
+    });
+  }
+  document.querySelectorAll('.card').forEach(bind);
+  document.getElementById('drawerBack').addEventListener('click', () => wrap.classList.remove('open'));
+  document.getElementById('drawerClose').addEventListener('click', () => wrap.classList.remove('open'));
+
+  new ResizeObserver(draw).observe(main);
+  draw();
+})();
+</script>
+
+</body>
+</html>
