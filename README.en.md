@@ -22,7 +22,7 @@ Kumie combines a single bare repository (`--bare`) as a core trunk with multiple
 
 | Problem                     | How Kumie helps                                                               |
 | :-------------------------- | :---------------------------------------------------------------------------- |
-| Repository size and traffic | `kumie init` sets up a bare, partial clone (`--filter=blob:none`) in one step |
+| Repository size and traffic | `kumie clone` sets up a bare, partial clone (`--filter=blob:none`) in one step |
 | Agent token usage           | Sparse checkout per worktree, with file counts and estimated tokens shown before you apply |
 | Reconfiguring sparse checkout | Toggle folders in a tree and apply. Uncommitted changes that would fall outside are detected, with a stash option |
 | Visibility of parallel work | Assignee, task, status and note per worktree; agents report their own status from the CLI. Who is using which branch is recorded on the remote whiteboard and shared across PCs |
@@ -67,7 +67,7 @@ Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` wh
 ## Quick start
 
 ```powershell
-kumie init https://github.com/<owner>/<repo>.git my-project
+kumie clone https://github.com/<owner>/<repo>.git my-project
 ```
 
 ```powershell

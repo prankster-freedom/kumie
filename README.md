@@ -22,7 +22,7 @@ Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分�
 
 | 課題                     | Kumie の解決                                                                                          |
 | :----------------------- | :---------------------------------------------------------------------------------------------------- |
-| リポジトリ容量・通信量   | `kumie init` 1 回でベア＋パーシャルクローン（`--filter=blob:none`）の構成を作る                       |
+| リポジトリ容量・通信量   | `kumie clone` 1 回でベア＋パーシャルクローン（`--filter=blob:none`）の構成を作る                       |
 | エージェントのトークン消費 | Worktree ごとにスパースチェックアウトで見せるフォルダを絞る。ファイル数・推定トークンを事前に表示   |
 | スパースの再構成         | ツリーでフォルダを ON/OFF して Apply。対象外になる未コミット変更は検知して止め、退避（stash）を選べる |
 | 並行作業の見える化       | 作業主体・タスク・状態・メモを Worktree に紐づけ、エージェント自身が CLI で状態を申告する。誰がどのブランチを使用中かをリモートホワイトボードに記録して PC 間で共有する |
@@ -67,7 +67,7 @@ Expand-Archive .\kumie-cli-<版>.zip -DestinationPath "$env:LOCALAPPDATA\Program
 ## クイックスタート
 
 ```powershell
-kumie init https://github.com/<owner>/<repo>.git my-project
+kumie clone https://github.com/<owner>/<repo>.git my-project
 ```
 
 ```powershell

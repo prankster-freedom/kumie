@@ -21,16 +21,17 @@ tags: ["Kumie", "SRS", "REPO", "WT", "SPC", "BR"]
 
 ## 2. REPO: リポジトリ管理
 
-### FR-001 プロジェクト初期化
+### FR-001 プロジェクト初期化（Issue #33）
 
-- `kumie init <url> [dir]` で次を行う。
+- `kumie clone <url> [dir]` で次を行う（`dir` 省略時は URL 末尾からディレクトリ名を推測する）。
   1. `git clone --bare --filter=blob:none <url> <dir>/.bare`
   2. `remote.origin.fetch` に `+refs/heads/*:refs/remotes/origin/*` を設定してフェッチする。
   3. `.shared-board/`・`.kumie/`・`worktrees/` とルートの `.git` ファイルを作る。
   4. `.bare/info/exclude` に Kumie が Worktree に置くファイル（文脈ファイル）と `.shared-board` を登録する。
   5. プロジェクトを登録簿（FR-002）に追加する。
-- 既に `.bare` があるディレクトリを指定したときは、クローンせずに 2〜5 だけを行う（既存プロジェクトの取り込み）。
+- 既に `.bare` があるディレクトリを取り込むときは `kumie clone --existing [dir]`（`dir` 省略時はカレントディレクトリ `.`）を使い、クローンせずに 2〜5 だけを行う。`--existing` なしで `<url>` を省略した場合は引数エラーとする。
 - **背景・根拠**: ベアクローンの既定ではリモートブランチを追跡しないため、2 の設定がないと `git fetch` で `origin/*` が更新されない。ルートの `.git` ファイルは、利用者がプロジェクトのルートで `git` を打ったときにも同じリポジトリを指すようにするため。
+- **背景・根拠（`clone` への一本化）**: URL からベア＋パーシャルクローンで新規ディレクトリを作成する操作は Git の `clone` に相当するため、旧 `kumie init` から `kumie clone` に一本化した（Issue #33）。
 
 ### FR-002 プロジェクトの登録と一覧
 
