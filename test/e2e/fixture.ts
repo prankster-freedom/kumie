@@ -113,7 +113,7 @@ export async function makeFixture(): Promise<Fixture> {
     return r.stdout;
   };
   const cli = (cwd: string, ...args: string[]): string => cliEnv({}, cwd, ...args);
-  cli(tmp, 'init', pathToFileURL(src).href, root);
+  cli(tmp, 'clone', pathToFileURL(src).href, root);
 
   const bridge: ChildProcess = spawn(process.execPath, [BRIDGE_ENTRY, '--root', root, '--ui', resolve('ui/dist')], {
     env,

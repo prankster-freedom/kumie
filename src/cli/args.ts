@@ -29,6 +29,7 @@ const SPECS: Spec[] = [
   { long: "overwrite", takesValue: false },
   { long: "local", takesValue: false },
   { long: "remote", takesValue: false },
+  { long: "existing", takesValue: false },
   { long: "with", short: "w", takesValue: true },
 ];
 
