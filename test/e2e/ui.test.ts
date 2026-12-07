@@ -531,7 +531,7 @@ describe('UI（E2E）', () => {
     // クリアすると空になる
     await page.getByTestId('log-clear').click();
     assert.match((await page.getByTestId('log-list').textContent()) ?? '', /表示するログはありません/);
-    await dlg.getByRole('button', { name: '閉じる' }).click();
+    await dlg.getByText('閉じる', { exact: true }).click();
     await dlg.waitFor({ state: 'detached' });
   });
 
