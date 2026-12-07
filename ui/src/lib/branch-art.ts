@@ -21,6 +21,8 @@ export interface ArtLayout {
   local: Box;
   remoteBoard: Box | null;
   localBoard: Box | null;
+  remoteActive: boolean;
+  localActive: boolean;
   remoteCards: { key: string; box: Box }[];
   localCards: { key: string; box: Box }[];
 }
@@ -294,7 +296,7 @@ class Painter {
 }
 
 /** 樹皮・影・節のフィルターとグラデーション */
-function addDefs(defs: SVGDefsElement, id: (name: string) => string): void {
+function addDefs(defs: SVGDefsElement, id: (name: string) => string, width: number, height: number): void {
   const bark = (name: string, freq: string, seed: number, region: Record<string, string>) => {
     const f = el('filter', { id: id(name), ...region }, defs);
     el('feTurbulence', { type: 'fractalNoise', baseFrequency: freq, numOctaves: 3, seed, result: 'n' }, f);
@@ -328,7 +330,12 @@ function addDefs(defs: SVGDefsElement, id: (name: string) => string): void {
   const shadow = el('filter', { id: id('shadow'), x: '-10%', y: '-10%', width: '130%', height: '130%' }, defs);
   el('feDropShadow', { dx: 2, dy: 3, stdDeviation: 2.5, 'flood-color': '#2a1a0c', 'flood-opacity': 0.28 }, shadow);
 
-  const glow = el('filter', { id: id('glow'), x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
+  // 水平線はバウンディングボックスの高さが 0 になるため、objectBoundingBox ではなく userSpaceOnUse を使う
+  const glow = el(
+    'filter',
+    { id: id('glow'), filterUnits: 'userSpaceOnUse', x: -20, y: -20, width: Math.max(width, 1) + 40, height: Math.max(height, 1) + 40 },
+    defs,
+  );
   el('feGaussianBlur', { stdDeviation: 2.5, result: 'b' }, glow);
   const gm = el('feMerge', {}, glow);
   el('feMergeNode', { in: 'b' }, gm);
@@ -345,7 +352,7 @@ export function drawBranchArt(svg: SVGSVGElement, layout: ArtLayout, prefix: str
   svg.setAttribute('width', String(layout.width));
   svg.setAttribute('height', String(layout.height));
   const defs = el('defs', {}, svg);
-  addDefs(defs, id);
+  addDefs(defs, id, layout.width, layout.height);
   const paint = new Painter(defs, id);
   const branches = el('g', { 'data-part': 'branches' }, svg);
   const flows = el('g', { 'data-part': 'flows' }, svg);
@@ -387,11 +394,13 @@ export function drawBranchArt(svg: SVGSVGElement, layout: ArtLayout, prefix: str
     paint.stub(trunkG, tx + side * 8, y, side * 0.9, -0.45, 6 + tr() * 2, 9 + tr() * 6, tr);
   }
 
-  // 4) 光の線: 作業環境 ⇔ ホワイトボード（ホワイトボードが右にあるときだけ）
-  const flow = (d: string, name: string) => {
+  // 4) 光の線: 作業環境 ⇔ ホワイトボード（ホワイトボードが右にあるときだけ。ファイルがあるボードのみ光を流す）
+  const flow = (d: string, name: string, active: boolean) => {
     const g = el('g', { 'data-part': 'flow', 'data-flow': name }, flows);
     el('path', { d, class: 'kumie-flow-base' }, g);
-    for (const dir of ['ltr', 'rtl']) el('path', { d, class: `kumie-flow kumie-flow-${dir}`, filter: `url(#${id('glow')})` }, g);
+    if (active) {
+      for (const dir of ['ltr', 'rtl']) el('path', { d, class: `kumie-flow kumie-flow-${dir}`, filter: `url(#${id('glow')})` }, g);
+    }
   };
   const rb = layout.remoteBoard,
     lb = layout.localBoard;
@@ -399,16 +408,16 @@ export function drawBranchArt(svg: SVGSVGElement, layout: ArtLayout, prefix: str
     lr = local.x + local.w;
   if (rb && rb.x > rr) {
     const y = Math.min(remote.y + remote.h / 2, rb.y + 60);
-    flow(`M${f1(rr)},${f1(y)} L${f1(rb.x)},${f1(y)}`, 'remote');
+    flow(`M${f1(rr)},${f1(y)} L${f1(rb.x)},${f1(y)}`, 'remote', layout.remoteActive);
   }
   if (lb && lb.x > lr) {
     const y = Math.min(local.y + 60, lb.y + lb.h - 20);
-    flow(`M${f1(lr)},${f1(y)} L${f1(lb.x)},${f1(y)}`, 'local');
+    flow(`M${f1(lr)},${f1(y)} L${f1(lb.x)},${f1(y)}`, 'local', layout.localActive);
   }
   if (rb && rb.x > lr) {
     // ローカルの作業環境もリモートホワイトボードへ書ける
     const ey = rb.y + rb.h,
       sy = local.y + 20;
-    flow(`M${f1(lr)},${f1(sy)} C${f1(lr + 30)},${f1(sy - 10)} ${f1(rb.x - 10)},${f1(ey + 30)} ${f1(rb.x + 30)},${f1(ey)}`, 'cross');
+    flow(`M${f1(lr)},${f1(sy)} C${f1(lr + 30)},${f1(sy - 10)} ${f1(rb.x - 10)},${f1(ey + 30)} ${f1(rb.x + 30)},${f1(ey)}`, 'cross', layout.remoteActive);
   }
 }
