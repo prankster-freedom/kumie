@@ -20,7 +20,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 ├── .agent/                   # Antigravity 向けの入口（rules/agents.md, skills.json）
 └── .claude/
     ├── README.md             # 本ファイル
-    ├── models.md             # モデルの区分と具体的なモデル名の対応（AGENTS.md 1.11）
+    ├── models.md             # モデルの区分と具体的なモデル名の対応（AGENTS.md 1.2）
     ├── settings.json         # チーム共有の Claude Code 設定
     ├── hooks/                # Claude Code フックスクリプト
     └── skills/
@@ -28,6 +28,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
         ├── color-image/                  # /color-image
         ├── commit/                       # /commit
         ├── control-system-documentation/ # 制御系ブロック線図のお作法
+        ├── cost-management/              # ツール別のコスト・キャッシュ管理
         ├── cr/                           # /cr
         ├── design-craft/                 # /design-craft
         ├── devenv/                       # /devenv
@@ -38,6 +39,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
         ├── knowledge-intake/             # /knowledge-intake
         ├── markdown/                     # GFM 執筆の注意点
         ├── mermaid/                      # Mermaid 記法の注意点
+        ├── modern-dev-style/             # アジャイル・MVP 開発スタイル
         ├── pi/                           # /pi
         ├── plantuml/                     # PlantUML 記法の注意点
         ├── release/                      # /release
@@ -50,7 +52,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 
 ## 承認工程の書き方
 
-`AGENTS.md` 1.2 に従い、承認が必要な工程（方針・構成・計画確定、成果物完了、削除・上書き前）には **【承認】** を付ける。調査・確認のみには付けない。承認工程のないスキルは本文に明記する。
+`modern-dev-style` スキル 1 章に従い、承認が必要な工程（方針・構成・計画確定、成果物完了、削除・上書き前）には **【承認】** を付ける。調査・確認のみには付けない。承認工程のないスキルは本文に明記する。
 
 ## skills 一覧
 
@@ -84,6 +86,8 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 
 | スキル                       | 説明                                                                 | 版    |
 | :--------------------------- | :------------------------------------------------------------------- | :---- |
+| cost-management              | ツール・契約形態に応じたトークン費用・プロンプトキャッシュ最適化     | 1.0.0 |
+| modern-dev-style             | アジャイル・MVP 開発スタイル（承認・工程順序・言語/JST・Issue/PR）   | 1.0.0 |
 | devtools                     | 開発ツールの一覧管理、承認の範囲、ツール別の確認・導入・更新手順     | 1.0.0 |
 | markdown                     | GFM 執筆時の典型的な注意点（見出し・コードブロック・表・エスケープ） | 1.0.0 |
 | mermaid                      | Mermaid 図表作成時の構文エラー回避と視認性の注意点                   | 1.0.0 |
@@ -102,7 +106,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 | `argument-hint`            | `/name` 入力時の引数ヒント（本文では `$ARGUMENTS` で参照）         |
 | `allowed-tools`            | 承認なしで使えるツール（Claude Code 用）                           |
 | `disable-model-invocation` | `true` で自動呼び出しを禁止し明示呼び出しのみにする                |
-| `metadata.version`         | スキルの版番号（SemVer 2.0.0。詳細は `AGENTS.md` 1.9 / `release`） |
+| `metadata.version`         | スキルの版番号（SemVer 2.0.0。詳細は `AGENTS.md` 1.10 / `release`） |
 
 ## リリースノート
 

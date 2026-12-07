@@ -42,7 +42,7 @@ metadata:
 
 ## 手順（Phase 2: 校正・デザインチェック — `test` 完了後）
 
-1. **ゲラ用意**: `test` 完了を確認し、スクリーンショット等の描画出力を `work/dtp_review/galley/` に取得（再実行時は前回分を退避、`AGENTS.md` 1.10）。
+1. **ゲラ用意**: `test` 完了を確認し、スクリーンショット等の描画出力を `work/dtp_review/galley/` に取得（再実行時は前回分を退避、`AGENTS.md` 1.5）。
 2. **校正実施**: ゲラを `doc/DTP/` の確定仕様および **[references/checklist.md](references/checklist.md)**（必ず開いて 4 観点を確認）と突き合わせて検査する。主役の伝わり方は `design-craft` の「離れて見るチェック」で確認。
 3. **赤字指示書の記録**: `work/dtp_review/yyyy-mm-dd-<feature名>.md`（git 管理外）に各 `DTP` ID・観点ごとの判定（`校了（OK）` / `赤字（要修正）` / `所見（将来改善）`）と修正指示を記録。再校正は同ファイルに「再校」節を追記。
 4. **【承認】レビューと校了判定**:
