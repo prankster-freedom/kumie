@@ -5,7 +5,7 @@ import { drawBranchArt, type ArtLayout, type Box } from './lib/branch-art';
 // 容器の中の目印（data-art・data-art-card）の位置を測り、大きさや並びが変わったときだけ描き直す。
 // 形は名前から決めた種で決まるので、描き直しても見た目は変わらない。
 
-export function BranchTree({ container }: { container: RefObject<HTMLElement | null> }) {
+export function BranchTree({ container, remoteActive, localActive }: { container: RefObject<HTMLElement | null>; remoteActive: boolean; localActive: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const prefix = `kumie-art${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
@@ -40,6 +40,8 @@ export function BranchTree({ container }: { container: RefObject<HTMLElement | n
         local,
         remoteBoard: part('remote-board'),
         localBoard: part('local-board'),
+        remoteActive,
+        localActive,
         remoteCards: cards('remote'),
         localCards: cards('local'),
       };
@@ -70,7 +72,7 @@ export function BranchTree({ container }: { container: RefObject<HTMLElement | n
       resize.disconnect();
       mutation.disconnect();
     };
-  }, [container, prefix]);
+  }, [container, prefix, remoteActive, localActive]);
 
   return <svg ref={svg} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-0 overflow-visible" data-testid="branch-tree" />;
 }

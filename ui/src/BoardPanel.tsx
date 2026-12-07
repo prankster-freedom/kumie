@@ -40,6 +40,7 @@ export function BoardPanel({
   worktree,
   source,
   onOpenOrphans,
+  onHasFilesChange,
   toast,
 }: {
   project: number;
@@ -48,6 +49,7 @@ export function BoardPanel({
   source: BoardSource;
   /** Orphan ブランチ（読み取り専用）の一覧を開く。リモートの欄だけに置く */
   onOpenOrphans?: () => void;
+  onHasFilesChange?: (hasFiles: boolean) => void;
   toast: (m: string) => void;
 }) {
   const [branch, setBranch] = useState(DEFAULT_REMOTE_BOARD);
@@ -91,6 +93,10 @@ export function BoardPanel({
     setDraft('');
     reload().then((list) => setCurrent((c) => c ?? list[0]?.name ?? null));
   }, [reload]);
+
+  useEffect(() => {
+    onHasFilesChange?.(files.length > 0);
+  }, [files, onHasFilesChange]);
 
   useEffect(() => {
     if (!remote) return;

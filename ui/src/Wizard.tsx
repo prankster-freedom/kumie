@@ -40,12 +40,12 @@ function SuggestInput({ value, suggestion, placeholder, onValue, ...props }: Omi
   );
 }
 
-export function Wizard({ project, info, onClose, onCreated }: { project: number; info: ProjectInfo | null; onClose: () => void; onCreated: (name: string, usageWarning?: string) => void }) {
+export function Wizard({ project, info, initialBranch, onClose, onCreated }: { project: number; info: ProjectInfo | null; initialBranch?: string; onClose: () => void; onCreated: (name: string, usageWarning?: string) => void }) {
   const [step, setStep] = useState(1);
   const [branches, setBranches] = useState<{ local: string[]; remote: string[] }>({ local: [], remote: [] });
-  const [mode, setMode] = useState<'new' | 'existing'>('new');
-  const [name, setName] = useState('');
-  const [branch, setBranch] = useState('');
+  const [mode, setMode] = useState<'new' | 'existing'>(initialBranch ? 'existing' : 'new');
+  const [name, setName] = useState(initialBranch ? worktreeName(initialBranch) : '');
+  const [branch, setBranch] = useState(initialBranch ?? '');
   const [base, setBase] = useState('');
   const [basePicked, setBasePicked] = useState(false);
   // 利用者が選んだ作業主体。選んでいなければ null（空文字は「未指定」を選んだ状態）

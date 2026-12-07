@@ -149,7 +149,7 @@ describe('UI（E2E）', () => {
     assert.equal(show('wt-ui').branch, 'feat/ui');
   });
 
-  test('TC-UI-016 組み枝が各カードへ伸び、光の線が左右に流れる', async () => {
+  test('TC-UI-016 組み枝が各カードへ伸び、ボードにファイルがあるときだけ光の線が左右に流れる', async () => {
     const tree = page.getByTestId('branch-tree');
     // カードの増減に合わせて描き直す: 細い枝はカード 1 枚に 1 本
     await page.waitForFunction(() => {
@@ -161,15 +161,19 @@ describe('UI（E2E）', () => {
     assert.ok((await tree.locator('[data-card^="remote:"]').count()) >= 1, 'リモートのカードへの枝');
     assert.equal(await tree.locator('[data-part="trunk"]').count(), 1);
     assert.equal(await tree.locator('[data-part="band"]').count(), 1);
-    // 光の線は 3 本（リモート同士・ローカル同士・ローカルとリモートホワイトボード）で、両方向に動く
-    const flows = await tree.locator('[data-part="flow"]').evaluateAll((gs) =>
+    // どちらのボードにもファイルがないときは、ベース線のみで光の粒（.kumie-flow）は描画されない
+    const emptyFlows = await tree.locator('[data-part="flow"]').evaluateAll((gs) =>
       gs.map((g) => ({
         name: g.getAttribute('data-flow'),
-        anim: [...g.querySelectorAll('.kumie-flow')].map((p) => getComputedStyle(p).animationName),
+        base: g.querySelectorAll('.kumie-flow-base').length,
+        anim: g.querySelectorAll('.kumie-flow').length,
       })),
     );
-    assert.deepEqual(flows.map((x) => x.name).sort(), ['cross', 'local', 'remote']);
-    for (const x of flows) assert.deepEqual(x.anim, ['kumie-flow-ltr', 'kumie-flow-rtl'], `${x.name} の光`);
+    assert.deepEqual(emptyFlows.map((x) => x.name).sort(), ['cross', 'local', 'remote']);
+    for (const x of emptyFlows) {
+      assert.equal(x.base, 1, `${x.name} のベース線`);
+      assert.equal(x.anim, 0, `${x.name} はファイルがないので光らない`);
+    }
     // 装飾はカードの後ろにある（カードの中央を指すとカードが返る）
     assert.ok(
       await page.getByTestId('card-wt-ui').evaluate((card) => {
@@ -179,10 +183,6 @@ describe('UI（E2E）', () => {
     );
     await page.getByTestId('toast').waitFor({ state: 'detached' });
     await page.screenshot({ path: join(SHOTS, '00-layout.png') });
-    // 動きを減らす設定では光を止める
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    assert.deepEqual(await tree.locator('.kumie-flow').evaluateAll((ps) => [...new Set(ps.map((p) => getComputedStyle(p).animationName))]), ['none']);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
   });
 
   test('TC-UI-003 スパースの Apply と、未コミット変更の警告から退避して適用', async () => {
@@ -362,6 +362,33 @@ describe('UI（E2E）', () => {
       return !!r && !r.textContent?.includes('ローカル');
     });
     assert.match(f.cli(f.root, 'branch', 'list'), /feature\/plain\s+remote/);
+    // ブランチカードを選択すると「Worktree 作成」ボタンが出て、ウィザードを既存ブランチ選択済みで開ける（Issue #34）
+    await row('copilot/add-tests').click();
+    const createBtn = page.getByTestId('create-wt-copilot/add-tests');
+    await createBtn.waitFor();
+    await createBtn.click();
+    const wizard = page.getByTestId('wizard');
+    await wizard.waitFor();
+    assert.equal(await wizard.getByTestId('wizard-existing').getAttribute('data-state'), 'active');
+    assert.equal(await wizard.getByTestId('wizard-branch-select').inputValue(), 'copilot/add-tests');
+    assert.equal(await wizard.getByTestId('wizard-name').inputValue(), 'wt-copilot-add-tests');
+    await wizard.getByRole('button', { name: 'キャンセル' }).click();
+    await wizard.waitFor({ state: 'detached' });
+    // この時点ではローカル・リモート双方のホワイトボードにファイルがあるため、3 本すべてで光が左右に動き、水平線でも glow フィルターが userSpaceOnUse である（Issue #35）
+    const tree = page.getByTestId('branch-tree');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="branch-tree"] .kumie-flow').length === 6);
+    assert.equal(await tree.locator('filter[id$="-glow"]').getAttribute('filterUnits'), 'userSpaceOnUse');
+    const flows = await tree.locator('[data-part="flow"]').evaluateAll((gs) =>
+      gs.map((g) => ({
+        name: g.getAttribute('data-flow'),
+        anim: [...g.querySelectorAll('.kumie-flow')].map((p) => getComputedStyle(p).animationName),
+      })),
+    );
+    assert.deepEqual(flows.map((x) => x.name).sort(), ['cross', 'local', 'remote']);
+    for (const x of flows) assert.deepEqual(x.anim, ['kumie-flow-ltr', 'kumie-flow-rtl'], `${x.name} の光`);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.deepEqual(await tree.locator('.kumie-flow').evaluateAll((ps) => [...new Set(ps.map((p) => getComputedStyle(p).animationName))]), ['none']);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     // 外部ツールで開く（実際には起動しないよう、応答を差し替えて送った内容を確かめる）
     await card.click();
     await page.getByTestId('inspector-title').filter({ hasText: 'wt-ui' }).waitFor();

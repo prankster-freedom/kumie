@@ -1,4 +1,4 @@
-import { ArrowDownToLine, GitBranch, LoaderCircle, Trash2 } from 'lucide-react';
+import { ArrowDownToLine, GitBranch, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { IpcError, api, type BranchWork } from './api';
 import { Badge } from './components/ui/badge';
@@ -39,7 +39,8 @@ export function PullButton({ project, branch, onDone, toast, className }: { proj
       className={cn('h-7 shrink-0 text-xs', className)}
       disabled={busy}
       data-testid={`pull-${branch}`}
-      onClick={async () => {
+      onClick={async (e) => {
+        e.stopPropagation();
         setBusy(true);
         try {
           const r = await api.pull(project, branch);
@@ -63,54 +64,86 @@ export function BranchSection({
   branches,
   me,
   onChanged,
+  onCreateWorktree,
   toast,
 }: {
   project: number;
   branches: BranchWork[];
   me: UsageMe;
   onChanged: () => void;
+  onCreateWorktree: (branch: string) => void;
   toast: (m: string) => void;
 }) {
+  const [selected, setSelected] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<BranchWork | null>(null);
   return (
     <>
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="branch-list">
-        {branches.map((b) => (
-          <Card
-            key={b.branch}
-            className="relative z-[2] flex min-w-0 flex-col gap-2 p-3.5 text-sm"
-            data-testid="branch-row"
-            data-art-card="remote"
-            data-art-key={b.branch}
-          >
-            <div className="flex min-w-0 items-start justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1 truncate font-mono text-sm font-semibold" data-testid="branch-name">
-                <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
-                {b.branch}
+        {branches.map((b) => {
+          const isSelected = selected === b.branch;
+          return (
+            <Card
+              key={b.branch}
+              className={cn('relative z-[2] flex min-w-0 cursor-pointer flex-col gap-2 p-3.5 text-sm transition-shadow hover:border-primary/40', isSelected && 'border-primary ring-2 ring-primary/30')}
+              data-testid="branch-row"
+              data-selected={isSelected ? 'true' : undefined}
+              data-art-card="remote"
+              data-art-key={b.branch}
+              onClick={() => setSelected((cur) => (cur === b.branch ? null : b.branch))}
+            >
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1 truncate font-mono text-sm font-semibold" data-testid="branch-name">
+                  <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+                  {b.branch}
+                </div>
+                <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(b.lastCommitAt)}</span>
               </div>
-              <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(b.lastCommitAt)}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {b.local && <Badge className="text-[11px] font-normal">ローカル</Badge>}
-              {b.remote && <Badge className="text-[11px] font-normal">リモート</Badge>}
-              <AheadBehind ahead={b.ahead} behind={b.behind} />
-              {b.agent && (
-                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  推測
-                  <AgentBadge id={b.agent} />
-                </span>
-              )}
-            </div>
-            <UsageBadge records={b.usage} me={me} local={false} />
-            {b.subject && <p className="line-clamp-1 text-xs text-muted-foreground">{b.subject}</p>}
-            <div className="mt-auto flex items-center justify-end gap-1.5 border-t pt-2">
-              {b.local && b.remote && canPull(b.ahead, b.behind) && <PullButton project={project} branch={b.branch} onDone={onChanged} toast={toast} />}
-              <Button size="icon" variant="ghost" className="size-7 shrink-0 text-destructive hover:text-destructive" aria-label={`${b.branch} を削除`} data-testid={`delete-${b.branch}`} onClick={() => setDeleting(b)}>
-                <Trash2 />
-              </Button>
-            </div>
-          </Card>
-        ))}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {b.local && <Badge className="text-[11px] font-normal">ローカル</Badge>}
+                {b.remote && <Badge className="text-[11px] font-normal">リモート</Badge>}
+                <AheadBehind ahead={b.ahead} behind={b.behind} />
+                {b.agent && (
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    推測
+                    <AgentBadge id={b.agent} />
+                  </span>
+                )}
+              </div>
+              <UsageBadge records={b.usage} me={me} local={false} />
+              {b.subject && <p className="line-clamp-1 text-xs text-muted-foreground">{b.subject}</p>}
+              <div className="mt-auto flex items-center justify-end gap-1.5 border-t pt-2">
+                {isSelected && (
+                  <Button
+                    size="sm"
+                    className="mr-auto h-7 shrink-0 text-xs"
+                    data-testid={`create-wt-${b.branch}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCreateWorktree(b.branch);
+                    }}
+                  >
+                    <Plus />
+                    Worktree 作成
+                  </Button>
+                )}
+                {b.local && b.remote && canPull(b.ahead, b.behind) && <PullButton project={project} branch={b.branch} onDone={onChanged} toast={toast} />}
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-7 shrink-0 text-destructive hover:text-destructive"
+                  aria-label={`${b.branch} を削除`}
+                  data-testid={`delete-${b.branch}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleting(b);
+                  }}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            </Card>
+          );
+        })}
       </div>
       {deleting && (
         <DeleteBranchDialog

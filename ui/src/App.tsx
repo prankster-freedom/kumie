@@ -42,7 +42,9 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [view, setView] = useState<'worktrees' | 'orphans'>('worktrees');
   const stage = useRef<HTMLDivElement>(null);
-  const [wizard, setWizard] = useState(false);
+  const [wizard, setWizard] = useState<{ branch?: string } | null>(null);
+  const [remoteBoardHasFiles, setRemoteBoardHasFiles] = useState(false);
+  const [localBoardHasFiles, setLocalBoardHasFiles] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [loadError, setLoadError] = useState('');
 
@@ -167,7 +169,7 @@ export function App() {
               className="relative grid min-w-[880px] grid-cols-[52px_minmax(0,1fr)_56px_minmax(300px,380px)] grid-rows-[auto_56px_auto] content-start px-4 pb-8 pt-4"
               data-testid="stage"
             >
-              <BranchTree container={stage} />
+              <BranchTree container={stage} remoteActive={remoteBoardHasFiles} localActive={localBoardHasFiles} />
               <div className="col-start-1 row-span-3 row-start-1" data-art="trunk" />
               <section className="relative z-[1] col-start-2 row-start-1 flex min-w-0 flex-col rounded-xl border bg-transparent p-3.5" data-art="remote" data-testid="remote-envs">
                 <EnvHeading title="リモートの作業環境" sub="この PC に Worktree がないブランチ">
@@ -177,7 +179,7 @@ export function App() {
                   </Button>
                 </EnvHeading>
                 {shownBranches.length > 0 ? (
-                  <BranchSection project={project} branches={shownBranches} me={me} onChanged={reload} toast={toast} />
+                  <BranchSection project={project} branches={shownBranches} me={me} onChanged={reload} onCreateWorktree={(branch) => setWizard({ branch })} toast={toast} />
                 ) : (
                   <Placeholder>表示するブランチはありません。</Placeholder>
                 )}
@@ -185,7 +187,7 @@ export function App() {
               <div className="col-start-2 row-start-2" data-art="band" />
               <section className="relative z-[1] col-start-2 row-start-3 flex min-w-0 flex-col rounded-xl border bg-transparent p-3.5" data-art="local" data-testid="local-envs">
                 <EnvHeading title="ローカルの作業環境" sub="この PC の Worktree">
-                  <Button size="sm" onClick={() => setWizard(true)} data-testid="new-worktree">
+                  <Button size="sm" onClick={() => setWizard({})} data-testid="new-worktree">
                     <Plus />
                     New Worktree
                   </Button>
@@ -220,10 +222,10 @@ export function App() {
                 ))}
               </section>
               <aside className="relative z-[1] col-start-4 row-start-1 self-start rounded-xl border bg-background p-3.5 shadow-sm" data-art="remote-board" data-testid="board-remote">
-                <BoardPanel project={project} worktree={current?.name} source="remote" onOpenOrphans={() => setView('orphans')} toast={toast} />
+                <BoardPanel project={project} worktree={current?.name} source="remote" onOpenOrphans={() => setView('orphans')} onHasFilesChange={setRemoteBoardHasFiles} toast={toast} />
               </aside>
               <aside className="relative z-[1] col-start-4 row-start-3 self-start rounded-xl border bg-background p-3.5 shadow-sm" data-art="local-board" data-testid="board-local">
-                <BoardPanel project={project} worktree={current?.name} source="local" toast={toast} />
+                <BoardPanel project={project} worktree={current?.name} source="local" onHasFilesChange={setLocalBoardHasFiles} toast={toast} />
               </aside>
             </div>
           </div>
@@ -243,13 +245,15 @@ export function App() {
           toast={toast}
         />
       )}
-      {wizard && project !== null && (
+      {wizard !== null && project !== null && (
         <Wizard
+          key={wizard.branch ?? 'new'}
           project={project}
           info={info}
-          onClose={() => setWizard(false)}
+          initialBranch={wizard.branch}
+          onClose={() => setWizard(null)}
           onCreated={(name, usageWarning) => {
-            setWizard(false);
+            setWizard(null);
             setSelected(name);
             toast(usageWarning ? `作成しました: ${name}（${usageWarning}）` : `作成しました: ${name}`);
             reload();
@@ -515,7 +519,7 @@ function EmptyState({ error }: { error: string }) {
       )}
       <p className="mb-2 text-lg font-medium text-foreground">プロジェクトがありません</p>
       <p className="text-sm">
-        上部のプロジェクトの切り替えにある「リポジトリを追加」から URL を指定するか、ターミナルで <code className="rounded bg-muted px-1 font-mono text-accent-foreground">kumie init &lt;url&gt;</code> を実行してください。
+        上部のプロジェクトの切り替えにある「リポジトリを追加」から URL を指定するか、ターミナルで <code className="rounded bg-muted px-1 font-mono text-accent-foreground">kumie clone &lt;url&gt;</code> を実行してください。
       </p>
     </div>
   );
