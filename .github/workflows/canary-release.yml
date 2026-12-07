@@ -27,7 +27,8 @@ jobs:
     - name: Resolve version
       id: v
       run: |
-        VERSION="$(node tools/version.cjs)"
+        git fetch origin main --depth=1
+        VERSION="$(git show origin/main:package.json | node tools/version.cjs --canary -)"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "label=${VERSION}-canary (build id: ${{ github.run_id }})" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-node@v7.2.0
@@ -44,6 +45,8 @@ jobs:
         echo "kumie --version: $actual"
         [ "$actual" = "$KUMIE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }
     - name: Package
+      env:
+        KUMIE_CANARY_VERSION: ${{ steps.v.outputs.version }}
       run: |
         node tools/package.ts --canary
         ls -l kumie-*.vsix kumie-cli-*.zip
