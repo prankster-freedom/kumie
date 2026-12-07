@@ -31,7 +31,8 @@ jobs:
     - name: Resolve version
       id: v
       run: |
-        # 導入時に置き換える: 版の定義ファイルから X.Y.Z を VERSION に入れる
+        # 導入時に置き換える: 版の定義ファイルから X.Y.Z を VERSION に入れる。
+        # Canary の X.Y.Z は main（リリース済み）の版を 1 つ進めた版（release スキルの「版の表記」）
         VERSION=""
         [ -n "$VERSION" ] || { echo "::error::版の取得方法が未設定です。"; exit 1; }
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"

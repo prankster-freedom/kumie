@@ -45,7 +45,7 @@ AI エージェントは以下の 4 フェーズとガードレールに従っ�
 
 ### Phase 1: カナリー開発・検証フェーズ
 
-1. 最新の `main` からカナリーブランチ `canary` を作成してリモートへ Push する。
+1. リモートに既存の `canary` があればそれを取得して使い、なければ最新の `main` から `canary` を作成して Push する。
 
    ```bash
    git switch main && git pull --ff-only
@@ -53,7 +53,8 @@ AI エージェントは以下の 4 フェーズとガードレールに従っ�
    git push -u origin canary
    ```
 
-2. カナリー検証期間中は、機能追加・修正・不採用機能のキャンセル（`git revert` 等）をそのまま `canary` 上にコミット＆Push してよい（Push ごとに Canary URL へデプロイされる）。個別作業のために `feature/*` / `fix/*` ブランチを作成した場合は、検証対象として `canary` へ統合する。
+2. カナリー検証期間中は、機能追加・修正・不採用機能のキャンセル（`git revert` 等）をそのまま `canary` 上にコミット＆Push してよい（Push ごとに Canary URL へデプロイされる）。個別ブランチ（`feature/*` / `fix/*`）で作業した場合は `canary` へ統合する（`feature/*` → `canary` → 履歴整理 → `main`）。
+3. カナリー検証の完了指示があるまで、履歴整理や `main` 向け PR の作成・昇格へ進まない。
 
 ### Phase 2: カナリー履歴の再構成（`main` 昇格前クリーンアップ）
 
