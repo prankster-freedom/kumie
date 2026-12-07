@@ -58,7 +58,7 @@ tags: ["Kumie", "テスト仕様", "コア"]
 | `TC-BRD-008`  | push の拒否とやり直し      | Behavior             | Kumie の push の直前に、別の作業者の書き込みが push されるようにして追記する（pre-push フック） | 強制 push せず、取得し直して相手の書き込みの上に当て直す。両方の内容が残り、履歴が一直線 | 自動 | `FR-092`, `ARC-015` |
 | `TC-BRD-009`  | 一覧で中身を取得しない     | Integration Contract | 別のプロジェクト（別の PC 相当）から一覧し、次に閲覧する    | 一覧の前後で未取得の数が変わらず、閲覧したファイルだけが取得される | 自動     | `FR-092`, `NFR-002`           |
 | `TC-WT-008`   | 外部ツールで開く           | Boundary             | `PATH` に VS Code 型の `code.cmd`（`"%~dp0..\Code.exe"` を呼ぶ）と本体、本体を割り出せない `antigravity.cmd` と `antigravity.exe` を置いて開く対象を作る（開く処理は差し替える）。Claude の関連付けがない失敗（`ERROR_NO_ASSOCIATION`）を返す。存在しない Worktree を開く | VS Code はバッチではなく本体の `Code.exe` に Worktree の絶対パスを渡し、Antigravity は `antigravity.exe` を使う。Claude はパーセントエンコードした `claude://code/new?folder=` を URL として開く。見つからなければ `UNSUPPORTED`、関連付けがなければ `UNSUPPORTED` と Claude デスクトップアプリを入れる案内、存在しない Worktree は `NOT_FOUND`。開く側（VS Code 拡張）が自分のエディタの開き方を返すときは、それ（`host`）を使う。`host` は既定で新しいウィンドウ、`newWindow: false` を指定すると同じウィンドウの印を持つ | 自動 | `FR-090`, `ARC-018`, `ARC-019`, `NFR-008` |
-| `TC-BR-001`   | ブランチの一覧             | Integration Contract | ローカルだけ・リモートだけ・両方にあるブランチ、先行・遅れのあるブランチを作って一覧する | ローカルとリモートを突き合わせて 1 行にし、先行・遅れ・取り込み済みが分かる。既定・Orphan・チェックアウト中は出ない | 自動 | `FR-060` |
+| `TC-BR-004`   | ブランチの一覧（既定含む） | Integration Contract | ローカルだけ・リモートだけ・両方にあるブランチ（既定ブランチ含む）、先行・遅れのあるブランチを作って一覧する | ローカルとリモートを突き合わせて 1 行にし、先行・遅れ・取り込み済みが分かる。既定ブランチもチェックアウトされていなければ出る。Orphan・チェックアウト中は出ない | 自動 | `FR-060`（Issue #42） |
 | `TC-BR-002`   | Pull                       | Behavior             | リモートが進んだブランチを Worktree あり・なしで Pull し、分岐したブランチを Pull する | 早送りされ、前後のコミットを返す。分岐は `NOT_FAST_FORWARD` で変わらない | 自動 | `FR-061` |
 | `TC-BR-003`   | ブランチの削除             | Boundary             | 既定・チェックアウト中・Orphan、未取り込み、他者の使用中の記録があるブランチを削除し、`force` でも削除する。ローカルだけ・リモートだけを指定する | 前 3 つは `INVALID_ARGUMENT`、未取り込みは `UNMERGED_BRANCH`、他者の記録は `BRANCH_IN_USE`。`force` で消え、指定した側だけが消える | 自動 | `FR-062` |
 | `TC-AGT-009`  | ブランチの使用中の記録     | Behavior             | `use` で記録し、もう一度記録する。別の PC 相当のプロジェクトで Fetch して読む。`release` する。`.kumie/` を名前にしてリモートホワイトボードに書く | `remote-board` の `.kumie/branch-usage.json` に使用者・PC・Worktree・担当が入り、再記録で開始日時は変わらずコミットもしない。別の PC から Fetch 後に見える。解除で自分の記録だけが消える。`.kumie/` は `INVALID_ARGUMENT` で一覧にも出ない | 自動 | `FR-036`, `ARC-015`, `ARC-017` |
@@ -70,4 +70,5 @@ tags: ["Kumie", "テスト仕様", "コア"]
 | ID           | 内容                                         | 理由                                           |
 | :----------- | :------------------------------------------- | :--------------------------------------------- |
 | `TC-BRD-001` | （旧）macOS・Linux での掲示板リンクの作成    | 対象 OS を Windows のみにし、リンク作成（`--link-board`）を廃止したため。到達手段の確認に置き換えた |
+| `TC-BR-001`  | （旧）既定ブランチを除外するブランチ一覧     | `FR-060` 改定（Issue #42）により既定ブランチも一覧に含めるようにしたため、`TC-BR-004` に置き換えた |
 | 全件         | （旧）`crates/kumie-core/tests/core.rs`（Rust）での実施 | 実行ファイルをやめ、コアを TypeScript（`src/core/`）に戻したため（Issue #26）。観点と期待結果は同じ |
