@@ -108,9 +108,22 @@ export class RemoteBoard {
     return undefined;
   }
 
+  /** 手元の追跡用参照から先頭のコミットを返す（ネットワークを使わない） */
+  private localCommit(): string | undefined {
+    const r = this.project.gitAllow(["rev-parse", "--verify", "--quiet", `${this.tracking()}^{commit}`]);
+    const commit = r.stdout.trim();
+    if (r.code !== 0 || commit === "") return undefined;
+    if (sharesHistory(this.project, this.project.defaultBranch(), this.branch)) {
+      throw KumieError.invalid(
+        `${this.branch} は既定ブランチと履歴を共有しているため、リモートホワイトボードには使えません（Orphan ブランチを指定してください）`,
+      );
+    }
+    return commit;
+  }
+
   /** ファイルの一覧。更新日時は、そのファイルを最後に変えたコミットの日時（中身は取得しない） */
-  list(): RemoteBoardList {
-    const commit = this.fetch();
+  list(opts: { fetch?: boolean } = {}): RemoteBoardList {
+    const commit = opts.fetch === false ? this.localCommit() : this.fetch();
     if (commit === undefined) return { branch: this.branch, exists: false, entries: [] };
     const files = this.files(commit).filter((f) => !isReserved(f));
     const log = this.project.gitOut(["-c", "core.quotepath=false", "log", "--no-renames", "--format=%x01%cI", "--name-only", commit]);
@@ -125,10 +138,10 @@ export class RemoteBoard {
     return { branch: this.branch, exists: true, entries };
   }
 
-  show(name: string): string {
+  show(name: string, opts: { fetch?: boolean } = {}): string {
     const p = boardName(name);
     const notFound = (): KumieError => KumieError.notFound(`リモートホワイトボード（${this.branch}）のファイルがありません: ${p}`);
-    const commit = this.fetch();
+    const commit = opts.fetch === false ? this.localCommit() : this.fetch();
     if (commit === undefined) throw notFound();
     const text = this.read(commit, p);
     if (text === undefined) throw notFound();

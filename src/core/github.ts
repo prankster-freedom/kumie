@@ -42,10 +42,14 @@ export function taskUrl(task: string | undefined | null, gh: GitHubRepo | undefi
   return undefined;
 }
 
+/** ツリーサイズ補完（補助情報）のタイムアウト。ネットワーク不調時にツリー表示を塞がないように短めにする */
+const GH_TIMEOUT_MS = 8_000;
+
 function runGh(args: string[]): string | undefined {
   const r = spawnSync("gh", args, {
     env: childEnv({ GH_PROMPT_DISABLED: "1" }),
     stdio: ["ignore", "pipe", "ignore"],
+    timeout: GH_TIMEOUT_MS,
     windowsHide: true,
     maxBuffer: 256 * 1024 * 1024,
   });

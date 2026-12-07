@@ -12,7 +12,7 @@ import { Markdown, timeAgo } from './util';
 
 /** 見ているホワイトボードへの操作（ローカルとリモートの違いをここで吸収する） */
 interface BoardOps {
-  list: () => Promise<{ entries: BoardEntry[]; exists: boolean }>;
+  list: (refresh?: boolean) => Promise<{ entries: BoardEntry[]; exists: boolean }>;
   show: (file: string) => Promise<string>;
   post: (file: string, text: string) => Promise<unknown>;
   append: (file: string, text: string, author: string) => Promise<unknown>;
@@ -28,8 +28,8 @@ function boardOps(project: number, source: BoardSource, branch: string): BoardOp
     };
   }
   return {
-    list: () => api.remoteBoard(project, branch),
-    show: async (file) => (await api.remoteBoardShow(project, branch, file)).text,
+    list: (refresh = false) => api.remoteBoard(project, branch, { fetch: refresh }),
+    show: async (file) => (await api.remoteBoardShow(project, branch, file, { fetch: false })).text,
     post: (file, text) => api.remoteBoardPost(project, branch, file, text),
     append: (file, text, author) => api.remoteBoardAppend(project, branch, file, text, author),
   };
@@ -69,29 +69,32 @@ export function BoardPanel({
   // 画面に書き込むのは人なので、投稿者は常に human とし、どの作業についてかは Worktree 名で残す（FR-040）
   const author = worktree === undefined ? 'human' : `human @ ${worktree}`;
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await ops.list();
-      setFiles(r.entries);
-      setExists(r.exists);
-      setLoadError('');
-      return r.entries;
-    } catch (e) {
-      setFiles([]);
-      setLoadError((e as Error).message);
-      return [];
-    } finally {
-      setLoading(false);
-    }
-  }, [ops]);
+  const reload = useCallback(
+    async (refresh = false) => {
+      setLoading(true);
+      try {
+        const r = await ops.list(refresh);
+        setFiles(r.entries);
+        setExists(r.exists);
+        setLoadError('');
+        return r.entries;
+      } catch (e) {
+        setFiles([]);
+        setLoadError((e as Error).message);
+        return [];
+      } finally {
+        setLoading(false);
+      }
+    },
+    [ops],
+  );
 
-  // 見るホワイトボードを替えたら、選択と下書きを捨てて読み直す
+  // 見るホワイトボードを替えたら、選択と下書きを捨てて手元の参照から即座に読み直す
   useEffect(() => {
     setCurrent(null);
     setText('');
     setDraft('');
-    reload().then((list) => setCurrent((c) => c ?? list[0]?.name ?? null));
+    reload(false).then((list) => setCurrent((c) => c ?? list[0]?.name ?? null));
   }, [reload]);
 
   useEffect(() => {
@@ -120,7 +123,7 @@ export function BoardPanel({
     try {
       await run();
       after?.();
-      await reload();
+      await reload(false);
       toast(done);
     } catch (e) {
       toast(`${title}に書き込めません: ${(e as Error).message}`);
@@ -161,7 +164,7 @@ export function BoardPanel({
         </h2>
         <span className="ml-auto shrink-0">
           {remote ? (
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => reload()} disabled={loading || busy} data-testid="board-refresh">
+            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => reload(true)} disabled={loading || busy} data-testid="board-refresh">
               <RefreshCw className={cn(loading && 'animate-spin')} />
               取得し直す
             </Button>
