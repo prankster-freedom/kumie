@@ -1,10 +1,10 @@
 ---
-title: Kumie — 人間と AI エージェントのための Git Worktree オーケストレーター
+title: kumie — 人間と AI エージェントのための Git Worktree オーケストレーター
 description: ベアリポジトリ・パーシャルクローン・スパースチェックアウトで軽量な Worktree を作り、人間と複数の AI エージェントの並行開発を CLI と VS Code 拡張のダッシュボードで精密に組み上げるツール。
-tags: ["Kumie", "Git", "Worktree", "AI エージェント", "スパースチェックアウト"]
+tags: ["kumie", "Git", "Worktree", "AI エージェント", "スパースチェックアウト"]
 ---
 
-# Kumie（クミエ）
+# kumie
 
 - **Version**: `0.1.0`（初期開発版）
 - **Language**: 日本語 | [English](README.en.md)
@@ -12,21 +12,21 @@ tags: ["Kumie", "Git", "Worktree", "AI エージェント", "スパースチェ�
 > 精密に組み上げ、協働を編む構造の枝。
 > （Git worktree orchestrator that interlocks parallel work by humans and AI agents.）
 
-Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分岐した複数の Worktree（枝）と、必要なディレクトリだけを切り出すスパースチェックアウトを、CLI と直感的な UI に統合します。「どの Worktree で・誰が・どのタスクを進めているか」を視覚的・論理的に整理された構造として 1 つの視界に収めます。
+kumie（名称は日本語の「組み枝」を英語表記にしたもの）は、1 つのベアリポジトリ（`--bare`）という主幹から分岐した複数の Worktree（枝）と、必要なディレクトリだけを切り出すスパースチェックアウトを、CLI と直感的な UI に統合します。「どの Worktree で・誰が・どのタスクを進めているか」を視覚的・論理的に整理された構造として 1 つの視界に収めます。
 
 <p align="center">
-  <img src="doc/images/readme/dashboard.png" alt="Kumie のダッシュボード（木の枝でつながったリモートとローカルの作業環境のカード、光の線で結んだ 2 つのホワイトボード）" width="90%">
+  <img src="doc/images/readme/dashboard.png" alt="kumie のダッシュボード（木の枝でつながったリモートとローカルの作業環境のカード、光の線で結んだ 2 つのホワイトボード）" width="90%">
 </p>
 
 ## 特長
 
-| 課題                     | Kumie の解決                                                                                          |
+| 課題                     | kumie の解決                                                                                          |
 | :----------------------- | :---------------------------------------------------------------------------------------------------- |
 | リポジトリ容量・通信量   | `kumie clone` 1 回でベア＋パーシャルクローン（`--filter=blob:none`）の構成を作る                       |
 | エージェントのトークン消費 | Worktree ごとにスパースチェックアウトで見せるフォルダを絞る。ファイル数・推定トークンを事前に表示   |
 | スパースの再構成         | ツリーでフォルダを ON/OFF して Apply。対象外になる未コミット変更は検知して止め、退避（stash）を選べる |
 | 並行作業の見える化       | 作業主体・タスク・状態・メモを Worktree に紐づけ、エージェント自身が CLI で状態を申告する。誰がどのブランチを使用中かをリモートホワイトボードに記録して PC 間で共有する |
-| ブランチの整理           | Worktree に紐づいていないローカル・リモートのブランチを進み・遅れつきで一覧し、早送りの Pull と削除ができる。Worktree を VS Code・Antigravity・Claude デスクトップで開ける |
+| ブランチと作業の切り替え | Worktree に紐づいていないローカル・リモートのブランチを進み・遅れつきで一覧し、カード選択から直接 Worktree 作成、早送りの Pull、削除ができる。Worktree カードのダブルクリック（Shift で別ウィンドウ）や詳細から VS Code・Antigravity・Claude デスクトップで開ける |
 | 非同期コミュニケーション | Git 管理外のローカルホワイトボード（`.shared-board/`）、origin の Orphan ブランチに書いて他の PC と共有するリモートホワイトボード、Orphan ブランチの閲覧、Worktree に紐づいていないリモートブランチの一覧 |
 
 **CLI 優先**: AI エージェントは GUI を操作できないため、すべての機能を `kumie` CLI（`--json` 出力つき）で提供し、UI はその上に載せています。
@@ -38,31 +38,30 @@ Kumie は、1 つのベアリポジトリ（`--bare`）という主幹から分�
 - VS Code 1.95 以降（または互換のエディタ。Antigravity など）
 - VS Code の外で CLI だけを使う場合は Node.js 22.18 以降
 
-実行ファイル（exe）は配布しません。署名のない exe がウイルス対策ソフトに警告されるのを避けるためです。
-
 ## インストール
 
-[GitHub Releases の最新版](https://github.com/prankster-freedom/kumie/releases/latest)から配布ファイルをダウンロードします（`<版>` はダウンロードしたファイルの版に読み替えてください）。
+PowerShell で [GitHub Releases の最新版](https://github.com/prankster-freedom/kumie/releases/latest) からダウンロードしてインストールします。
 
-**VS Code 拡張**（ダッシュボードと、統合ターミナルの `kumie`）: `kumie-<版>.vsix` を入れます。
+**VS Code 拡張**（ダッシュボードと、統合ターミナルの `kumie`）:
 
 ```powershell
-code --install-extension .\kumie-<版>.vsix
+$asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-*.vsix" } | Select-Object -First 1
+Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
+code --install-extension .\$($asset.name)
 ```
 
 拡張を入れると、VS Code の統合ターミナルで `kumie` コマンドが使えます（VS Code に同梱の実行環境で動くため Node.js は要りません）。
 
-**CLI だけ**（VS Code の外の端末から使う場合）: `kumie-cli-<版>.zip` を展開し、その中の `bin` を `PATH` に加えます。
+**CLI だけ**（VS Code の外の端末から使う場合）:
 
 ```powershell
-Expand-Archive .\kumie-cli-<版>.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
-```
-
-```powershell
+$asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-cli-*.zip" } | Select-Object -First 1
+Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
+Expand-Archive .\$($asset.name) -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
 [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie\bin", 'User')
 ```
 
-新しいターミナルを開き、`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。以前の版の `kumie.exe` を `PATH` に置いていた場合は、そのフォルダを `PATH` から外してください。
+新しいターミナルを開き、`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。
 
 ## クイックスタート
 
@@ -117,7 +116,7 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 
 | コマンド                                      | 内容                                                               |
 | :-------------------------------------------- | :----------------------------------------------------------------- |
-| `init <url> [dir]`                            | ベア＋パーシャルクローンしてプロジェクトを作る（URL 省略で既存の `.bare` を取り込む） |
+| `clone <url> [dir]`                           | ベア＋パーシャルクローンしてプロジェクトを作る（`--existing [dir]` で既存の `.bare` を取り込む） |
 | `projects [add\|remove <dir>]`                | 登録済みプロジェクト（UI の上部の切り替え）の一覧・登録・解除      |
 | `fetch`                                       | リモートの最新を取得                                               |
 | `list` / `show <name>`                        | Worktree の一覧（変更数・Push 待ち・スパース対象・割り当て）／詳細 |
@@ -161,7 +160,7 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 
 ### 0.1.0（2026-12-06）
 
-- feat: 人間と AI エージェントのための Git Worktree オーケストレーター Kumie の初期開発版を公開しました。VS Code 拡張（`kumie-0.1.0.vsix`）と、VS Code の外で使う CLI（`kumie-cli-0.1.0.zip`）で配布し、実行ファイルを含まないためウイルス対策ソフトに止められません
+- feat: 人間と AI エージェントのための Git Worktree オーケストレーター kumie の初期開発版を公開しました。VS Code 拡張（`kumie-0.1.0.vsix`）と、VS Code の外で使う CLI（`kumie-cli-0.1.0.zip`）で配布します
 - feat: ベアリポジトリ・パーシャルクローン・スパースチェックアウトで軽い Worktree を作り、見えるフォルダを後から変えられるようにしました
 - feat: ダッシュボードで、リモートとローカルの作業環境を木の枝でつながったカードとして見渡せるようにしました。カードから詳細（スパース・担当・外部ツールで開く・削除）を開けます
 - feat: Worktree ごとに担当（Claude Code・Antigravity・GitHub Copilot・人間など）と状態を記録でき、担当が決まっていない Worktree にはブランチ名などから推測した担当を提案するようにしました
