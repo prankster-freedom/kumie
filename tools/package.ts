@@ -12,7 +12,14 @@ import * as zlib from "node:zlib";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };
-const suffix = process.argv.includes("--canary") ? `${pkg.version}-canary` : pkg.version;
+function nextCanaryVersion(v: string): string {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  if (!m) throw new Error(`版の形式が X.Y.Z ではありません: ${v}`);
+  const maj = Number(m[1]), min = Number(m[2]), pat = Number(m[3]);
+  return maj === 0 ? `${maj}.${min}.${pat + 1}` : `${maj}.${min + 1}.0`;
+}
+const canaryVer = process.env.KUMIE_CANARY_VERSION?.trim() || nextCanaryVersion(pkg.version);
+const suffix = process.argv.includes("--canary") ? `${canaryVer}-canary` : pkg.version;
 const vsix = `kumie-${suffix}.vsix`;
 const cliZip = `kumie-cli-${suffix}.zip`;
 
