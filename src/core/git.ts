@@ -5,6 +5,9 @@ import { ErrorCode, KumieError } from "./error.ts";
 import { sleepSync } from "./util.ts";
 
 const LOCK_RETRIES = 5;
+const NETWORK_TIMEOUT_MS = 30_000;
+const CLONE_TIMEOUT_MS = 180_000;
+const DEFAULT_GIT_TIMEOUT_MS = 60_000;
 
 export interface GitOutput {
   code: number;
@@ -19,6 +22,28 @@ export interface GitIo {
   timeoutMs?: number;
 }
 
+/** 引数配列から git のサブコマンド名（-c k=v 等の先頭オプションを除く）を取り出す */
+export function gitSubcommand(args: string[]): string {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? "";
+    if (a === "-c" || a === "-C" || a === "--git-dir" || a === "--work-tree") {
+      i++;
+      continue;
+    }
+    if (a.startsWith("-")) continue;
+    return a;
+  }
+  return "";
+}
+
+/** コマンド種別ごとの既定タイムアウト（ミリ秒）。ハングによるワーカー永久停止を防ぐ */
+export function defaultGitTimeoutMs(args: string[]): number {
+  const sub = gitSubcommand(args);
+  if (sub === "clone") return CLONE_TIMEOUT_MS;
+  if (sub === "fetch" || sub === "push" || sub === "ls-remote" || sub === "remote") return NETWORK_TIMEOUT_MS;
+  return DEFAULT_GIT_TIMEOUT_MS;
+}
+
 /** 子プロセスの環境変数（ELECTRON_RUN_AS_NODE などの実行環境の指定は引き継がない） */
 export function childEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -28,11 +53,12 @@ export function childEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
 
 /** git を 1 回実行する */
 function spawnGit(args: string[], cwd: string, io: GitIo): GitOutput {
+  const timeoutMs = io.timeoutMs ?? defaultGitTimeoutMs(args);
   const r = spawnSync("git", args, {
     cwd,
     env: childEnv({ GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...io.env }),
     input: io.input,
-    timeout: io.timeoutMs,
+    timeout: timeoutMs,
     // コンソールのツールなので、アプリから呼ぶたびに窓を開かない（ARC-019）
     windowsHide: true,
     maxBuffer: 1024 * 1024 * 1024,
@@ -40,11 +66,12 @@ function spawnGit(args: string[], cwd: string, io: GitIo): GitOutput {
   if (r.error) {
     const code = (r.error as NodeJS.ErrnoException).code;
     if (code === "ETIMEDOUT") {
-      const sec = Math.max(1, Math.round((io.timeoutMs ?? 0) / 1000));
+      const sec = Math.max(1, Math.round(timeoutMs / 1000));
+      const sub = gitSubcommand(args) || args[0] || "";
       throw new KumieError(
         ErrorCode.GitFailed,
-        `git ${args[0] ?? ""} がタイムアウトしました（${sec} 秒）。ネットワーク接続や認証設定を確認してください`,
-        { args, timeoutMs: io.timeoutMs },
+        `git ${sub} がタイムアウトしました（${sec} 秒）。ネットワーク接続や認証設定を確認してください`,
+        { args, timeoutMs },
       );
     }
     throw new KumieError(ErrorCode.GitFailed, `git を起動できません: ${r.error.message}`);

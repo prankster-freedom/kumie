@@ -69,9 +69,14 @@ export function App() {
     );
   }, []);
 
+  const reloadingRef = useRef(false);
+
   const reload = useCallback(
     async (polling = false) => {
       if (project === null) return;
+      // 前回の更新がまだ終わっていないときは定期ポーリングを積み上げない
+      if (polling && reloadingRef.current) return;
+      reloadingRef.current = true;
       try {
         const opts = polling ? { polling: true } : undefined;
         const [w, b, u] = await Promise.all([api.worktrees(project, opts), api.branchList(project, opts), api.usage(project, opts)]);
@@ -81,6 +86,8 @@ export function App() {
         setLoadError('');
       } catch (e) {
         setLoadError((e as Error).message);
+      } finally {
+        reloadingRef.current = false;
       }
     },
     [project],

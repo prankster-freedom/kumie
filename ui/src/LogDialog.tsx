@@ -43,7 +43,7 @@ export function LogDialog({ open, onOpenChange, toast }: { open: boolean; onOpen
 
   const visible = useMemo(() => {
     const filtered = logs.filter((e) => {
-      if (hidePolling && e.polling && e.status !== 'error') return false;
+      if (hidePolling && e.polling && e.status === 'ok') return false;
       if (filter === 'ipc') return e.kind === 'ipc';
       if (filter === 'action') return e.kind === 'action';
       if (filter === 'error') return e.status === 'error';

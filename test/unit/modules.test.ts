@@ -2,17 +2,23 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isLockError } from "../../src/core/git.ts";
+import { defaultGitTimeoutMs, gitSubcommand, isLockError } from "../../src/core/git.ts";
 import { claudeLink, exeFromCmd, parseApp } from "../../src/core/launch.ts";
 import { isRejected, iso } from "../../src/core/remote-board.ts";
 import { type UsageList, KumieError, others, versionLabel } from "../../src/core/index.ts";
 import { lines } from "../../src/core/util.ts";
 import { parseWorktreeList, validateName } from "../../src/core/worktree.ts";
 
-test("git: ロックの競合の判定と、空行・CR を除く行の分割", () => {
+test("git: ロックの競合の判定・サブコマンド別の既定タイムアウト・行の分割", () => {
   assert.ok(isLockError("fatal: Unable to create '/x/.git/index.lock': File exists."));
   assert.ok(isLockError("Another git process seems to be running in this repository"));
   assert.ok(!isLockError("fatal: not a git repository"));
+  assert.equal(gitSubcommand(["-c", "core.quotepath=false", "log", "--oneline"]), "log");
+  assert.equal(gitSubcommand(["fetch", "--prune", "origin"]), "fetch");
+  assert.equal(defaultGitTimeoutMs(["fetch", "origin"]), 30_000);
+  assert.equal(defaultGitTimeoutMs(["push", "origin", "main"]), 30_000);
+  assert.equal(defaultGitTimeoutMs(["clone", "--bare", "https://example.com/a.git"]), 180_000);
+  assert.equal(defaultGitTimeoutMs(["status"]), 60_000);
   assert.deepEqual(lines("a\r\n\nb\n"), ["a", "b"]);
 });
 
