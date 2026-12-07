@@ -685,7 +685,7 @@ function localOnlyWithCommit(f: Fixture): void {
   f.k.remove("wt-only", false);
 }
 
-test("TC-BR-001 ローカル・リモートのブランチを進み・遅れつきで一覧する", () => {
+test("TC-BR-004 ローカル・リモートのブランチ（既定含む）を進み・遅れつきで一覧する", () => {
   const f = makeFixture();
   addLogin(f);
   // ローカルだけ（push していない）・両方（遅れ）・両方（進み）を作る
@@ -696,8 +696,9 @@ test("TC-BR-001 ローカル・リモートのブランチを進み・遅れつ�
   f.k.project.fetch();
   const list = f.k.branches();
   const names = list.map((b) => b.branch);
-  // チェックアウト中（claude/fix-login）・既定ブランチ・Orphan は出ない
-  assert.ok(!names.includes("claude/fix-login") && !names.includes("main") && !names.includes("agent-board"), names.join(","));
+  // チェックアウト中（claude/fix-login）・Orphan は出ない。既定ブランチ（main）はチェックアウトされていなければ出る
+  assert.ok(!names.includes("claude/fix-login") && !names.includes("agent-board"), names.join(","));
+  assert.ok(names.includes("main"), names.join(","));
   const only = branchOf(f, "local-only");
   assert.ok(only && only.local && !only.remote && only.ahead === null && only.merged);
   const plain = branchOf(f, "feature/plain");
@@ -711,13 +712,13 @@ test("TC-BR-001 ローカル・リモートのブランチを進み・遅れつ�
   // ローカルにしかないコミットがあれば取り込み済みではない
   localOnlyWithCommit(f);
   assert.ok(!branchOf(f, "local-only")?.merged);
-  // リモートにだけあり 90 日を超えたものは出ないが、ローカルにあるものは出る
+  // リモートにだけあり 90 日を超えたものは出ないが、ローカルにあるもの・既定ブランチは出る
   const later = (parseTime(plain.lastCommitAt) ?? 0) + 91 * DAY_MS;
   const old = f.k.branches(later).map((b) => b.branch);
-  assert.ok(old.includes("local-only") && old.includes("feature/plain"), old.join(","));
+  assert.ok(old.includes("local-only") && old.includes("feature/plain") && old.includes("main"), old.join(","));
   assert.ok(!old.includes("claude/fix-login"));
-  // remote と同じ対象（リモートにあるもの）
-  assert.deepEqual(sorted(f.k.remote().map((r) => r.branch)), sorted(list.filter((b) => b.remote).map((b) => b.branch)));
+  // remote と既定ブランチ以外の対象（リモートにあるもの）が一致する
+  assert.deepEqual(sorted(f.k.remote().map((r) => r.branch)), sorted(list.filter((b) => b.remote && b.branch !== "main").map((b) => b.branch)));
 });
 
 test("TC-BR-002 Pull はブランチと Worktree を早送りし、分岐していれば取り込まない", () => {

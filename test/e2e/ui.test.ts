@@ -89,14 +89,18 @@ describe('UI（E2E）', () => {
     await page.getByTestId('app-version').filter({ hasText: version }).waitFor();
   });
 
-  test('TC-UI-010 新規ブランチの入力でベースが連動し、ブランチ名と Worktree 名を Tab で補完できる', async () => {
+  test('TC-UI-018 新規ブランチの入力で初期表示からベース名を提案し、ベースが連動して Tab で補完できる', async () => {
     await page.getByTestId('new-worktree').click();
     const branch = page.getByTestId('wizard-branch');
     const base = page.getByTestId('wizard-base');
     const name = page.getByTestId('wizard-name');
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
     await base.locator('option[value="origin/feature/plain"]').waitFor({ state: 'attached' });
-    assert.equal(await branch.getAttribute('placeholder'), 'feature/xxx', 'ベースを選ぶまで提案しない');
+    assert.equal(await branch.getAttribute('placeholder'), 'main', '開いた直後から既定のベース名を提案する');
+    await branch.press('Tab');
+    assert.equal(await branch.inputValue(), 'main');
+    assert.equal(await focused(), 'wizard-branch');
+    await branch.fill('');
     // リモートに同名のブランチがあればベースを固定し、一致しなくなれば戻す
     await branch.fill('claude/fix-login');
     assert.equal(await base.inputValue(), 'origin/claude/fix-login');
@@ -289,13 +293,14 @@ describe('UI（E2E）', () => {
     assert.equal(existsSync(join(f.root, '.shared-board', 'remote-plan.md')), false, 'ローカルには書かない');
   });
 
-  test('TC-UI-006 リモートの作業環境のブランチと Orphan ブランチを表示する', async () => {
+  test('TC-UI-017 リモートの作業環境のブランチ（既定ブランチ含む）と Orphan ブランチを表示する', async () => {
     const remote = page.getByTestId('remote-envs');
     await remote.getByTestId('branch-row').first().waitFor();
     const branches = async () => (await remote.getByTestId('branch-name').allTextContents()).sort();
-    // 接頭辞のないブランチも出る。既定ブランチと Orphan は出ない
-    assert.deepEqual(await branches(), ['claude/fix-login', 'copilot/add-tests', 'feature/plain']);
+    // 接頭辞のないブランチや既定ブランチも出る。Orphan は出ない
+    assert.deepEqual(await branches(), ['claude/fix-login', 'copilot/add-tests', 'feature/plain', 'main']);
     const row = (name: string) => remote.getByTestId('branch-row').filter({ hasText: name });
+    assert.equal(await row('main').getByTestId('delete-main').count(), 0, '既定ブランチには削除ボタンを出さない');
     assert.match((await row('claude/fix-login').textContent()) ?? '', /推測.*Claude Code/);
     assert.equal(await row('feature/plain').getByTestId('agent-badge').count(), 0, '推測がなければ何も付けない');
     await page.getByTestId('filter-copilot').click();
@@ -304,7 +309,7 @@ describe('UI（E2E）', () => {
     await remote.getByText('表示するブランチはありません').waitFor();
     assert.equal(await remote.getByTestId('branch-row').count(), 0);
     await page.getByTestId('filter-remote').click();
-    assert.equal((await branches()).length, 3);
+    assert.equal((await branches()).length, 4);
     await page.getByTestId('filter-all').click();
     await page.getByTestId('open-orphans').click();
     await page.getByTestId('orphan-view').getByRole('button', { name: 'agent-board' }).click();
@@ -533,6 +538,20 @@ describe('UI（E2E）', () => {
     assert.match((await page.getByTestId('log-list').textContent()) ?? '', /表示するログはありません/);
     await dlg.getByText('閉じる', { exact: true }).click();
     await dlg.waitFor({ state: 'detached' });
+  });
+
+  test('TC-UI-019 リポジトリ追加時に Worktree 作成を選ぶと追加後にウィザードが開く', async () => {
+    const clonedDir = join(f.root, '..', 'cloned-from-ui');
+    await page.getByTestId('project-select').selectOption('__add');
+    await page.getByTestId('add-repo-dir').fill(clonedDir);
+    await page.getByTestId('add-repo-url').fill(f.src);
+    await page.getByTestId('add-repo-create-worktree').click();
+    await page.getByTestId('add-repo-submit').click();
+    await page.getByTestId('wizard').waitFor();
+    await page.getByTestId('wizard-branch').press('Tab');
+    assert.equal(await page.getByTestId('wizard-branch').inputValue(), 'main');
+    await page.getByRole('button', { name: 'キャンセル' }).click();
+    await page.getByTestId('wizard').waitFor({ state: 'detached' });
   });
 
   test('TC-UI-008 画面の操作中にコンソールエラーがない', () => {

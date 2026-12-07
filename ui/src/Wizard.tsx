@@ -138,7 +138,7 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
   // リモートに同名のブランチがあるときは、コアがそれを追跡する（FR-011）ので、ベースもそれに固定する
   const tracked = branches.remote.includes(typed);
   const newBase = tracked ? `origin/${typed}` : base;
-  const branchSuggestion = basePicked ? base.replace(/^origin\//, '') : '';
+  const branchSuggestion = newBase ? newBase.replace(/^origin\//, '') : '';
   const nameSuggestion = typed ? worktreeName(typed) : '';
   // 作業主体の初期値は未指定。既存のブランチで接頭辞が一致するときは推測を初期選択にする（FR-051）
   const guessed = mode === 'existing' ? inferAgent(branch) : '';

@@ -7,6 +7,7 @@ import { BranchTree } from './BranchTree';
 import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
+import { Checkbox } from './components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
 import { Input, NativeSelect } from './components/ui/input';
 import { Inspector, type Tab } from './Inspector';
@@ -168,6 +169,7 @@ export function App() {
           setView('worktrees');
         }}
         setProjects={setProjects}
+        onOpenWizard={() => setWizard({})}
         filter={filter}
         setFilter={setFilter}
         onOpenLog={() => setLogOpen(true)}
@@ -196,7 +198,7 @@ export function App() {
                   </Button>
                 </EnvHeading>
                 {shownBranches.length > 0 ? (
-                  <BranchSection project={project} branches={shownBranches} me={me} onChanged={reload} onCreateWorktree={(branch) => setWizard({ branch })} toast={toast} />
+                  <BranchSection project={project} branches={shownBranches} defaultBranch={info?.defaultBranch} me={me} onChanged={reload} onCreateWorktree={(branch) => setWizard({ branch })} toast={toast} />
                 ) : (
                   <Placeholder>表示するブランチはありません。</Placeholder>
                 )}
@@ -440,6 +442,7 @@ function TopBar(props: {
   version: string;
   setProject: (id: number) => void;
   setProjects: (p: ProjectEntry[]) => void;
+  onOpenWizard: () => void;
   filter: Filter;
   setFilter: (f: Filter) => void;
   onOpenLog: () => void;
@@ -448,10 +451,17 @@ function TopBar(props: {
   const [adding, setAdding] = useState(false);
   const [dir, setDir] = useState('');
   const [url, setUrl] = useState('');
+  const [createWorktree, setCreateWorktree] = useState(false);
   const [busy, setBusy] = useState(false);
   const logs = useSyncExternalStore(subscribeLogs, getLogsSnapshot, getLogsSnapshot);
   const errorCount = useMemo(() => logs.filter((e) => e.status === 'error').length, [logs]);
   const pendingCount = useMemo(() => logs.filter((e) => e.status === 'pending' && !e.polling).length, [logs]);
+  const closeAdd = () => {
+    setAdding(false);
+    setDir('');
+    setUrl('');
+    setCreateWorktree(false);
+  };
   const add = async () => {
     setBusy(true);
     try {
@@ -460,9 +470,9 @@ function TopBar(props: {
       props.setProjects(list);
       const added = list[list.length - 1];
       if (added) props.setProject(added.id);
-      setAdding(false);
-      setDir('');
-      setUrl('');
+      const shouldOpenWizard = createWorktree && !!added;
+      closeAdd();
+      if (shouldOpenWizard) props.onOpenWizard();
     } catch (e) {
       props.toast(`追加できません: ${(e as Error).message}`);
     } finally {
@@ -532,20 +542,24 @@ function TopBar(props: {
           Kumie {props.version}
         </p>
       </div>
-      <Dialog open={adding} onOpenChange={(open) => !busy && setAdding(open)}>
+      <Dialog open={adding} onOpenChange={(open) => !busy && (open ? setAdding(true) : closeAdd())}>
         <DialogContent className="max-w-md" aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>リポジトリを追加</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-2 px-5 py-4">
-            <Input placeholder="プロジェクトのフォルダ（絶対パス）" value={dir} onChange={(e) => setDir(e.target.value)} />
-            <Input placeholder="クローンする URL（既存なら空）" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <div className="grid gap-3 px-5 py-4">
+            <Input placeholder="プロジェクトのフォルダ（絶対パス）" value={dir} onChange={(e) => setDir(e.target.value)} data-testid="add-repo-dir" />
+            <Input placeholder="クローンする URL（既存なら空）" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="add-repo-url" />
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Checkbox checked={createWorktree} onCheckedChange={(v) => setCreateWorktree(v === true)} data-testid="add-repo-create-worktree" />
+              <span>追加後に Worktree を作成する（New Worktree を開く）</span>
+            </label>
           </div>
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setAdding(false)}>
+            <Button variant="outline" disabled={busy} onClick={closeAdd}>
               やめる
             </Button>
-            <Button disabled={busy || !dir.trim()} onClick={add}>
+            <Button disabled={busy || !dir.trim()} onClick={add} data-testid="add-repo-submit">
               {busy ? '処理中…' : '追加'}
             </Button>
           </DialogFooter>

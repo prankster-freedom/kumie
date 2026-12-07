@@ -62,6 +62,7 @@ export function PullButton({ project, branch, onDone, toast, className }: { proj
 export function BranchSection({
   project,
   branches,
+  defaultBranch,
   me,
   onChanged,
   onCreateWorktree,
@@ -69,6 +70,7 @@ export function BranchSection({
 }: {
   project: number;
   branches: BranchWork[];
+  defaultBranch?: string;
   me: UsageMe;
   onChanged: () => void;
   onCreateWorktree: (branch: string) => void;
@@ -127,19 +129,21 @@ export function BranchSection({
                   </Button>
                 )}
                 {b.local && b.remote && canPull(b.ahead, b.behind) && <PullButton project={project} branch={b.branch} onDone={onChanged} toast={toast} />}
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-7 shrink-0 text-destructive hover:text-destructive"
-                  aria-label={`${b.branch} を削除`}
-                  data-testid={`delete-${b.branch}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDeleting(b);
-                  }}
-                >
-                  <Trash2 />
-                </Button>
+                {b.branch !== defaultBranch && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-7 shrink-0 text-destructive hover:text-destructive"
+                    aria-label={`${b.branch} を削除`}
+                    data-testid={`delete-${b.branch}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleting(b);
+                    }}
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
               </div>
             </Card>
           );

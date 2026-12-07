@@ -63,7 +63,7 @@ export function listBranches(p: Project, checkedOut: Set<string>, now: number): 
 
   const result: BranchWork[] = [];
   for (const name of names) {
-    if (name === def || checkedOut.has(name) || orphans.has(name)) continue;
+    if (checkedOut.has(name) || orphans.has(name)) continue;
     const local = localMap.get(name);
     const remote = remoteMap.get(name);
     let lastCommitAt: string;
@@ -74,7 +74,7 @@ export function listBranches(p: Project, checkedOut: Set<string>, now: number): 
       [lastCommitAt, subject] = [b.date, b.subject];
     }
     const t = parseTime(lastCommitAt);
-    if (!local && t !== undefined && t < cutoff) continue;
+    if (name !== def && !local && t !== undefined && t < cutoff) continue;
     let ahead: number | null = null;
     let behind: number | null = null;
     if (local && remote) [ahead, behind] = aheadBehind(p, name);
