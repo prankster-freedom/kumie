@@ -1,7 +1,7 @@
 name: Canary Release
 # canary への push（検証済みの PR の FF 統合）ごとにビルドし、GitHub Release のプレリリース（タグ <単位名>-canary）を作る。
 # Canary の Release は 1 つだけを使い回し、push のたびに作り直す。プレリリースとし「Latest」にはしない。
-# 版の表記は X.Y.Z-canary (build id: <run_id>)（AGENTS.md 1.9）。配布形式は release スキルの「リリースの標準構成」。
+# 版の表記は X.Y.Z-canary (build id: <run_id>)（AGENTS.md 1.10）。配布形式は release スキルの「リリースの標準構成」。
 # 導入時は「導入時に置き換える」の箇所（単位名・ランナー・版の取得・ツールの準備・ビルド）をリポジトリに合わせる。
 # Immutable releases を適用する前に、固定タグを作り直すこの方式を見直す（release スキル）。
 # ビルドのキャッシュを PR の CI と共有する場合は、別ジョブにして Release の公開を待たせない。
@@ -31,7 +31,8 @@ jobs:
     - name: Resolve version
       id: v
       run: |
-        # 導入時に置き換える: 版の定義ファイルから X.Y.Z を VERSION に入れる
+        # 導入時に置き換える: 版の定義ファイルから X.Y.Z を VERSION に入れる。
+        # Canary の X.Y.Z は main（リリース済み）の版を 1 つ進めた版（release スキルの「版の表記」）
         VERSION=""
         [ -n "$VERSION" ] || { echo "::error::版の取得方法が未設定です。"; exit 1; }
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"

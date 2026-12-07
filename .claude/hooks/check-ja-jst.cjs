@@ -1,6 +1,6 @@
 'use strict';
 
-// Claude Code の Stop フックとして最終応答の言語（日本語）および時刻表記（JST）を検査する（AGENTS.md 1.6）。
+// Claude Code の Stop フックとして最終応答の言語（日本語）および時刻表記（JST）を検査する（modern-dev-style スキル 4 章）。
 // 不備を検知した場合は decision: "block" を返し、日本語・JST への修正を促す。
 
 const fs = require('fs');
@@ -54,7 +54,7 @@ function checkResponse(input) {
 
   return {
     decision: 'block',
-    reason: `AGENTS.md 1.6（日本語・日本時間 JST での報告）に違反している可能性があります: ${issues.join(' / ')}。日本語・JST に修正して報告し直してください。`
+    reason: `modern-dev-style スキル 4 章（日本語・日本時間 JST での報告）に違反している可能性があります: ${issues.join(' / ')}。日本語・JST に修正して報告し直してください。`
   };
 }
 
