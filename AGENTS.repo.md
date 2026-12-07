@@ -58,3 +58,14 @@
 | uv                            | Python の導入と版の管理                                    | 指定なし |
 | Python                        | エージェントの作業用の補助（製品のビルド・テストには不要） | 指定なし（uv で導入する） |
 | Playwright（Chromium を含む） | E2E テスト                                                 | `package.json`・`package-lock.json` の版に合わせる |
+
+## 7. 利用中の AI ツールと契約形態（`AGENTS.md` 1.2）
+
+本リポジトリの開発では、以下の AI ツールをすべて**個人サブスク契約**で利用する。作業時は利用ツールに対応する定義ファイルのみを参照する（`cost-management` スキル）。
+
+| ツール         | 契約形態                             | コスト・キャッシュ管理の参照先                                           |
+| :------------- | :----------------------------------- | :----------------------------------------------------------------------- |
+| Claude Code    | 個人サブスク（Pro / Max プラン枠内） | `.claude/skills/cost-management/references/cost-claude-code.md`          |
+| Antigravity    | 個人サブスク（Pro / Ultra）          | `.claude/skills/cost-management/references/cost-antigravity.md`          |
+| GitHub Copilot | 個人サブスク                         | `.claude/skills/cost-management/references/cost-github-copilot.md`       |
+
