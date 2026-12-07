@@ -6,7 +6,7 @@ tags: ["kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 
 # kumie
 
-- **Version**: `0.1.0` (early development)
+- **Version**: `0.2.0` (early development)
 - **Language**: [日本語](README.md) | English
 
 > Structural branches that interlock parallel collaboration.
@@ -88,6 +88,17 @@ Run `kumie --help` for all commands. See the Japanese [README](README.md) for th
 ## Release notes
 
 The latest two versions are listed here. See [release-notes.en.md](release-notes.en.md) for all versions.
+
+### 0.2.0 (2026-12-08)
+
+- feat: Added opening a worktree in the current editor window on double-click, or in a new window on Shift+double-click
+- feat: Added selecting a branch card in Remote Environments to open New Worktree directly for that branch
+- feat: Added the default branch (such as `main`) to Remote Environments so its status and worktree creation are visible
+- feat: New Worktree now displays local branches immediately and suggests the selected base branch name as a candidate from the start
+- feat: Added an option in the Add Repository dialog to open New Worktree right after adding or cloning a repository
+- feat: Added a Log button in the dashboard header to inspect operation and IPC logs, along with timeouts for Git commands
+- feat: Unified the CLI repository setup command into `kumie clone` (with `--existing` for existing bare repositories)
+- fix: Refined the whiteboard flow animation so it runs only when files exist on a board and renders cleanly along the line
 
 ### 0.1.0 (2026-12-06)
 

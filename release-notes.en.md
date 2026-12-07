@@ -2,6 +2,17 @@
 
 Release notes for every version of Kumie. The latest two versions are also listed in [README.en.md](README.en.md#release-notes). ([日本語](release-notes.md))
 
+## 0.2.0 (2026-12-08)
+
+- feat: Added opening a worktree in the current editor window on double-click, or in a new window on Shift+double-click
+- feat: Added selecting a branch card in Remote Environments to open New Worktree directly for that branch
+- feat: Added the default branch (such as `main`) to Remote Environments so its status and worktree creation are visible
+- feat: New Worktree now displays local branches immediately and suggests the selected base branch name as a candidate from the start
+- feat: Added an option in the Add Repository dialog to open New Worktree right after adding or cloning a repository
+- feat: Added a Log button in the dashboard header to inspect operation and IPC logs, along with timeouts for Git commands
+- feat: Unified the CLI repository setup command into `kumie clone` (with `--existing` for existing bare repositories)
+- fix: Refined the whiteboard flow animation so it runs only when files exist on a board and renders cleanly along the line
+
 ## 0.1.0 (2026-12-06)
 
 - feat: Released the early development version of Kumie, a Git worktree orchestrator for humans and AI agents. It is distributed as a VS Code extension (`kumie-0.1.0.vsix`) and a CLI for use outside VS Code (`kumie-cli-0.1.0.zip`), with no executables, so antivirus software no longer blocks it
