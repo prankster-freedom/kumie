@@ -1,10 +1,10 @@
 ---
-title: Kumie — Git Worktree Orchestrator for Humans and AI Agents
+title: kumie — Git Worktree Orchestrator for Humans and AI Agents
 description: A CLI and VS Code extension that builds lightweight Git worktrees with bare repositories, partial clones and sparse checkout, and interlocks parallel work by humans and multiple AI agents through a CLI and a dashboard.
-tags: ["Kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
+tags: ["kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 ---
 
-# Kumie
+# kumie
 
 - **Version**: `0.1.0` (early development)
 - **Language**: [日本語](README.md) | English
@@ -12,21 +12,21 @@ tags: ["Kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 > Structural branches that interlock parallel collaboration.
 > Git worktree orchestrator that interlocks parallel work by humans and AI agents.
 
-Kumie combines a single bare repository (`--bare`) as a core trunk with multiple worktrees (branches) and sparse checkout of only the directories you need, in a CLI and a dashboard. See which worktree, which agent and which task at a glance in a clear, interlocking structure.
+kumie (named from the Japanese *kumie* / 組み枝, meaning interlocking branches) combines a single bare repository (`--bare`) as a core trunk with multiple worktrees (branches) and sparse checkout of only the directories you need, in a CLI and a dashboard. See which worktree, which agent and which task at a glance in a clear, interlocking structure.
 
 <p align="center">
-  <img src="doc/images/readme/dashboard.png" alt="Kumie dashboard (remote and local workspace cards joined by tree branches, and two whiteboards linked by lines of light)" width="90%">
+  <img src="doc/images/readme/dashboard.png" alt="kumie dashboard (remote and local workspace cards joined by tree branches, and two whiteboards linked by lines of light)" width="90%">
 </p>
 
 ## Features
 
-| Problem                     | How Kumie helps                                                               |
+| Problem                     | How kumie helps                                                               |
 | :-------------------------- | :---------------------------------------------------------------------------- |
 | Repository size and traffic | `kumie clone` sets up a bare, partial clone (`--filter=blob:none`) in one step |
 | Agent token usage           | Sparse checkout per worktree, with file counts and estimated tokens shown before you apply |
 | Reconfiguring sparse checkout | Toggle folders in a tree and apply. Uncommitted changes that would fall outside are detected, with a stash option |
 | Visibility of parallel work | Assignee, task, status and note per worktree; agents report their own status from the CLI. Who is using which branch is recorded on the remote whiteboard and shared across PCs |
-| Branch housekeeping         | Local and remote branches without a worktree, with ahead/behind counts; fast-forward pull and delete. Open a worktree in VS Code, Antigravity or the Claude desktop app |
+| Branch and workspace switching | Local and remote branches without a worktree, with ahead/behind counts; create a worktree directly by selecting a branch card, fast-forward pull and delete. Open a worktree by double-clicking its card (Shift+double-click for a new window) or from the details drawer in VS Code, Antigravity or the Claude desktop app |
 | Asynchronous communication  | A local whiteboard (`.shared-board/`, not tracked by Git), a remote whiteboard on an orphan branch of origin that you can share with other PCs, an orphan-branch viewer, and a list of remote branches without a worktree |
 
 **CLI first**: AI agents cannot click a GUI, so everything is available from the `kumie` CLI (with `--json`), and the UI is built on top of it.
@@ -38,31 +38,30 @@ Kumie combines a single bare repository (`--bare`) as a core trunk with multiple
 - VS Code 1.95 or later (or a compatible editor such as Antigravity)
 - Node.js 22.18 or later, only if you use the CLI outside VS Code
 
-No executable (exe) is distributed, so that antivirus software does not flag an unsigned exe.
-
 ## Install
 
-Download the files from the [latest GitHub Release](https://github.com/prankster-freedom/kumie/releases/latest).
+Download and install from the [latest GitHub Release](https://github.com/prankster-freedom/kumie/releases/latest) in PowerShell:
 
-**VS Code extension** (dashboard and `kumie` in the integrated terminal): install `kumie-<version>.vsix`.
+**VS Code extension** (dashboard and `kumie` in the integrated terminal):
 
 ```powershell
-code --install-extension .\kumie-<version>.vsix
+$asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-*.vsix" } | Select-Object -First 1
+Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
+code --install-extension .\$($asset.name)
 ```
 
 With the extension installed, `kumie` works in the VS Code integrated terminal (it runs on the runtime bundled with VS Code, so Node.js is not needed).
 
-**CLI only** (for terminals outside VS Code): extract `kumie-cli-<version>.zip` and add its `bin` folder to `PATH`.
+**CLI only** (for terminals outside VS Code):
 
 ```powershell
-Expand-Archive .\kumie-cli-<version>.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
-```
-
-```powershell
+$asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-cli-*.zip" } | Select-Object -First 1
+Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
+Expand-Archive .\$($asset.name) -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
 [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie\bin", 'User')
 ```
 
-Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` when the installation is complete. If an older `kumie.exe` is on your `PATH`, remove that folder from `PATH`.
+Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` when the installation is complete.
 
 ## Quick start
 
@@ -92,7 +91,7 @@ The latest two versions are listed here. See [release-notes.en.md](release-notes
 
 ### 0.1.0 (2026-12-06)
 
-- feat: Released the early development version of Kumie, a Git worktree orchestrator for humans and AI agents. It is distributed as a VS Code extension (`kumie-0.1.0.vsix`) and a CLI for use outside VS Code (`kumie-cli-0.1.0.zip`), with no executables, so antivirus software no longer blocks it
+- feat: Released the early development version of kumie, a Git worktree orchestrator for humans and AI agents. It is distributed as a VS Code extension (`kumie-0.1.0.vsix`) and a CLI for use outside VS Code (`kumie-cli-0.1.0.zip`)
 - feat: Added lightweight worktrees using bare repositories, partial clones and sparse checkout, with the visible folders changeable later
 - feat: Added a dashboard that shows remote and local work environments as cards joined by wooden branches; open a card to see its details (sparse checkout, assignee, open in external tools, remove)
 - feat: Added recording of the assignee (Claude Code, Antigravity, GitHub Copilot, a human, and more) and status per worktree, and suggestions of a likely assignee for unassigned worktrees based on the branch name
