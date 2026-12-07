@@ -40,7 +40,7 @@ function help(): string {
 使い方: kumie <コマンド> [引数] [オプション]
 
 プロジェクト
-  init <url> [dir]              ベア＋パーシャルクローンしてプロジェクトを作る（url 省略で既存の .bare を取り込む）
+  clone <url> [dir]             ベア＋パーシャルクローンしてプロジェクトを作る（--existing [dir] で既存の .bare を取り込む）
   projects [add|remove <dir>]   登録済みプロジェクトの一覧・登録・解除
   fetch                         リモートの最新を取得する
   ui                            ダッシュボード（VS Code 拡張）を開く
@@ -178,15 +178,21 @@ function readText(a: Args): string {
   return fs.readFileSync(0, "utf8");
 }
 
-function cmdInit(args: string[]): Out {
-  const url = args[0];
+function cmdClone(a: Args, args: string[]): Out {
+  const existing = a.flag("existing");
+  let url: string | undefined;
   let dir: string;
-  if (args[1] !== undefined) dir = args[1];
-  else if (url !== undefined) {
-    const parts = url.replace(/\/+$/, "").split(/[/:]/);
-    const last = parts[parts.length - 1] || "project";
-    dir = last.endsWith(".git") ? last.slice(0, -4) : last;
-  } else dir = ".";
+  if (existing) {
+    dir = args[0] ?? ".";
+  } else {
+    url = need(args, 0, "リポジトリ URL");
+    if (args[1] !== undefined) dir = args[1];
+    else {
+      const parts = url.replace(/\/+$/, "").split(/[/:]/);
+      const last = parts[parts.length - 1] || "project";
+      dir = last.endsWith(".git") ? last.slice(0, -4) : last;
+    }
+  }
   const [maj, min] = gitVersion();
   if (maj < 2 || (maj === 2 && min < 38)) {
     throw new KumieError(ErrorCode.Unsupported, `Git 2.38 以降が必要です（現在 ${maj}.${min}）`);
@@ -448,8 +454,8 @@ function cmdUi(a: Args): Out {
 function run(a: Args): Out {
   const [cmd, ...args] = a.positionals as [string, ...string[]];
   switch (cmd) {
-    case "init":
-      return cmdInit(args);
+    case "clone":
+      return cmdClone(a, args);
     case "projects":
       return cmdProjects(args);
     case "fetch":
