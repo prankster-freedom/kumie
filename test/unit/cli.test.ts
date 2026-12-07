@@ -62,10 +62,10 @@ class Cli {
     return JSON.parse(r.stdout);
   }
 
-  /** `init` → `add wt-a`（スパース・割り当て）までを行う */
+  /** `clone` → `add wt-a`（スパース・割り当て）までを行う */
   withProject(): this {
     const src = makeSource(this.base);
-    const r = this.run(this.base, ["init", fileUrl(src), this.root]);
+    const r = this.run(this.base, ["clone", fileUrl(src), this.root]);
     assert.equal(r.code, 0, r.stderr);
     const wt = this.json(this.root, ["add", "wt-a", "--sparse", "apps/web,docs", "--assignee", "antigravity", "--task", "#9", "--note", "画面を作る"]);
     assert.deepEqual(wt.sparse, ["apps/web", "docs"]);
@@ -83,13 +83,18 @@ test("TC-CLI-001 版・ヘルプ・使い方の誤り", () => {
   const help = c.run(c.base, ["--help"]);
   assert.equal(help.code, 0);
   assert.ok(help.stdout.includes("kumie <コマンド>"));
+  assert.ok(help.stdout.includes("clone <url> [dir]"));
   assert.equal(c.run(c.base, []).code, 2);
   assert.equal(c.run(c.base, ["nope"]).code, 2);
+  assert.equal(c.run(c.base, ["init"]).code, 2);
+  assert.equal(c.run(c.base, ["clone"]).code, 2);
   assert.equal(c.run(c.base, ["list", "--bogus"]).code, 2);
 });
 
-test("TC-CLI-002 init・add・list の JSON と表", () => {
+test("TC-CLI-002 clone・add・list の JSON と表", () => {
   const c = new Cli().withProject();
+  const existing = c.run(c.base, ["clone", "--existing", c.root]);
+  assert.equal(existing.code, 0, existing.stderr);
   const wt = c.json(c.root, ["show", "wt-a"]);
   assert.equal(wt.meta.assignee, "antigravity");
   assert.equal(wt.meta.task, "#9");
