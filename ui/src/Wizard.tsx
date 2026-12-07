@@ -69,7 +69,7 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
     if (info && !base) setBase(`origin/${info.defaultBranch}`);
   }, [info, base]);
 
-  const allBranches = useMemo(() => [...new Set([...branches.local, ...branches.remote])].sort(), [branches]);
+  const allBranches = useMemo(() => [...new Set([...(initialBranch ? [initialBranch] : []), ...branches.local, ...branches.remote])].sort(), [branches, initialBranch]);
   const typed = branch.trim();
   // リモートに同名のブランチがあるときは、コアがそれを追跡する（FR-011）ので、ベースもそれに固定する
   const tracked = branches.remote.includes(typed);
