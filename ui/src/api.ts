@@ -285,9 +285,9 @@ export const api = {
   localBoardAppend: (project: number, file: string, text: string, author: string) =>
     call<BoardEntry>('localBoard.append', { project, file, text, author }),
   localBoardOpen: (project: number) => call<{ ok: boolean }>('localBoard.open', { project }),
-  remoteBoard: (project: number, branch: string) => call<RemoteBoardList>('remoteBoard.list', { project, branch }),
-  remoteBoardShow: (project: number, branch: string, file: string) =>
-    call<{ branch: string; name: string; text: string }>('remoteBoard.show', { project, branch, file }),
+  remoteBoard: (project: number, branch: string, opts?: { fetch?: boolean }) => call<RemoteBoardList>('remoteBoard.list', { project, branch, ...opts }),
+  remoteBoardShow: (project: number, branch: string, file: string, opts?: { fetch?: boolean }) =>
+    call<{ branch: string; name: string; text: string }>('remoteBoard.show', { project, branch, file, ...opts }),
   remoteBoardPost: (project: number, branch: string, file: string, text: string) =>
     call<BoardEntry>('remoteBoard.post', { project, branch, file, text }),
   remoteBoardAppend: (project: number, branch: string, file: string, text: string, author: string) =>

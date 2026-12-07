@@ -263,11 +263,11 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       open(ctx, a.id()).board.openFolderWith((dir) => ctx.opener.revealFolder(dir));
       return { ok: true };
     case "remoteBoard.list":
-      return open(ctx, a.id()).remoteBoard(a.optStr("branch")).list();
+      return open(ctx, a.id()).remoteBoard(a.optStr("branch")).list({ fetch: a.bool("fetch", true) });
     case "remoteBoard.show": {
       const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));
       const file = a.str("file");
-      return { branch: board.branch, name: file, text: board.show(file) };
+      return { branch: board.branch, name: file, text: board.show(file, { fetch: a.bool("fetch", true) }) };
     }
     case "remoteBoard.post": {
       const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));

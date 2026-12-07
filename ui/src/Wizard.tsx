@@ -105,8 +105,10 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
     [project],
   );
 
+  // 開いたときは手元のブランチ一覧だけを即座に読み込む。
+  // 自動フェッチは単一ワーカーを塞いで Step 3 のツリー表示等まで遅らせるため、必要なときだけ「再取得」ボタンで行う。
   useEffect(() => {
-    void refreshBranches(true);
+    void refreshBranches(false);
   }, [refreshBranches]);
 
   const baseOptions = useMemo(() => {
