@@ -516,6 +516,25 @@ describe('UI（E2E）', () => {
     await page.getByTestId('filter-all').click();
   });
 
+  test('ダッシュボードのログボタンから操作ログ・通信ログを確認してクリアできる', async () => {
+    await page.getByTestId('open-log').click();
+    const dlg = page.getByTestId('log-dialog');
+    await dlg.waitFor();
+    // ここまでのテスト操作で記録された IPC・操作ログが表示される
+    const listText = (await page.getByTestId('log-list').textContent()) ?? '';
+    assert.match(listText, /branches/);
+    assert.match(listText, /New Worktree を開く/);
+    // 操作フィルタで操作ログだけになる
+    await page.getByTestId('log-filter-action').click();
+    const actionText = (await page.getByTestId('log-list').textContent()) ?? '';
+    assert.match(actionText, /New Worktree を開く/);
+    // クリアすると空になる
+    await page.getByTestId('log-clear').click();
+    assert.match((await page.getByTestId('log-list').textContent()) ?? '', /表示するログはありません/);
+    await dlg.getByRole('button', { name: '閉じる' }).click();
+    await dlg.waitFor({ state: 'detached' });
+  });
+
   test('TC-UI-008 画面の操作中にコンソールエラーがない', () => {
     assert.deepEqual(errors, []);
   });

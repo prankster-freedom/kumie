@@ -1,5 +1,5 @@
-import { Check } from 'lucide-react';
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { Check, LoaderCircle, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { api, type ProjectInfo, type TreeInfo } from './api';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
@@ -8,6 +8,7 @@ import { Input, NativeSelect, Textarea } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs';
 import { cn } from './lib/utils';
+import { logAction } from './log';
 import { SparseTree } from './SparseTree';
 import { AGENTS, STATUSES, agentOf, inferAgent } from './util';
 
@@ -43,6 +44,10 @@ function SuggestInput({ value, suggestion, placeholder, onValue, ...props }: Omi
 export function Wizard({ project, info, initialBranch, onClose, onCreated }: { project: number; info: ProjectInfo | null; initialBranch?: string; onClose: () => void; onCreated: (name: string, usageWarning?: string) => void }) {
   const [step, setStep] = useState(1);
   const [branches, setBranches] = useState<{ local: string[]; remote: string[] }>({ local: [], remote: [] });
+  const [loadingBranches, setLoadingBranches] = useState(true);
+  const [fetching, setFetching] = useState(false);
+  const [branchError, setBranchError] = useState('');
+  const [fetchError, setFetchError] = useState('');
   const [mode, setMode] = useState<'new' | 'existing'>(initialBranch ? 'existing' : 'new');
   const [name, setName] = useState(initialBranch ? worktreeName(initialBranch) : '');
   const [branch, setBranch] = useState(initialBranch ?? '');
@@ -57,17 +62,74 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
 
-  // 開いたときにフェッチしてからブランチを読む
   useEffect(() => {
-    api
-      .fetch(project)
-      .catch(() => undefined)
-      .finally(() => api.branches(project).then(setBranches, () => undefined));
-  }, [project]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // 開いたときにまず手元のブランチを即座に読み、並行してリモートをフェッチして最新化する。
+  // fetch が遅い・失敗しても手元のブランチを選べるようにし、失敗理由は握りつぶさず表示する。
+  const refreshBranches = useCallback(
+    async (withFetch: boolean) => {
+      setLoadingBranches(true);
+      setBranchError('');
+      try {
+        const current = await api.branches(project);
+        if (!mounted.current) return;
+        setBranches(current);
+      } catch (e) {
+        if (!mounted.current) return;
+        setBranchError((e as Error).message);
+      } finally {
+        if (mounted.current) setLoadingBranches(false);
+      }
+      if (!withFetch) return;
+      setFetching(true);
+      setFetchError('');
+      try {
+        await api.fetch(project);
+        const latest = await api.branches(project);
+        if (!mounted.current) return;
+        setBranches(latest);
+      } catch (e) {
+        if (!mounted.current) return;
+        setFetchError((e as Error).message);
+      } finally {
+        if (mounted.current) setFetching(false);
+      }
+    },
+    [project],
+  );
+
+  useEffect(() => {
+    void refreshBranches(true);
+  }, [refreshBranches]);
+
+  const baseOptions = useMemo(() => {
+    if (branches.remote.length > 0) {
+      return branches.remote.map((b) => ({ value: `origin/${b}`, label: `origin/${b}` }));
+    }
+    // リモート参照がまだない場合はローカルブランチをベース候補にフォールバックする
+    return branches.local.map((b) => ({ value: b, label: `${b}（ローカル）` }));
+  }, [branches]);
+
   useEffect(() => {
     if (info && !base) setBase(`origin/${info.defaultBranch}`);
   }, [info, base]);
+
+  useEffect(() => {
+    if (basePicked || baseOptions.length === 0) return;
+    if (!baseOptions.some((o) => o.value === base)) {
+      const defRemote = info ? `origin/${info.defaultBranch}` : '';
+      const defLocal = info?.defaultBranch ?? '';
+      const fallback = baseOptions.find((o) => o.value === defRemote || o.value === defLocal) ?? baseOptions[0];
+      if (fallback) setBase(fallback.value);
+    }
+  }, [base, baseOptions, basePicked, info]);
 
   const allBranches = useMemo(() => [...new Set([...(initialBranch ? [initialBranch] : []), ...branches.local, ...branches.remote])].sort(), [branches, initialBranch]);
   const typed = branch.trim();
@@ -81,7 +143,7 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
   const assignee = pickedAssignee ?? guessed;
   const isGuess = pickedAssignee === null && guessed !== '';
   const assigneeLabel = `${agentOf(assignee).label}${isGuess ? '（推測）' : ''}`;
-  const ref = mode === 'existing'? (branches.remote.includes(branch) ? `origin/${branch}` : branch) : newBase;
+  const ref = mode === 'existing' ? (branches.remote.includes(branch) ? `origin/${branch}` : branch) : newBase;
   const nameOk = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name);
   const step1Ok = nameOk && (mode === 'new' ? !!newBase : !!branch);
   const newBranchNote = branches.local.includes(typed) ? '既存のローカルブランチ' : tracked ? `${newBase} を追跡` : `新規 / ${newBase}`;
@@ -100,6 +162,7 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
   const create = async () => {
     setBusy(true);
     setError('');
+    logAction('Worktree を作成', `name=${name}, mode=${mode}`);
     try {
       const created = await api.createWorktree(project, {
         name,
@@ -139,25 +202,70 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-5 py-4">
           {step === 1 && (
             <>
-              <Tabs value={mode} onValueChange={(v) => setMode(v as 'new' | 'existing')}>
-                <TabsList>
-                  <TabsTrigger value="new">新しいブランチ</TabsTrigger>
-                  <TabsTrigger value="existing" data-testid="wizard-existing">
-                    既存のブランチ
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Tabs
+                  value={mode}
+                  onValueChange={(v) => {
+                    const next = v as 'new' | 'existing';
+                    setMode(next);
+                    logAction('ウィザードのモード切替', next === 'new' ? '新しいブランチ' : '既存のブランチ');
+                  }}
+                >
+                  <TabsList>
+                    <TabsTrigger value="new">新しいブランチ</TabsTrigger>
+                    <TabsTrigger value="existing" data-testid="wizard-existing">
+                      既存のブランチ
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  {fetching && (
+                    <span className="flex items-center gap-1" data-testid="wizard-fetching">
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                      リモートを取得中…
+                    </span>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    disabled={fetching}
+                    onClick={() => {
+                      logAction('ウィザードでブランチを再取得', `project=${project}`);
+                      void refreshBranches(true);
+                    }}
+                    data-testid="wizard-refresh"
+                  >
+                    <RefreshCw className={cn('size-3.5', fetching && 'animate-spin')} />
+                    再取得
+                  </Button>
+                </div>
+              </div>
+              {branchError && (
+                <Alert variant="error" data-testid="wizard-branch-error">
+                  ブランチ一覧を取得できません: {branchError}
+                </Alert>
+              )}
+              {fetchError && (
+                <Alert data-testid="wizard-fetch-error">
+                  リモートからの取得に失敗しました（手元のブランチを表示しています）: {fetchError}
+                </Alert>
+              )}
               {mode === 'existing' ? (
                 <Label>
                   ブランチ
                   <NativeSelect value={branch} onChange={(e) => pickExisting(e.target.value)} data-testid="wizard-branch-select">
-                    <option value="">選択してください</option>
+                    <option value="">{loadingBranches && allBranches.length === 0 ? '読み込み中…' : '選択してください'}</option>
                     {allBranches.map((b) => (
                       <option key={b} value={b}>
                         {b}
                       </option>
                     ))}
                   </NativeSelect>
+                  {!loadingBranches && allBranches.length === 0 && (
+                    <span className="font-normal text-muted-foreground">表示できるブランチがありません。ログまたはリポジトリの状態を確認してください。</span>
+                  )}
                 </Label>
               ) : (
                 <div className="grid grid-cols-2 items-start gap-3">
@@ -169,16 +277,19 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
                     ベース
                     <NativeSelect
                       value={newBase}
-                      disabled={tracked}
+                      disabled={tracked || (loadingBranches && baseOptions.length === 0)}
                       onChange={(e) => {
                         setBase(e.target.value);
                         setBasePicked(true);
                       }}
                       data-testid="wizard-base"
                     >
-                      {branches.remote.map((b) => (
-                        <option key={b} value={`origin/${b}`}>
-                          origin/{b}
+                      {baseOptions.length === 0 && (
+                        <option value="">{loadingBranches ? '読み込み中…' : '選択できるベースがありません'}</option>
+                      )}
+                      {baseOptions.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
                         </option>
                       ))}
                     </NativeSelect>

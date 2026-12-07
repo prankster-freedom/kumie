@@ -1,5 +1,5 @@
-import { ArrowLeft, GitBranch, Plus, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, GitBranch, LoaderCircle, Plus, RefreshCw, ScrollText } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, type BranchWork, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
 import { BoardPanel } from './BoardPanel';
 import { BranchSection } from './BranchList';
@@ -11,11 +11,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input, NativeSelect } from './components/ui/input';
 import { Inspector, type Tab } from './Inspector';
 import { cn } from './lib/utils';
+import { getLogsSnapshot, logAction, subscribeLogs } from './log';
+import { LogDialog } from './LogDialog';
 import { Wizard } from './Wizard';
 import { AgentBadge, Markdown, StatusDot, UsageBadge, agentOf, timeAgo } from './util';
 
 // ダッシュボード（FR-050）。上部・リモートとローカルの作業環境・2 つのホワイトボード・詳細の引き出し。
-// 配置と装飾は doc/0.DTP/features/dashboard-layout.md（DTP-UI-*）による。
+// 配置と装飾は doc/0.DTP/features/dashboard-layout.md（DTP-UI-001〜）による。
 
 type Filter = 'all' | 'human' | 'claude-code' | 'antigravity' | 'copilot' | 'remote';
 const FILTERS: [Filter, string][] = [
@@ -45,6 +47,7 @@ export function App() {
   const [wizard, setWizard] = useState<{ branch?: string } | null>(null);
   const [remoteBoardHasFiles, setRemoteBoardHasFiles] = useState(false);
   const [localBoardHasFiles, setLocalBoardHasFiles] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [loadError, setLoadError] = useState('');
 
@@ -66,25 +69,29 @@ export function App() {
     );
   }, []);
 
-  const reload = useCallback(async () => {
-    if (project === null) return;
-    try {
-      const [w, b, u] = await Promise.all([api.worktrees(project), api.branchList(project), api.usage(project)]);
-      setWorktrees(w);
-      setBranches(b);
-      setUsage(u);
-      setLoadError('');
-    } catch (e) {
-      setLoadError((e as Error).message);
-    }
-  }, [project]);
+  const reload = useCallback(
+    async (polling = false) => {
+      if (project === null) return;
+      try {
+        const opts = polling ? { polling: true } : undefined;
+        const [w, b, u] = await Promise.all([api.worktrees(project, opts), api.branchList(project, opts), api.usage(project, opts)]);
+        setWorktrees(w);
+        setBranches(b);
+        setUsage(u);
+        setLoadError('');
+      } catch (e) {
+        setLoadError((e as Error).message);
+      }
+    },
+    [project],
+  );
 
   useEffect(() => {
     if (project === null) return;
     setInfo(null);
     api.info(project).then(setInfo, () => undefined);
-    reload();
-    const t = window.setInterval(reload, POLL_MS);
+    void reload(false);
+    const t = window.setInterval(() => void reload(true), POLL_MS);
     return () => window.clearInterval(t);
   }, [project, reload]);
 
@@ -129,6 +136,7 @@ export function App() {
   };
   const fetchRemote = async () => {
     if (project === null) return;
+    logAction('Fetch を実行', `project=${project}`);
     try {
       await api.fetch(project);
       toast('フェッチしました');
@@ -146,6 +154,7 @@ export function App() {
         info={info}
         version={version}
         setProject={(id) => {
+          logAction('プロジェクトを切り替え', `project=${id}`);
           setProject(id);
           setSelected(null);
           setInspectorOpen(false);
@@ -154,6 +163,7 @@ export function App() {
         setProjects={setProjects}
         filter={filter}
         setFilter={setFilter}
+        onOpenLog={() => setLogOpen(true)}
         toast={toast}
       />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/30">
@@ -187,7 +197,14 @@ export function App() {
               <div className="col-start-2 row-start-2" data-art="band" />
               <section className="relative z-[1] col-start-2 row-start-3 flex min-w-0 flex-col rounded-xl border bg-transparent p-3.5" data-art="local" data-testid="local-envs">
                 <EnvHeading title="ローカルの作業環境" sub="この PC の Worktree">
-                  <Button size="sm" onClick={() => setWizard({})} data-testid="new-worktree">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      logAction('New Worktree を開く', `project=${project}`);
+                      setWizard({});
+                    }}
+                    data-testid="new-worktree"
+                  >
                     <Plus />
                     New Worktree
                   </Button>
@@ -260,6 +277,7 @@ export function App() {
           }}
         />
       )}
+      <LogDialog open={logOpen} onOpenChange={setLogOpen} toast={toast} />
       {toastMsg && (
         <div className="fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-md border bg-primary px-4 py-2 text-sm text-primary-foreground shadow-lg" role="status" data-testid="toast">
           {toastMsg}
@@ -417,12 +435,16 @@ function TopBar(props: {
   setProjects: (p: ProjectEntry[]) => void;
   filter: Filter;
   setFilter: (f: Filter) => void;
+  onOpenLog: () => void;
   toast: (m: string) => void;
 }) {
   const [adding, setAdding] = useState(false);
   const [dir, setDir] = useState('');
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
+  const logs = useSyncExternalStore(subscribeLogs, getLogsSnapshot, getLogsSnapshot);
+  const errorCount = useMemo(() => logs.filter((e) => e.status === 'error').length, [logs]);
+  const pendingCount = useMemo(() => logs.filter((e) => e.status === 'pending' && !e.polling).length, [logs]);
   const add = async () => {
     setBusy(true);
     try {
@@ -483,9 +505,26 @@ function TopBar(props: {
           </button>
         ))}
       </div>
-      <p className="ml-auto font-mono text-[11px] text-muted-foreground" data-testid="app-version">
-        Kumie {props.version}
-      </p>
+      <div className="ml-auto flex items-center gap-3">
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn('h-7 gap-1.5 px-2.5 text-xs', errorCount > 0 && 'border-destructive/50 text-destructive hover:text-destructive')}
+          onClick={props.onOpenLog}
+          data-testid="open-log"
+        >
+          {pendingCount > 0 ? <LoaderCircle className="size-3.5 animate-spin" /> : <ScrollText className="size-3.5" />}
+          ログ
+          {errorCount > 0 && (
+            <span className="rounded-full bg-destructive px-1.5 py-0.2 font-mono text-[10px] leading-tight text-destructive-foreground" data-testid="log-error-count">
+              {errorCount}
+            </span>
+          )}
+        </Button>
+        <p className="font-mono text-[11px] text-muted-foreground" data-testid="app-version">
+          Kumie {props.version}
+        </p>
+      </div>
       <Dialog open={adding} onOpenChange={(open) => !busy && setAdding(open)}>
         <DialogContent className="max-w-md" aria-describedby={undefined}>
           <DialogHeader>

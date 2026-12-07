@@ -167,6 +167,8 @@ export interface AppInfo {
 
 // ---- 呼び出し ----
 
+import { finishIpcLog, startIpcLog } from './log';
+
 /** コアが返した失敗（`{code, message, details}`） */
 export class IpcError extends Error {
   constructor(
@@ -209,17 +211,34 @@ function host(): VsCodeApi {
   return vscodeApi;
 }
 
-function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+function call<T>(cmd: string, args: Record<string, unknown> = {}, opts: { polling?: boolean } = {}): Promise<T> {
+  const logId = startIpcLog(cmd, args, opts.polling);
+  const startedAt = Date.now();
   return new Promise<T>((resolve, reject) => {
     let api: VsCodeApi;
     try {
       api = host();
     } catch (e) {
+      const err = e instanceof IpcError ? e : new IpcError('IPC_FAILED', e instanceof Error ? e.message : String(e));
+      finishIpcLog(logId, { ok: false, code: err.code, message: err.message, details: err.details }, Date.now() - startedAt);
       reject(e);
       return;
     }
     const id = nextId++;
-    pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    pending.set(id, {
+      resolve: (v: unknown) => {
+        finishIpcLog(logId, { ok: true, value: v }, Date.now() - startedAt);
+        resolve(v as T);
+      },
+      reject: (e: unknown) => {
+        if (e instanceof IpcError) {
+          finishIpcLog(logId, { ok: false, code: e.code, message: e.message, details: e.details }, Date.now() - startedAt);
+        } else {
+          finishIpcLog(logId, { ok: false, message: e instanceof Error ? e.message : String(e) }, Date.now() - startedAt);
+        }
+        reject(e);
+      },
+    });
     api.postMessage({ id, cmd, args });
   });
 }
@@ -239,18 +258,18 @@ export const api = {
   initProject: (dir: string, url: string) => call<ProjectEntry[]>('projects.init', { dir, url }),
   info: (project: number) => call<ProjectInfo>('project.info', { project }),
   fetch: (project: number) => call<{ ok: boolean }>('fetch', { project }),
-  worktrees: (project: number) => call<WorktreeInfo[]>('worktrees.list', { project }),
+  worktrees: (project: number, opts?: { polling?: boolean }) => call<WorktreeInfo[]>('worktrees.list', { project }, opts),
   createWorktree: (project: number, w: NewWorktree) => call<WorktreeInfo & { usageWarning?: string }>('worktrees.add', { project, ...w }),
   removeWorktree: (project: number, name: string, force: boolean) =>
     call<{ removed: string; usageWarning?: string }>('worktrees.remove', { project, name, force }),
   openWorktree: (project: number, name: string, app: OpenApp) => call<{ app: OpenApp }>('worktrees.open', { project, name, app }),
   /** ダッシュボードを動かしているエディタで開く（`newWindow` が false なら同じウィンドウ） */
   openWorktreeInHost: (project: number, name: string, newWindow: boolean) => call<{ app: OpenApp }>('worktrees.open', { project, name, newWindow }),
-  branchList: (project: number) => call<BranchWork[]>('branches.list', { project }),
+  branchList: (project: number, opts?: { polling?: boolean }) => call<BranchWork[]>('branches.list', { project }, opts),
   pull: (project: number, branch: string) => call<PullResult>('branches.pull', { project, branch }),
   deleteBranch: (project: number, branch: string, opts: { local: boolean; remote: boolean; force: boolean }) =>
     call<{ deleted: string }>('branches.delete', { project, branch, ...opts }),
-  usage: (project: number) => call<UsageList>('usage.list', { project }),
+  usage: (project: number, opts?: { polling?: boolean }) => call<UsageList>('usage.list', { project }, opts),
   useBranch: (project: number, branch: string) => call<UsageList>('usage.use', { project, branch }),
   releaseBranch: (project: number, branch: string) => call<UsageList>('usage.release', { project, branch }),
   assign: (project: number, name: string, meta: WorktreeMeta) => call<WorktreeInfo>('worktrees.assign', { project, name, meta }),

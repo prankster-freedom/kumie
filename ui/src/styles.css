@@ -6,6 +6,7 @@
  * 文字色は白地でコントラスト比 4.5 以上になる値を選ぶ（TC-UI-001）。
  */
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #0f172a;
   --card: #ffffff;

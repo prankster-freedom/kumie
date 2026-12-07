@@ -3,11 +3,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ErrorCode, KumieError } from "./error.ts";
-import { type GitOutput, git, gitAllow, gitOut } from "./git.ts";
+import { type GitIo, type GitOutput, git, gitAllow, gitOut } from "./git.ts";
 import { DEFAULT_TIMEOUT_MS, withLock } from "./lock.ts";
 import type { Registry } from "./registry.ts";
 import { BARE_DIR, BOARD_DIR, type Branches, CONTEXT_FILE, META_DIR, WORKTREES_DIR } from "./types.ts";
 import { exists, isDir, lines, realPath } from "./util.ts";
+
+/** ネットワークを伴う fetch の既定タイムアウト（ミリ秒）。ハングでワーカーが止まらないようにする */
+const FETCH_TIMEOUT_MS = 30_000;
 
 export class Project {
   readonly root: string;
@@ -29,12 +32,12 @@ export class Project {
   }
 
   /** ベアリポジトリで git を実行する */
-  git(args: string[]): GitOutput {
-    return git(args, this.bare);
+  git(args: string[], io?: GitIo): GitOutput {
+    return git(args, this.bare, io);
   }
 
-  gitAllow(args: string[]): GitOutput {
-    return gitAllow(args, this.bare);
+  gitAllow(args: string[], io?: GitIo): GitOutput {
+    return gitAllow(args, this.bare, io);
   }
 
   gitOut(args: string[]): string {
@@ -60,7 +63,7 @@ export class Project {
 
   /** FR-003 */
   fetch(): void {
-    this.repoLock(() => this.git(["fetch", "--prune", "origin"]));
+    this.repoLock(() => this.git(["fetch", "--prune", "origin"], { timeoutMs: FETCH_TIMEOUT_MS }));
   }
 
   remoteUrl(): string | undefined {

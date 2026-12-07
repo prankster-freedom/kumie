@@ -12,10 +12,11 @@ export interface GitOutput {
   stderr: string;
 }
 
-/** git に渡す標準入力と追加の環境変数 */
+/** git に渡す標準入力と追加の環境変数・タイムアウト */
 export interface GitIo {
   input?: string | Buffer;
   env?: Record<string, string>;
+  timeoutMs?: number;
 }
 
 /** 子プロセスの環境変数（ELECTRON_RUN_AS_NODE などの実行環境の指定は引き継がない） */
@@ -31,11 +32,21 @@ function spawnGit(args: string[], cwd: string, io: GitIo): GitOutput {
     cwd,
     env: childEnv({ GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...io.env }),
     input: io.input,
+    timeout: io.timeoutMs,
     // コンソールのツールなので、アプリから呼ぶたびに窓を開かない（ARC-019）
     windowsHide: true,
     maxBuffer: 1024 * 1024 * 1024,
   });
   if (r.error) {
+    const code = (r.error as NodeJS.ErrnoException).code;
+    if (code === "ETIMEDOUT") {
+      const sec = Math.max(1, Math.round((io.timeoutMs ?? 0) / 1000));
+      throw new KumieError(
+        ErrorCode.GitFailed,
+        `git ${args[0] ?? ""} がタイムアウトしました（${sec} 秒）。ネットワーク接続や認証設定を確認してください`,
+        { args, timeoutMs: io.timeoutMs },
+      );
+    }
     throw new KumieError(ErrorCode.GitFailed, `git を起動できません: ${r.error.message}`);
   }
   return {
