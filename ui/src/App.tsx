@@ -51,6 +51,10 @@ export function App() {
   const [logOpen, setLogOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
+  const [loadedProject, setLoadedProject] = useState<number | null>(null);
+  const projectRef = useRef(project);
+  projectRef.current = project;
 
   const toast = useCallback((m: string) => {
     setToastMsg(m);
@@ -59,36 +63,42 @@ export function App() {
 
   // 起動時: 版の表記と、開くプロジェクト（`kumie ui` の指定 → 登録済みの先頭）を決める（FR-053）
   useEffect(() => {
-    Promise.all([api.appInfo(), api.projects()]).then(
-      ([app, list]) => {
-        setVersion(app.version);
-        setProjects(list);
-        const initial = list.find((p) => p.id === app.initialProject && p.exists) ?? list.find((p) => p.exists);
-        setProject((p) => p ?? initial?.id ?? null);
-      },
-      (e: Error) => setLoadError(e.message),
-    );
+    Promise.all([api.appInfo(), api.projects()])
+      .then(
+        ([app, list]) => {
+          setVersion(app.version);
+          setProjects(list);
+          const initial = list.find((p) => p.id === app.initialProject && p.exists) ?? list.find((p) => p.exists);
+          setProject((p) => p ?? initial?.id ?? null);
+        },
+        (e: Error) => setLoadError(e.message),
+      )
+      .finally(() => setProjectsLoaded(true));
   }, []);
 
   const reloadingRef = useRef(false);
 
   const reload = useCallback(
     async (polling = false) => {
-      if (project === null) return;
+      const target = project;
+      if (target === null) return;
       // 前回の更新がまだ終わっていないときは定期ポーリングを積み上げない
       if (polling && reloadingRef.current) return;
       reloadingRef.current = true;
       try {
         const opts = polling ? { polling: true } : undefined;
-        const [w, b, u] = await Promise.all([api.worktrees(project, opts), api.branchList(project, opts), api.usage(project, opts)]);
+        const [w, b, u] = await Promise.all([api.worktrees(target, opts), api.branchList(target, opts), api.usage(target, opts)]);
+        if (projectRef.current !== target) return;
         setWorktrees(w);
         setBranches(b);
         setUsage(u);
         setLoadError('');
       } catch (e) {
+        if (projectRef.current !== target) return;
         setLoadError((e as Error).message);
       } finally {
         reloadingRef.current = false;
+        if (projectRef.current === target) setLoadedProject(target);
       }
     },
     [project],
@@ -97,6 +107,10 @@ export function App() {
   useEffect(() => {
     if (project === null) return;
     setInfo(null);
+    setWorktrees([]);
+    setBranches([]);
+    setUsage(null);
+    setLoadError('');
     api.info(project).then(setInfo, () => undefined);
     void reload(false);
     const t = window.setInterval(() => void reload(true), POLL_MS);
@@ -121,6 +135,7 @@ export function App() {
     }
   };
 
+  const loadingProject = project !== null && loadedProject !== project;
   const shown = worktrees.filter((w) => (filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter));
   const shownBranches = branches.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
   const current = worktrees.find((w) => w.name === selected) ?? null;
@@ -177,7 +192,14 @@ export function App() {
       />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/30">
         {project === null ? (
-          <EmptyState error={loadError} />
+          projectsLoaded ? (
+            <EmptyState error={loadError} />
+          ) : (
+            <div className="m-auto flex items-center gap-2 p-8 text-sm text-muted-foreground">
+              <LoaderCircle className="size-4 animate-spin" />
+              読み込み中…
+            </div>
+          )
         ) : view === 'orphans' ? (
           <OrphanView project={project} onBack={() => setView('worktrees')} />
         ) : (
@@ -197,7 +219,9 @@ export function App() {
                     Fetch
                   </Button>
                 </EnvHeading>
-                {shownBranches.length > 0 ? (
+                {loadingProject ? (
+                  <LoadingPlaceholder />
+                ) : shownBranches.length > 0 ? (
                   <BranchSection project={project} branches={shownBranches} defaultBranch={info?.defaultBranch} me={me} onChanged={reload} onCreateWorktree={(branch) => setWizard({ branch })} toast={toast} />
                 ) : (
                   <Placeholder>表示するブランチはありません。</Placeholder>
@@ -223,24 +247,30 @@ export function App() {
                     {loadError}
                   </Alert>
                 )}
-                <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="worktree-list">
-                  {shown.map((w) => (
-                    <div key={w.path} className="relative z-[2] flex min-w-0 flex-col" data-art-card="local" data-art-key={w.name}>
-                      <WorktreeCard
-                        wt={w}
-                        active={w.name === selected}
-                        onClick={() => {
-                          setSelected(w.name);
-                          setInspectorOpen(true);
-                        }}
-                        onOpen={(newWindow) => openInHost(w.name, newWindow)}
-                        usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
-                      />
-                      {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
+                {loadingProject ? (
+                  <LoadingPlaceholder />
+                ) : (
+                  <>
+                    <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="worktree-list">
+                      {shown.map((w) => (
+                        <div key={w.path} className="relative z-[2] flex min-w-0 flex-col" data-art-card="local" data-art-key={w.name}>
+                          <WorktreeCard
+                            wt={w}
+                            active={w.name === selected}
+                            onClick={() => {
+                              setSelected(w.name);
+                              setInspectorOpen(true);
+                            }}
+                            onOpen={(newWindow) => openInHost(w.name, newWindow)}
+                            usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
+                          />
+                          {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                {shown.length === 0 && <Placeholder>表示する Worktree はありません。「New Worktree」で作成します。</Placeholder>}
+                    {shown.length === 0 && <Placeholder>表示する Worktree はありません。「New Worktree」で作成します。</Placeholder>}
+                  </>
+                )}
                 {usage?.warnings?.map((w) => (
                   <Alert key={w} className="relative z-[2] mt-3">
                     {w}
@@ -430,6 +460,15 @@ function EnvHeading({ title, sub, children }: { title: string; sub: string; chil
 
 function Placeholder({ children }: { children: ReactNode }) {
   return <p className="relative z-[2] self-start rounded bg-background px-1 text-sm text-muted-foreground">{children}</p>;
+}
+
+function LoadingPlaceholder() {
+  return (
+    <p className="relative z-[2] flex items-center gap-1.5 self-start rounded bg-background px-1 text-sm text-muted-foreground">
+      <LoaderCircle className="size-3.5 animate-spin" />
+      読み込み中…
+    </p>
+  );
 }
 
 const ADD_PROJECT = '__add';

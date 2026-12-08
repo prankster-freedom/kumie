@@ -554,6 +554,40 @@ describe('UI（E2E）', () => {
     await page.getByTestId('wizard').waitFor({ state: 'detached' });
   });
 
+  test('初期読み込み中は「表示する〜はありません」ではなく「読み込み中…」を表示する', async () => {
+    const p2 = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    p2.setDefaultTimeout(T);
+    p2.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    p2.on('pageerror', (e) => errors.push(String(e)));
+    await p2.addInitScript(VSCODE_SHIM);
+    let releaseData!: () => void;
+    const gate = new Promise<void>((r) => {
+      releaseData = r;
+    });
+    await p2.route('**/ipc', async (route) => {
+      const body = route.request().postDataJSON() as { cmd?: string } | null;
+      if (body?.cmd === 'worktrees.list' || body?.cmd === 'branches.list') {
+        await gate;
+      }
+      await route.continue();
+    });
+    try {
+      await p2.goto(f.url);
+      const remote = p2.getByTestId('remote-envs');
+      const local = p2.getByTestId('local-envs');
+      await remote.getByText('読み込み中…').waitFor();
+      await local.getByText('読み込み中…').waitFor();
+      assert.equal(await remote.getByText('表示するブランチはありません').count(), 0);
+      assert.equal(await local.getByText('表示する Worktree はありません').count(), 0);
+      releaseData();
+      await remote.getByText('読み込み中…').waitFor({ state: 'detached' });
+      await local.getByText('読み込み中…').waitFor({ state: 'detached' });
+    } finally {
+      releaseData();
+      await p2.close();
+    }
+  });
+
   test('TC-UI-008 画面の操作中にコンソールエラーがない', () => {
     assert.deepEqual(errors, []);
   });
