@@ -295,14 +295,22 @@ describe('UI（E2E）', () => {
 
   test('TC-UI-017 リモートの作業環境のブランチ（既定ブランチ含む）と Orphan ブランチを表示する', async () => {
     const remote = page.getByTestId('remote-envs');
-    await remote.getByTestId('branch-row').first().waitFor();
-    const branches = async () => (await remote.getByTestId('branch-name').allTextContents()).sort();
+    const select = remote.getByTestId('branch-select');
+    await select.waitFor();
+    const branches = async () => (await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).sort();
+    const selectBranch = async (name: string) => {
+      await select.selectOption(name);
+      await remote.getByTestId('branch-name').filter({ hasText: name }).waitFor();
+    };
     // 接頭辞のないブランチや既定ブランチも出る。Orphan は出ない
     assert.deepEqual(await branches(), ['claude/fix-login', 'copilot/add-tests', 'feature/plain', 'main']);
-    const row = (name: string) => remote.getByTestId('branch-row').filter({ hasText: name });
-    assert.equal(await row('main').getByTestId('delete-main').count(), 0, '既定ブランチには削除ボタンを出さない');
-    assert.match((await row('claude/fix-login').textContent()) ?? '', /推測.*Claude Code/);
-    assert.equal(await row('feature/plain').getByTestId('agent-badge').count(), 0, '推測がなければ何も付けない');
+    const row = remote.getByTestId('branch-row');
+    await selectBranch('main');
+    assert.equal(await row.getByTestId('delete-main').count(), 0, '既定ブランチには削除ボタンを出さない');
+    await selectBranch('claude/fix-login');
+    assert.match((await row.textContent()) ?? '', /推測.*Claude Code/);
+    await selectBranch('feature/plain');
+    assert.equal(await row.getByTestId('agent-badge').count(), 0, '推測がなければ何も付けない');
     await page.getByTestId('filter-copilot').click();
     assert.deepEqual(await branches(), ['copilot/add-tests']);
     await page.getByTestId('filter-human').click();
@@ -331,12 +339,19 @@ describe('UI（E2E）', () => {
     assert.deepEqual((usage.branches['feat/ui'] ?? []).map((r) => [r.user, r.host, r.worktree]), [['Kumie Test', 'PC-E2E', 'wt-ui']]);
     await page.getByTestId('inspector-close').click();
     await page.getByTestId('inspector').waitFor({ state: 'detached' });
-    // 別の使用者の記録は、リモートの作業環境のカードに「使用中」と出る
+    // 別の使用者の記録は、リモートの作業環境の欄に「使用中」と出る
     f.cliEnv({ GIT_AUTHOR_NAME: 'Other' }, f.root, 'use', 'feature/plain');
     const section = page.getByTestId('remote-envs');
-    const row = (name: string) => section.getByTestId('branch-row').filter({ hasText: name });
-    await row('feature/plain').getByTestId('usage-badge').filter({ hasText: '使用中: Other@PC-E2E' }).waitFor();
-    assert.match((await row('copilot/add-tests').getByTestId('usage-badge').textContent()) ?? '', /空き/);
+    const select = section.getByTestId('branch-select');
+    const row = section.getByTestId('branch-row');
+    const selectBranch = async (name: string) => {
+      await select.selectOption(name);
+      await section.getByTestId('branch-name').filter({ hasText: name }).waitFor();
+    };
+    await selectBranch('feature/plain');
+    await row.getByTestId('usage-badge').filter({ hasText: '使用中: Other@PC-E2E' }).waitFor();
+    await selectBranch('copilot/add-tests');
+    assert.match((await row.getByTestId('usage-badge').textContent()) ?? '', /空き/);
     // Pull: ローカルが遅れているブランチに出て、早送りで取り込む
     const bare = join(f.root, '.bare');
     f.git(bare, 'branch', 'feature/plain', 'refs/remotes/origin/feature/plain');
@@ -346,12 +361,13 @@ describe('UI（E2E）', () => {
     f.git(f.src, 'commit', '-qm', 'more on plain');
     f.git(f.src, 'switch', '-q', 'main');
     await page.getByRole('button', { name: 'Fetch' }).click();
-    await row('feature/plain').getByTestId('ahead-behind').filter({ hasText: '↑0 ↓1' }).waitFor();
-    assert.match((await row('feature/plain').textContent()) ?? '', /ローカル.*リモート/);
+    await selectBranch('feature/plain');
+    await row.getByTestId('ahead-behind').filter({ hasText: '↑0 ↓1' }).waitFor();
+    assert.match((await row.textContent()) ?? '', /ローカル.*リモート/);
     await page.screenshot({ path: join(SHOTS, '08-branches.png') });
     await page.getByTestId('pull-feature/plain').click();
     await page.getByTestId('toast').filter({ hasText: '取り込みました: feature/plain' }).waitFor();
-    await row('feature/plain').getByTestId('ahead-behind').filter({ hasText: '↑0 ↓0' }).waitFor();
+    await row.getByTestId('ahead-behind').filter({ hasText: '↑0 ↓0' }).waitFor();
     // 削除: 他の人の記録があれば知らせ、承認したときだけ強制する。リモートは残す
     await page.getByTestId('delete-feature/plain').click();
     const dialog = page.getByTestId('delete-branch-dialog');
@@ -363,12 +379,12 @@ describe('UI（E2E）', () => {
     await page.getByTestId('delete-branch-ok').filter({ hasText: 'それでも削除する' }).click();
     await dialog.waitFor({ state: 'detached' });
     await page.waitForFunction(() => {
-      const r = [...document.querySelectorAll('[data-testid="branch-row"]')].find((e) => e.textContent?.includes('feature/plain'));
-      return !!r && !r.textContent?.includes('ローカル');
+      const r = document.querySelector('[data-testid="branch-row"]');
+      return !!r && r.textContent?.includes('feature/plain') && !r.textContent?.includes('ローカル');
     });
     assert.match(f.cli(f.root, 'branch', 'list'), /feature\/plain\s+remote/);
-    // ブランチカードを選択すると「Worktree 作成」ボタンが出て、ウィザードを既存ブランチ選択済みで開ける（Issue #34）
-    await row('copilot/add-tests').click();
+    // ブランチを選択すると「Worktree 作成」ボタンでウィザードを既存ブランチ選択済みで開ける（Issue #34）
+    await selectBranch('copilot/add-tests');
     const createBtn = page.getByTestId('create-wt-copilot/add-tests');
     await createBtn.waitFor();
     await createBtn.click();

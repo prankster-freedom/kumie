@@ -639,11 +639,13 @@ function TopBar(props: {
           data-testid="project-select"
         >
           {props.project === null && <option value="">プロジェクトを選択</option>}
-          {props.projects.map((p) => (
-            <option key={p.id} value={p.id} disabled={!p.exists} title={p.root}>
-              {p.name}
-            </option>
-          ))}
+          {props.projects
+            .filter((p) => p.exists || p.id === props.project)
+            .map((p) => (
+              <option key={p.id} value={p.id} disabled={!p.exists} title={p.root}>
+                {p.name}
+              </option>
+            ))}
           <option value={ADD_PROJECT}>＋ リポジトリを追加…</option>
         </NativeSelect>
         <span className="hidden max-w-72 truncate font-mono text-xs text-muted-foreground xl:inline" data-testid="project-root">

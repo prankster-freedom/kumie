@@ -6,6 +6,7 @@ import { Button } from './components/ui/button';
 import { Card } from './components/ui/card';
 import { Checkbox } from './components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
+import { NativeSelect } from './components/ui/input';
 import { cn } from './lib/utils';
 import { AgentBadge, UsageBadge, splitUsage, timeAgo, type UsageMe } from './util';
 
@@ -78,76 +79,88 @@ export function BranchSection({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<BranchWork | null>(null);
+  const current = branches.find((b) => b.branch === selected) ?? branches[0] ?? null;
+  if (!current) return null;
   return (
     <>
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="branch-list">
-        {branches.map((b) => {
-          const isSelected = selected === b.branch;
-          return (
-            <Card
-              key={b.branch}
-              className={cn('relative z-[2] flex min-w-0 cursor-pointer flex-col gap-2 p-3.5 text-sm transition-shadow hover:border-primary/40', isSelected && 'border-primary ring-2 ring-primary/30')}
-              data-testid="branch-row"
-              data-selected={isSelected ? 'true' : undefined}
-              data-art-card="remote"
-              data-art-key={b.branch}
-              onClick={() => setSelected((cur) => (cur === b.branch ? null : b.branch))}
+      <div className="flex flex-col gap-2.5" data-testid="branch-list">
+        <div className="flex items-center gap-2">
+          <NativeSelect
+            aria-label="リモートのブランチを選択"
+            className="h-8 min-w-0 flex-1 font-mono text-xs"
+            value={current.branch}
+            onChange={(e) => setSelected(e.target.value)}
+            data-testid="branch-select"
+          >
+            {branches.map((b) => {
+              const where = b.local && b.remote ? 'ローカル・リモート' : b.local ? 'ローカル' : 'リモート';
+              const ab = b.ahead !== null && b.behind !== null ? ` · ↑${b.ahead} ↓${b.behind}` : '';
+              return (
+                <option key={b.branch} value={b.branch}>
+                  {b.branch}（{where}
+                  {ab}）
+                </option>
+              );
+            })}
+          </NativeSelect>
+          <span className="shrink-0 text-xs text-muted-foreground" data-testid="branch-count">
+            {branches.length} 件
+          </span>
+        </div>
+        <Card
+          key={current.branch}
+          className="relative z-[2] flex min-w-0 flex-col gap-2 p-3 text-sm"
+          data-testid="branch-row"
+          data-art-card="remote"
+          data-art-key={current.branch}
+        >
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1 truncate font-mono text-sm font-semibold" data-testid="branch-name">
+              <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+              {current.branch}
+            </div>
+            <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(current.lastCommitAt)}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {current.local && <Badge className="text-[11px] font-normal">ローカル</Badge>}
+            {current.remote && <Badge className="text-[11px] font-normal">リモート</Badge>}
+            <AheadBehind ahead={current.ahead} behind={current.behind} />
+            {current.agent && (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                推測
+                <AgentBadge id={current.agent} />
+              </span>
+            )}
+            <UsageBadge records={current.usage} me={me} local={false} />
+          </div>
+          {current.subject && <p className="line-clamp-1 text-xs text-muted-foreground">{current.subject}</p>}
+          <div className="flex items-center justify-end gap-1.5 border-t pt-2">
+            <Button
+              size="sm"
+              className="mr-auto h-7 shrink-0 text-xs"
+              data-testid={`create-wt-${current.branch}`}
+              onClick={() => onCreateWorktree(current.branch)}
             >
-              <div className="flex min-w-0 items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-1 truncate font-mono text-sm font-semibold" data-testid="branch-name">
-                  <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
-                  {b.branch}
-                </div>
-                <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(b.lastCommitAt)}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {b.local && <Badge className="text-[11px] font-normal">ローカル</Badge>}
-                {b.remote && <Badge className="text-[11px] font-normal">リモート</Badge>}
-                <AheadBehind ahead={b.ahead} behind={b.behind} />
-                {b.agent && (
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    推測
-                    <AgentBadge id={b.agent} />
-                  </span>
-                )}
-              </div>
-              <UsageBadge records={b.usage} me={me} local={false} />
-              {b.subject && <p className="line-clamp-1 text-xs text-muted-foreground">{b.subject}</p>}
-              <div className="mt-auto flex items-center justify-end gap-1.5 border-t pt-2">
-                {isSelected && (
-                  <Button
-                    size="sm"
-                    className="mr-auto h-7 shrink-0 text-xs"
-                    data-testid={`create-wt-${b.branch}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onCreateWorktree(b.branch);
-                    }}
-                  >
-                    <Plus />
-                    Worktree 作成
-                  </Button>
-                )}
-                {b.local && b.remote && canPull(b.ahead, b.behind) && <PullButton project={project} branch={b.branch} onDone={onChanged} toast={toast} />}
-                {b.branch !== defaultBranch && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-7 shrink-0 text-destructive hover:text-destructive"
-                    aria-label={`${b.branch} を削除`}
-                    data-testid={`delete-${b.branch}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleting(b);
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
-                )}
-              </div>
-            </Card>
-          );
-        })}
+              <Plus />
+              Worktree 作成
+            </Button>
+            {current.local && current.remote && canPull(current.ahead, current.behind) && (
+              <PullButton project={project} branch={current.branch} onDone={onChanged} toast={toast} />
+            )}
+            {current.branch !== defaultBranch && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7 shrink-0 text-destructive hover:text-destructive"
+                aria-label={`${current.branch} を削除`}
+                data-testid={`delete-${current.branch}`}
+                onClick={() => setDeleting(current)}
+              >
+                <Trash2 />
+              </Button>
+            )}
+          </div>
+        </Card>
       </div>
       {deleting && (
         <DeleteBranchDialog
