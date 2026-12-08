@@ -566,7 +566,7 @@ describe('UI（E2E）', () => {
     });
     await p2.route('**/ipc', async (route) => {
       const body = route.request().postDataJSON() as { cmd?: string } | null;
-      if (body?.cmd === 'worktrees.list' || body?.cmd === 'branches.list') {
+      if (body?.cmd === 'dashboard.cache' || body?.cmd === 'dashboard.fast' || body?.cmd === 'worktrees.list' || body?.cmd === 'branches.list') {
         await gate;
       }
       await route.continue();

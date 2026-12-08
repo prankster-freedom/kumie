@@ -54,6 +54,8 @@ export function App() {
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [loadedWorktreesProject, setLoadedWorktreesProject] = useState<number | null>(null);
   const [loadedRemoteProject, setLoadedRemoteProject] = useState<number | null>(null);
+  const [fastReadyProject, setFastReadyProject] = useState<number | null>(null);
+  const [detailLoadedProject, setDetailLoadedProject] = useState<number | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
 
@@ -100,11 +102,10 @@ export function App() {
             if (projectRef.current === target) setLoadedWorktreesProject(target);
           },
         );
-        const remoteTask = Promise.all([api.branchList(target, opts), api.usage(target, opts)]).then(
-          ([b, u]) => {
+        const branchTask = api.branchList(target, opts).then(
+          (b) => {
             if (projectRef.current !== target) return;
             setBranches(b);
-            setUsage(u);
             setLoadedRemoteProject(target);
           },
           (e: Error) => {
@@ -112,8 +113,18 @@ export function App() {
             if (projectRef.current === target) setLoadedRemoteProject(target);
           },
         );
-        await Promise.all([wtTask, remoteTask]);
+        const usageTask = api.usage(target, opts).then(
+          (u) => {
+            if (projectRef.current !== target) return;
+            setUsage(u);
+          },
+          (e: Error) => {
+            err ??= e;
+          },
+        );
+        await Promise.all([wtTask, branchTask, usageTask]);
         if (projectRef.current !== target) return;
+        setDetailLoadedProject(target);
         setLoadError(err ? (err as Error).message : '');
       } finally {
         reloadingRef.current = false;
@@ -124,15 +135,70 @@ export function App() {
 
   useEffect(() => {
     if (project === null) return;
+    const target = project;
+    let cancelled = false;
+    let fastDone = false;
+    let detailDone = false;
     setInfo(null);
     setWorktrees([]);
     setBranches([]);
     setUsage(null);
     setLoadError('');
-    api.info(project).then(setInfo, () => undefined);
-    void reload(false);
-    const t = window.setInterval(() => void reload(true), POLL_MS);
-    return () => window.clearInterval(t);
+
+    // Stage 0: 前回スナップショットキャッシュ（git 呼び出し 0 回で即座に表示）
+    void api.dashboardCache(target).then(
+      (cached) => {
+        if (cancelled || projectRef.current !== target || !cached || fastDone || detailDone) return;
+        if (cached.info) setInfo(cached.info);
+        if (cached.worktrees) {
+          setWorktrees(cached.worktrees);
+          setLoadedWorktreesProject(target);
+        }
+        if (cached.branches) {
+          setBranches(cached.branches);
+          setLoadedRemoteProject(target);
+        }
+        if (cached.usage) setUsage(cached.usage);
+      },
+      () => undefined,
+    );
+
+    // Stage 1: ローカル参照のみの超軽量骨格ロード → 完了後に Stage 2（詳細更新）を開始
+    void api
+      .dashboardFast(target)
+      .then(
+        (snap) => {
+          if (cancelled || projectRef.current !== target) return;
+          fastDone = true;
+          if (!detailDone) {
+            setInfo(snap.info);
+            setWorktrees(snap.worktrees);
+            setBranches(snap.branches);
+            if (snap.usage) setUsage((cur) => cur ?? snap.usage);
+            setLoadedWorktreesProject(target);
+            setLoadedRemoteProject(target);
+          }
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        if (cancelled || projectRef.current !== target) return;
+        setFastReadyProject(target);
+        api.info(target).then((i) => {
+          if (!cancelled && projectRef.current === target) setInfo(i);
+        }, () => undefined);
+        void reload(false).finally(() => {
+          detailDone = true;
+        });
+      });
+
+    const t = window.setInterval(() => {
+      if (fastDone) void reload(true);
+    }, POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(t);
+    };
   }, [project, reload]);
 
   // 一覧を取り直してから選択を移す。削除中の表示を、カードが消えるまで保つため
@@ -155,6 +221,8 @@ export function App() {
 
   const loadingLocal = project !== null && loadedWorktreesProject !== project;
   const loadingRemote = project !== null && loadedRemoteProject !== project;
+  const deferBoards = project !== null && fastReadyProject !== project;
+  const refreshingDetails = project !== null && !loadingLocal && !loadingRemote && detailLoadedProject !== project;
   const shown = worktrees.filter((w) => (filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter));
   const shownBranches = branches.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
   const current = worktrees.find((w) => w.name === selected) ?? null;
@@ -233,6 +301,12 @@ export function App() {
               <div className="col-start-1 row-span-3 row-start-1" data-art="trunk" />
               <section className="relative z-[1] col-start-2 row-start-1 flex min-w-0 flex-col rounded-xl border bg-transparent p-3.5" data-art="remote" data-testid="remote-envs">
                 <EnvHeading title="リモートの作業環境" sub="この PC に Worktree がないブランチ">
+                  {refreshingDetails && (
+                    <span className="inline-flex items-center gap-1 rounded bg-background px-1.5 text-xs text-muted-foreground">
+                      <LoaderCircle className="size-3 animate-spin" />
+                      更新中…
+                    </span>
+                  )}
                   <Button variant="outline" size="sm" onClick={fetchRemote}>
                     <RefreshCw />
                     Fetch
@@ -249,6 +323,12 @@ export function App() {
               <div className="col-start-2 row-start-2" data-art="band" />
               <section className="relative z-[1] col-start-2 row-start-3 flex min-w-0 flex-col rounded-xl border bg-transparent p-3.5" data-art="local" data-testid="local-envs">
                 <EnvHeading title="ローカルの作業環境" sub="この PC の Worktree">
+                  {refreshingDetails && (
+                    <span className="inline-flex items-center gap-1 rounded bg-background px-1.5 text-xs text-muted-foreground">
+                      <LoaderCircle className="size-3 animate-spin" />
+                      更新中…
+                    </span>
+                  )}
                   <Button
                     size="sm"
                     onClick={() => {
@@ -297,10 +377,10 @@ export function App() {
                 ))}
               </section>
               <aside className="relative z-[1] col-start-4 row-start-1 self-start rounded-xl border bg-background p-3.5 shadow-sm" data-art="remote-board" data-testid="board-remote">
-                <BoardPanel project={project} worktree={current?.name} source="remote" onOpenOrphans={() => setView('orphans')} onHasFilesChange={setRemoteBoardHasFiles} toast={toast} />
+                <BoardPanel project={project} worktree={current?.name} source="remote" defer={deferBoards} onOpenOrphans={() => setView('orphans')} onHasFilesChange={setRemoteBoardHasFiles} toast={toast} />
               </aside>
               <aside className="relative z-[1] col-start-4 row-start-3 self-start rounded-xl border bg-background p-3.5 shadow-sm" data-art="local-board" data-testid="board-local">
-                <BoardPanel project={project} worktree={current?.name} source="local" onHasFilesChange={setLocalBoardHasFiles} toast={toast} />
+                <BoardPanel project={project} worktree={current?.name} source="local" defer={deferBoards} onHasFilesChange={setLocalBoardHasFiles} toast={toast} />
               </aside>
             </div>
           </div>

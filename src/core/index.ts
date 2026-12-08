@@ -3,6 +3,7 @@
 export * from "./board.ts";
 export * from "./branch.ts";
 export * from "./context.ts";
+export * from "./dashboard.ts";
 export * from "./error.ts";
 export * from "./github.ts";
 export * from "./ipc.ts";

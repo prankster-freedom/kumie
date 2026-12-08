@@ -94,14 +94,17 @@ export function readUsage(p: Project): UsageList {
   }
 }
 
+/** 非同期の読み取りで promisor fetch が長引いても一覧全体を止めないための上限（ミリ秒） */
+const USAGE_READ_TIMEOUT_MS = 8_000;
+
 export async function readUsageAsync(p: Project): Promise<UsageList> {
   const me = identity(p);
   const empty = (warnings: string[]): UsageList => (warnings.length ? { exists: false, me, branches: {}, warnings } : { exists: false, me, branches: {} });
   const r = await p.gitAllowAsync(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${DEFAULT_BRANCH}^{commit}`]);
   if (r.code !== 0) return empty([]);
-  const text = await new RemoteBoard(p).readAsync(r.stdout.trim(), USAGE_PATH);
-  if (text === undefined) return empty([]);
   try {
+    const text = await new RemoteBoard(p).readAsync(r.stdout.trim(), USAGE_PATH, { timeoutMs: USAGE_READ_TIMEOUT_MS });
+    if (text === undefined) return empty([]);
     return { exists: true, me, branches: sortedRecord(parse(text).branches) };
   } catch (e) {
     return empty([e instanceof Error ? e.message : String(e)]);

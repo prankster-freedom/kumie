@@ -79,6 +79,15 @@ function summarizeValue(cmd: string, value: unknown): string | undefined {
     const r = value as { branch?: string; exists?: boolean; entries?: unknown[] };
     return `${r.branch ?? ''} (${r.exists ? `${r.entries?.length ?? 0} 件` : '未作成'})`.trim();
   }
+  if (cmd === 'dashboard.fast' && typeof value === 'object' && !Array.isArray(value)) {
+    const d = value as { worktrees?: unknown[]; branches?: unknown[] };
+    const wt = Array.isArray(d.worktrees) ? d.worktrees.length : 0;
+    const br = Array.isArray(d.branches) ? d.branches.length : 0;
+    return `worktree ${wt} 件 / branch ${br} 件`;
+  }
+  if (cmd === 'dashboard.cache' && typeof value === 'object' && !Array.isArray(value)) {
+    return 'キャッシュあり';
+  }
   if (Array.isArray(value)) return `${value.length} 件`;
   return undefined;
 }

@@ -114,13 +114,14 @@ export class RemoteBoard {
     return undefined;
   }
 
-  async readAsync(commit: string, file: string): Promise<string | undefined> {
-    const out = (await this.project.gitAsync(["ls-tree", "-z", commit, "--", file])).stdout;
+  async readAsync(commit: string, file: string, opts?: { timeoutMs?: number }): Promise<string | undefined> {
+    const io = opts?.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : undefined;
+    const out = (await this.project.gitAsync(["ls-tree", "-z", commit, "--", file], io)).stdout;
     for (const e of out.split("\0")) {
       const tab = e.indexOf("\t");
       if (tab < 0) continue;
       const [, kind, id] = e.slice(0, tab).split(" ");
-      if (e.slice(tab + 1) === file && kind === "blob" && id) return (await this.project.gitAsync(["cat-file", "blob", id])).stdout;
+      if (e.slice(tab + 1) === file && kind === "blob" && id) return (await this.project.gitAsync(["cat-file", "blob", id], io)).stdout;
     }
     return undefined;
   }

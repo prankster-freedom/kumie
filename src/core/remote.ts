@@ -92,6 +92,7 @@ export async function remoteWorkAsync(p: Project, checkedOut: Set<string>, now: 
 
 // 既定ブランチの先端 SHA ごとにルートコミット引数をキャッシュする（同じ先端に対して全履歴走査を繰り返さない）
 const rootsCache = new Map<string, string[]>();
+const rootsInFlight = new Map<string, Promise<string[]>>();
 
 function cacheRoots(key: string, rootsOut: string): string[] {
   const args = lines(rootsOut).flatMap((r) => ["--contains", r]);
@@ -120,7 +121,16 @@ async function rootsArgsAsync(p: Project, defRef: string): Promise<string[]> {
     const key = `${p.bare}\0${sha}`;
     const cached = rootsCache.get(key);
     if (cached) return cached;
-    return cacheRoots(key, await p.gitOutAsync(["rev-list", "--max-parents=0", sha]));
+    const inflight = rootsInFlight.get(key);
+    if (inflight) return inflight;
+    const promise = p
+      .gitOutAsync(["rev-list", "--max-parents=0", sha])
+      .then((out) => cacheRoots(key, out))
+      .finally(() => {
+        rootsInFlight.delete(key);
+      });
+    rootsInFlight.set(key, promise);
+    return promise;
   }
   const roots = await p.gitOutAsync(["rev-list", "--max-parents=0", defRef]);
   return lines(roots).flatMap((r) => ["--contains", r]);

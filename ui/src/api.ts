@@ -165,6 +165,23 @@ export interface AppInfo {
   initialProject: number | null;
 }
 
+export interface DashboardCache {
+  version: number;
+  savedAt: string;
+  info?: ProjectInfo;
+  worktrees?: WorktreeInfo[];
+  branches?: BranchWork[];
+  usage?: UsageList;
+  orphans?: string[];
+}
+
+export interface DashboardFastSnapshot {
+  info: ProjectInfo;
+  worktrees: WorktreeInfo[];
+  branches: BranchWork[];
+  usage: UsageList | null;
+}
+
 // ---- 呼び出し ----
 
 import { finishIpcLog, startIpcLog } from './log';
@@ -257,6 +274,8 @@ export const api = {
   addProject: (root: string) => call<ProjectEntry[]>('projects.add', { root }),
   initProject: (dir: string, url: string) => call<ProjectEntry[]>('projects.init', { dir, url }),
   info: (project: number) => call<ProjectInfo>('project.info', { project }),
+  dashboardCache: (project: number) => call<DashboardCache | null>('dashboard.cache', { project }),
+  dashboardFast: (project: number) => call<DashboardFastSnapshot>('dashboard.fast', { project }),
   fetch: (project: number) => call<{ ok: boolean }>('fetch', { project }),
   worktrees: (project: number, opts?: { polling?: boolean }) => call<WorktreeInfo[]>('worktrees.list', { project }, opts),
   createWorktree: (project: number, w: NewWorktree) => call<WorktreeInfo & { usageWarning?: string }>('worktrees.add', { project, ...w }),

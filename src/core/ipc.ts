@@ -3,6 +3,7 @@
 // 拡張は画面からのメッセージをここへ委譲するだけにし、取り決めをここで集中して検査する。
 
 import type { DeleteOptions } from "./branch.ts";
+import { dashboardFast, dashboardFastAsync, readDashboardCache, writeDashboardCache } from "./dashboard.ts";
 import { ErrorCode, KumieError, toKumieError } from "./error.ts";
 import { Kumie } from "./kumie.ts";
 import { type Opener, launchTarget, parseApp } from "./launch.ts";
@@ -31,6 +32,8 @@ export const COMMANDS = [
   "projects.init",
   "projects.remove",
   "project.info",
+  "dashboard.cache",
+  "dashboard.fast",
   "fetch",
   "worktrees.list",
   "worktrees.add",
@@ -175,6 +178,12 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       return ctx.registry.unregister(a.str("root"));
     case "project.info":
       return open(ctx, a.id()).info();
+    case "dashboard.cache":
+      return readDashboardCache(open(ctx, a.id()).project);
+    case "dashboard.fast": {
+      const k = open(ctx, a.id());
+      return dashboardFast(k.project, k.meta);
+    }
     case "fetch":
       open(ctx, a.id()).project.fetch();
       return { ok: true };
@@ -297,6 +306,8 @@ export const READ_COMMANDS = new Set<string>([
   "app.info",
   "projects.list",
   "project.info",
+  "dashboard.cache",
+  "dashboard.fast",
   "worktrees.list",
   "branches.list",
   "usage.list",
@@ -315,14 +326,36 @@ export const READ_COMMANDS = new Set<string>([
 export async function dispatchAsync(ctx: IpcContext, cmd: string, args: unknown): Promise<unknown> {
   const a = new Args(args);
   switch (cmd) {
-    case "project.info":
-      return open(ctx, a.id()).infoAsync();
-    case "worktrees.list":
-      return open(ctx, a.id()).listAsync();
-    case "branches.list":
-      return open(ctx, a.id()).branchesAsync();
-    case "usage.list":
-      return open(ctx, a.id()).usageAsync();
+    case "project.info": {
+      const k = open(ctx, a.id());
+      const info = await k.infoAsync();
+      writeDashboardCache(k.project, { info });
+      return info;
+    }
+    case "dashboard.cache":
+      return readDashboardCache(open(ctx, a.id()).project);
+    case "dashboard.fast": {
+      const k = open(ctx, a.id());
+      return dashboardFastAsync(k.project, k.meta);
+    }
+    case "worktrees.list": {
+      const k = open(ctx, a.id());
+      const worktrees = await k.listAsync();
+      writeDashboardCache(k.project, { worktrees });
+      return worktrees;
+    }
+    case "branches.list": {
+      const k = open(ctx, a.id());
+      const branches = await k.branchesAsync();
+      writeDashboardCache(k.project, { branches });
+      return branches;
+    }
+    case "usage.list": {
+      const k = open(ctx, a.id());
+      const usage = await k.usageAsync();
+      writeDashboardCache(k.project, { usage });
+      return usage;
+    }
     case "remote":
       return open(ctx, a.id()).remoteAsync();
     case "remoteBoard.list":
@@ -332,8 +365,12 @@ export async function dispatchAsync(ctx: IpcContext, cmd: string, args: unknown)
       const file = a.str("file");
       return { branch: board.branch, name: file, text: await board.showAsync(file, { fetch: a.bool("fetch", true) }) };
     }
-    case "orphans.list":
-      return open(ctx, a.id()).orphansAsync();
+    case "orphans.list": {
+      const k = open(ctx, a.id());
+      const orphans = await k.orphansAsync();
+      writeDashboardCache(k.project, { orphans: orphans.map((o) => o.branch) });
+      return orphans;
+    }
     case "orphans.files":
       return open(ctx, a.id()).orphanFilesAsync(a.str("branch"));
     case "orphans.show": {

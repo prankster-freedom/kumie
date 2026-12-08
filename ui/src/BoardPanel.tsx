@@ -39,6 +39,7 @@ export function BoardPanel({
   project,
   worktree,
   source,
+  defer = false,
   onOpenOrphans,
   onHasFilesChange,
   toast,
@@ -47,6 +48,8 @@ export function BoardPanel({
   /** 最後に選んだ Worktree（投稿者名に添える） */
   worktree?: string;
   source: BoardSource;
+  /** 初回の軽量表示が終わるまでボード読み込みを後回しにする */
+  defer?: boolean;
   /** Orphan ブランチ（読み取り専用）の一覧を開く。リモートの欄だけに置く */
   onOpenOrphans?: () => void;
   onHasFilesChange?: (hasFiles: boolean) => void;
@@ -94,20 +97,21 @@ export function BoardPanel({
     setCurrent(null);
     setText('');
     setDraft('');
+    if (defer) return;
     reload(false).then((list) => setCurrent((c) => c ?? list[0]?.name ?? null));
-  }, [reload]);
+  }, [reload, defer]);
 
   useEffect(() => {
     onHasFilesChange?.(files.length > 0);
   }, [files, onHasFilesChange]);
 
   useEffect(() => {
-    if (!remote) return;
+    if (!remote || defer) return;
     api.orphans(project).then(
       (list) => setOrphans(list.map((o) => o.branch)),
       () => setOrphans([]),
     );
-  }, [project, remote]);
+  }, [project, remote, defer]);
 
   useEffect(() => {
     if (!current) return setText('');

@@ -14,6 +14,7 @@ import {
   Board,
   ErrorCode,
   Kumie,
+  dashboardFastAsync,
   identity,
   inferAgent,
   initProject,
@@ -23,8 +24,10 @@ import {
   parseGithubUrl,
   parseTime,
   plan,
+  readDashboardCache,
   suggestAgent,
   taskUrl,
+  writeDashboardCache,
 } from "../../src/core/index.ts";
 import { withLock } from "../../src/core/lock.ts";
 import {
@@ -1018,4 +1021,16 @@ test("非同期の読み取り（listAsync・branchesAsync・usageAsync・infoAs
   assert.deepEqual(branchesA, f.k.branches(now));
   assert.deepEqual(usageA, f.k.usage());
   assert.deepEqual(orphansA, f.k.orphans());
+
+  const snap = await dashboardFastAsync(f.k.project, f.k.meta, now);
+  assert.equal(snap.info.defaultBranch, f.k.info().defaultBranch);
+  assert.deepEqual(
+    snap.worktrees.map((w) => w.name),
+    listA.map((w) => w.name),
+  );
+  assert.ok(!snap.branches.some((b) => b.branch === "remote-board"), "既定のリモートホワイトボードは除外される");
+  writeDashboardCache(f.k.project, { info: infoA, worktrees: listA, branches: branchesA, usage: usageA, orphans: orphansA.map((o) => o.branch) });
+  const cached = readDashboardCache(f.k.project);
+  assert.equal(cached?.worktrees?.length, listA.length);
+  assert.equal(cached?.branches?.length, branchesA.length);
 });
