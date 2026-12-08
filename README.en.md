@@ -58,7 +58,11 @@ With the extension installed, `kumie` works in the VS Code integrated terminal (
 $asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-cli-*.zip" } | Select-Object -First 1
 Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
 Expand-Archive .\$($asset.name) -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
-[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie\bin", 'User')
+$bin = "$env:LOCALAPPDATA\Programs\Kumie\bin"
+$entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
+if ($entries -notcontains $bin) {
+  [Environment]::SetEnvironmentVariable('Path', (($entries + $bin) -join ';'), 'User')
+}
 ```
 
 Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` when the installation is complete.

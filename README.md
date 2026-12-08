@@ -58,7 +58,11 @@ code --install-extension .\$($asset.name)
 $asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-cli-*.zip" } | Select-Object -First 1
 Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
 Expand-Archive .\$($asset.name) -DestinationPath "$env:LOCALAPPDATA\Programs\Kumie" -Force
-[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Programs\Kumie\bin", 'User')
+$bin = "$env:LOCALAPPDATA\Programs\Kumie\bin"
+$entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
+if ($entries -notcontains $bin) {
+  [Environment]::SetEnvironmentVariable('Path', (($entries + $bin) -join ';'), 'User')
+}
 ```
 
 新しいターミナルを開き、`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。
