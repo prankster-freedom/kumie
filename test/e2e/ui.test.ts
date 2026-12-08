@@ -466,13 +466,14 @@ describe('UI（E2E）', () => {
     });
     await page.getByTestId('remove-worktree').click();
     await page.getByTestId('confirm-ok').click();
-    await page.getByTestId('confirm-ok').filter({ hasText: '削除中' }).waitFor();
-    assert.ok(await page.getByTestId('confirm-ok').isDisabled());
-    await page.keyboard.press('Escape');
-    assert.ok(await page.getByTestId('confirm-dialog').isVisible(), '削除中は閉じない');
+    await page.getByTestId('confirm-dialog').waitFor({ state: 'detached' });
+    await page.getByTestId('inspector').waitFor({ state: 'detached' });
+    await page.getByTestId('pending-remove-wt-ui').waitFor();
+    assert.ok(await page.getByTestId('card-wt-ui').isDisabled(), '削除中のカードは操作できない');
     await page.screenshot({ path: join(SHOTS, '07-removing.png') });
     release();
     await page.getByTestId('card-wt-ui').waitFor({ state: 'detached' });
+    await page.getByTestId('pending-remove-wt-ui').waitFor({ state: 'detached' });
     await page.getByTestId('confirm-dialog').waitFor({ state: 'detached' });
     await page.unroute('**/ipc');
     assert.deepEqual(f.json<Wt[]>(f.root, 'list'), []);

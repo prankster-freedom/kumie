@@ -1,6 +1,6 @@
-import { ArrowLeft, GitBranch, LoaderCircle, Plus, RefreshCw, ScrollText } from 'lucide-react';
+import { ArrowLeft, GitBranch, LoaderCircle, Plus, RefreshCw, ScrollText, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { api, type BranchWork, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
+import { IpcError, api, type BranchWork, type NewWorktree, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
 import { BoardPanel } from './BoardPanel';
 import { BranchSection } from './BranchList';
 import { BranchTree } from './BranchTree';
@@ -51,6 +51,9 @@ export function App() {
   const [logOpen, setLogOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [bgError, setBgError] = useState('');
+  const [pendingJobs, setPendingJobs] = useState<{ id: number; project: number; kind: 'create' | 'remove'; name: string }[]>([]);
+  const nextJobId = useRef(1);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [loadedWorktreesProject, setLoadedWorktreesProject] = useState<number | null>(null);
   const [loadedRemoteProject, setLoadedRemoteProject] = useState<number | null>(null);
@@ -214,6 +217,63 @@ export function App() {
     if (selectName !== undefined) setSelected(selectName);
   };
 
+  const projectJobs = pendingJobs.filter((j) => j.project === project);
+  const removingNames = useMemo(() => new Set(projectJobs.filter((j) => j.kind === 'remove').map((j) => j.name)), [projectJobs]);
+
+  const startCreateWorktree = (target: number, payload: NewWorktree) => {
+    const jobId = nextJobId.current++;
+    setWizard(null);
+    setBgError('');
+    setPendingJobs((prev) => [...prev, { id: jobId, project: target, kind: 'create', name: payload.name }]);
+    toast(`作成を開始しました: ${payload.name}`);
+    void (async () => {
+      try {
+        const created = await api.createWorktree(target, payload);
+        toast(created.usageWarning ? `作成しました: ${payload.name}（${created.usageWarning}）` : `作成しました: ${payload.name}`);
+        if (projectRef.current === target) {
+          setSelected(payload.name);
+          await reload();
+        }
+      } catch (e) {
+        const msg = `${payload.name} を作成できません: ${(e as Error).message}`;
+        toast(msg);
+        if (projectRef.current === target) setBgError(msg);
+      } finally {
+        setPendingJobs((prev) => prev.filter((j) => j.id !== jobId));
+      }
+    })();
+  };
+
+  const startRemoveWorktree = (target: number, wt: WorktreeInfo) => {
+    const jobId = nextJobId.current++;
+    setInspectorOpen(false);
+    setSelected(null);
+    setBgError('');
+    setPendingJobs((prev) => [...prev, { id: jobId, project: target, kind: 'remove', name: wt.name }]);
+    toast(`削除を開始しました: ${wt.name}`);
+    void (async () => {
+      try {
+        const r = await api.removeWorktree(target, wt.name, wt.dirty > 0);
+        toast(r.usageWarning ? `削除しました: ${wt.name}（${r.usageWarning}）` : `削除しました: ${wt.name}`);
+        if (projectRef.current === target) await reload();
+      } catch (e) {
+        if (e instanceof IpcError && e.code === 'NOT_FOUND') {
+          toast(`既に削除されています: ${wt.name}`);
+          if (projectRef.current === target) await reload();
+        } else {
+          const msg = `${wt.name} を削除できません: ${(e as Error).message}`;
+          toast(msg);
+          if (projectRef.current === target) {
+            setBgError(msg);
+            await reload();
+          }
+        }
+      } finally {
+        setPendingJobs((prev) => prev.filter((j) => j.id !== jobId));
+      }
+    })();
+  };
+
   // 提案された担当を、利用者の操作で保存する（FR-035・FR-050）
   const assignSuggested = async (name: string, agent: string) => {
     if (project === null) return;
@@ -353,26 +413,48 @@ export function App() {
                     {loadError}
                   </Alert>
                 )}
+                {bgError && (
+                  <Alert variant="error" className="relative z-[2] mb-3 flex items-center justify-between gap-2" data-testid="bg-error">
+                    <span>{bgError}</span>
+                    <button type="button" onClick={() => setBgError('')} aria-label="閉じる" className="shrink-0 opacity-70 hover:opacity-100">
+                      <X className="size-3.5" />
+                    </button>
+                  </Alert>
+                )}
+                {projectJobs.length > 0 && (
+                  <div className="relative z-[2] mb-3 flex flex-wrap gap-2" data-testid="pending-jobs">
+                    {projectJobs.map((j) => (
+                      <Badge key={j.id} variant="accent" className="gap-1.5 py-1 text-xs" data-testid={`pending-${j.kind}-${j.name}`}>
+                        <LoaderCircle className="size-3 animate-spin" />
+                        {j.kind === 'create' ? `${j.name} を作成中…` : `${j.name} を削除中…`}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
                 {loadingLocal ? (
                   <LoadingPlaceholder />
                 ) : (
                   <>
                     <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="worktree-list">
-                      {shown.map((w) => (
-                        <div key={w.path} className="relative z-[2] flex min-w-0 flex-col" data-art-card="local" data-art-key={w.name}>
-                          <WorktreeCard
-                            wt={w}
-                            active={w.name === selected}
-                            onClick={() => {
-                              setSelected(w.name);
-                              setInspectorOpen(true);
-                            }}
-                            onOpen={(newWindow) => openInHost(w.name, newWindow)}
-                            usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
-                          />
-                          {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
-                        </div>
-                      ))}
+                      {shown.map((w) => {
+                        const isRemoving = removingNames.has(w.name);
+                        return (
+                          <div key={w.path} className="relative z-[2] flex min-w-0 flex-col" data-art-card="local" data-art-key={w.name}>
+                            <WorktreeCard
+                              wt={w}
+                              active={w.name === selected}
+                              removing={isRemoving}
+                              onClick={() => {
+                                setSelected(w.name);
+                                setInspectorOpen(true);
+                              }}
+                              onOpen={(newWindow) => openInHost(w.name, newWindow)}
+                              usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
+                            />
+                            {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
+                          </div>
+                        );
+                      })}
                     </div>
                     {shown.length === 0 && <Placeholder>表示する Worktree はありません。「New Worktree」で作成します。</Placeholder>}
                   </>
@@ -404,6 +486,7 @@ export function App() {
           tab={tab}
           setTab={setTab}
           onChanged={onChanged}
+          onRemove={(wt) => startRemoveWorktree(project, wt)}
           toast={toast}
         />
       )}
@@ -414,12 +497,7 @@ export function App() {
           info={info}
           initialBranch={wizard.branch}
           onClose={() => setWizard(null)}
-          onCreated={(name, usageWarning) => {
-            setWizard(null);
-            setSelected(name);
-            toast(usageWarning ? `作成しました: ${name}（${usageWarning}）` : `作成しました: ${name}`);
-            reload();
-          }}
+          onSubmit={(payload) => startCreateWorktree(project, payload)}
         />
       )}
       <LogDialog open={logOpen} onOpenChange={setLogOpen} toast={toast} />
@@ -442,12 +520,14 @@ const DOUBLE_CLICK_WAIT_MS = 250;
 function WorktreeCard({
   wt,
   active,
+  removing,
   onClick,
   onOpen,
   usage,
 }: {
   wt: WorktreeInfo;
   active: boolean;
+  removing?: boolean;
   onClick: () => void;
   onOpen: (newWindow: boolean) => void;
   usage: ReactNode;
@@ -461,6 +541,7 @@ function WorktreeCard({
   return (
     <button
       type="button"
+      disabled={removing}
       onClick={(e) => {
         cancel();
         if (e.detail === 0) onClick();
@@ -476,7 +557,7 @@ function WorktreeCard({
       }}
       title="ダブルクリックでこのウィンドウに開く（Shift+ダブルクリックで新しいウィンドウ）"
       className={cn(
-        'flex min-w-0 flex-1 flex-col gap-2.5 rounded-lg border bg-card p-3.5 text-left shadow-sm transition hover:border-ring/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'flex min-w-0 flex-1 flex-col gap-2.5 rounded-lg border bg-card p-3.5 text-left shadow-sm transition hover:border-ring/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60',
         active && 'border-ring ring-2 ring-ring/30',
       )}
       data-testid={`card-${wt.name}`}
@@ -489,7 +570,14 @@ function WorktreeCard({
             {wt.branch ?? wt.head.slice(0, 8)}
           </div>
         </div>
-        <StatusDot id={wt.meta.status} />
+        {removing ? (
+          <Badge variant="accent" className="shrink-0 gap-1 text-[11px]">
+            <LoaderCircle className="size-3 animate-spin" />
+            削除中…
+          </Badge>
+        ) : (
+          <StatusDot id={wt.meta.status} />
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <AgentBadge id={wt.meta.assignee} />

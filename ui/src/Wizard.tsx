@@ -1,6 +1,6 @@
 import { Check, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { api, type ProjectInfo, type TreeInfo } from './api';
+import { api, type NewWorktree, type ProjectInfo, type TreeInfo } from './api';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
@@ -41,7 +41,7 @@ function SuggestInput({ value, suggestion, placeholder, onValue, ...props }: Omi
   );
 }
 
-export function Wizard({ project, info, initialBranch, onClose, onCreated }: { project: number; info: ProjectInfo | null; initialBranch?: string; onClose: () => void; onCreated: (name: string, usageWarning?: string) => void }) {
+export function Wizard({ project, info, initialBranch, onClose, onSubmit }: { project: number; info: ProjectInfo | null; initialBranch?: string; onClose: () => void; onSubmit: (payload: NewWorktree) => void }) {
   const [step, setStep] = useState(1);
   const [branches, setBranches] = useState<{ local: string[]; remote: string[] }>({ local: [], remote: [] });
   const [loadingBranches, setLoadingBranches] = useState(true);
@@ -61,7 +61,6 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
   const [tree, setTree] = useState<TreeInfo | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -182,24 +181,15 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
     if (!name) setName(worktreeName(b));
   };
 
-  const create = async () => {
-    setBusy(true);
-    setError('');
+  const create = () => {
     logAction('Worktree を作成', `name=${name}, mode=${mode}`);
-    try {
-      const created = await api.createWorktree(project, {
-        name,
-        branch: mode === 'new' ? branch.trim() || name : branch,
-        base: mode === 'new' ? newBase : undefined,
-        sparse: [...selected],
-        meta: { assignee, status, task: task || undefined, note: note || undefined, environment: 'local' },
-      });
-      onCreated(name, created.usageWarning);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    onSubmit({
+      name,
+      branch: mode === 'new' ? branch.trim() || name : branch,
+      base: mode === 'new' ? newBase : undefined,
+      sparse: [...selected],
+      meta: { assignee, status, task: task || undefined, note: note || undefined, environment: 'local' },
+    });
   };
 
   return (
@@ -408,8 +398,8 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
                 次へ
               </Button>
             ) : (
-              <Button disabled={busy} onClick={create} data-testid="wizard-create">
-                {busy ? '作成中…' : '作成'}
+              <Button onClick={create} data-testid="wizard-create">
+                作成
               </Button>
             )}
           </div>

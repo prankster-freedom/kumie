@@ -8,7 +8,6 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input, NativeSelect, Textarea } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
-import { cn } from './lib/utils';
 import { SparseTree } from './SparseTree';
 import { AGENTS, AgentBadge, STATUSES, SectionTitle, StatusDot, UsageBadge, agentOf, copyText, splitUsage, timeAgo, type UsageMe } from './util';
 
@@ -27,6 +26,7 @@ export function Inspector({
   tab,
   setTab,
   onChanged,
+  onRemove,
   toast,
 }: {
   project: number;
@@ -39,6 +39,7 @@ export function Inspector({
   tab: Tab;
   setTab: (t: Tab) => void;
   onChanged: (selectName?: string | null) => Promise<void>;
+  onRemove: (wt: WorktreeInfo) => void;
   toast: (msg: string) => void;
 }) {
   return (
@@ -80,7 +81,7 @@ export function Inspector({
           </Tabs>
         )}
         {/* 削除は Worktree そのものへの操作なので、タブの外に置いてどのタブからも使えるようにする（FR-050） */}
-        {wt && <RemoveWorktree key={wt.name} project={project} wt={wt} onChanged={onChanged} toast={toast} />}
+        {wt && <RemoveWorktree key={wt.name} wt={wt} onRemove={onRemove} />}
       </SheetContent>
     </Dialog>
   );
@@ -411,28 +412,12 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
   );
 }
 
-function RemoveWorktree({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: (selectName?: string | null) => Promise<void>; toast: (m: string) => void }) {
+function RemoveWorktree({ wt, onRemove }: { wt: WorktreeInfo; onRemove: (wt: WorktreeInfo) => void }) {
   const [confirming, setConfirming] = useState(false);
-  const [removing, setRemoving] = useState(false);
 
-  // 終わるまでダイアログを開いたままにして、処理中であることを示す（FR-050）
-  const remove = async () => {
-    setRemoving(true);
-    try {
-      const r = await api.removeWorktree(project, wt.name, wt.dirty > 0);
-      toast(r.usageWarning ? `削除しました: ${wt.name}（${r.usageWarning}）` : `削除しました: ${wt.name}`);
-      await onChanged(null);
-    } catch (e) {
-      if (e instanceof IpcError && e.code === 'NOT_FOUND') {
-        toast(`既に削除されています: ${wt.name}`);
-        await onChanged(null);
-      } else {
-        toast(`削除できません: ${(e as Error).message}`);
-        await onChanged();
-      }
-    }
-    setRemoving(false);
+  const remove = () => {
     setConfirming(false);
+    onRemove(wt);
   };
 
   return (
@@ -441,25 +426,20 @@ function RemoveWorktree({ project, wt, onChanged, toast }: { project: number; wt
         <Trash2 />
         この Worktree を削除
       </Button>
-      <Dialog open={confirming} onOpenChange={(open) => !removing && setConfirming(open)}>
-        <DialogContent className={cn('max-w-md', removing && '[&>button]:hidden')} data-testid="confirm-dialog">
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent className="max-w-md" data-testid="confirm-dialog">
           <DialogHeader>
-            <DialogTitle>{removing ? `${wt.name} を削除しています` : `${wt.name} を削除しますか？`}</DialogTitle>
+            <DialogTitle>{`${wt.name} を削除しますか？`}</DialogTitle>
             <DialogDescription>
-              {removing
-                ? '終わるまでお待ちください。ファイルが多いと時間がかかります。'
-                : wt.dirty > 0
-                  ? `未コミットの変更が ${wt.dirty} 件あります。削除すると変更は失われます。`
-                  : 'フォルダを削除します。ブランチは残ります。'}
+              {wt.dirty > 0 ? `未コミットの変更が ${wt.dirty} 件あります。削除すると変更は失われます。` : 'フォルダを削除します。ブランチは残ります。'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" disabled={removing} onClick={() => setConfirming(false)}>
+            <Button variant="outline" onClick={() => setConfirming(false)}>
               やめる
             </Button>
-            <Button variant="destructive" disabled={removing} onClick={remove} data-testid="confirm-ok">
-              {removing && <LoaderCircle className="animate-spin" />}
-              {removing ? '削除中…' : '削除する'}
+            <Button variant="destructive" onClick={remove} data-testid="confirm-ok">
+              削除する
             </Button>
           </DialogFooter>
         </DialogContent>
