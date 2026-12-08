@@ -103,7 +103,11 @@ export function SparseTree({ tree, selected, onChange }: { tree: TreeInfo; selec
     onChange(next);
   };
   const totals = selectionTotals(tree, selected);
-  const sizeNote = { github: 'サイズ: GitHub API', local: 'サイズ: チェックアウト済みのみ実測', none: 'サイズ: 不明（ファイル数のみ）' }[tree.sizeSource];
+  const sizeNote = {
+    github: 'ファイルサイズは GitHub から取得',
+    local: 'ファイルサイズは取得済みのみ実測',
+    none: 'ファイルサイズは不明（ファイル数のみ）',
+  }[tree.sizeSource];
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="rounded-md border bg-accent px-3 py-2 text-xs" data-testid="sparse-totals">
