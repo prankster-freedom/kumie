@@ -48,7 +48,7 @@ if (canary) {
 }
 
 // VS Code 拡張を入れる手順（PowerShell）
-const installVsix = ['```powershell', `Invoke-WebRequest ${url(vsix)} -OutFile ${vsix}`, `code --install-extension .\\${vsix}`, '```'];
+const installVsix = ['```powershell', `Invoke-WebRequest ${url(vsix)} -OutFile ${vsix}`, `code --install-extension .\\${vsix}`, '', '```'];
 
 // CLI だけを使う手順（PowerShell）。展開した bin を PATH に加える（未登録のときだけ追加）
 const installCli = [
@@ -60,6 +60,7 @@ const installCli = [
   `if ($entries -notcontains $bin) {`,
   `  [Environment]::SetEnvironmentVariable('Path', (($entries + $bin) -join ';'), 'User')`,
   `}`,
+  '',
   '```',
 ];
 
