@@ -152,8 +152,29 @@ export function Wizard({ project, info, initialBranch, onClose, onCreated }: { p
 
   useEffect(() => {
     if (step !== 3 || !ref) return;
+    let cancelled = false;
     setTree(null);
-    api.tree(project, { ref }).then(setTree, (e: Error) => setError(e.message));
+    setError('');
+    api.tree(project, { ref, skipSizes: true }).then(
+      (fast) => {
+        if (cancelled) return;
+        setTree(fast);
+        if (fast.sizeSource === 'none') {
+          api.tree(project, { ref }).then(
+            (full) => {
+              if (!cancelled) setTree(full);
+            },
+            () => undefined,
+          );
+        }
+      },
+      (e: Error) => {
+        if (!cancelled) setError(e.message);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [step, project, ref]);
 
   const pickExisting = (b: string) => {

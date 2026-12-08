@@ -203,7 +203,29 @@ function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: Wor
   const [dirty, setDirty] = useState<string[] | null>(null);
 
   useEffect(() => {
-    api.tree(project, { worktree: wt.name }).then(setTree, (e: Error) => setError(e.message));
+    let cancelled = false;
+    setTree(null);
+    setError('');
+    api.tree(project, { worktree: wt.name, skipSizes: true }).then(
+      (fast) => {
+        if (cancelled) return;
+        setTree(fast);
+        if (fast.sizeSource === 'none') {
+          api.tree(project, { worktree: wt.name }).then(
+            (full) => {
+              if (!cancelled) setTree(full);
+            },
+            () => undefined,
+          );
+        }
+      },
+      (e: Error) => {
+        if (!cancelled) setError(e.message);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [project, wt.name]);
 
   const apply = async (dirs: string[], opts: { stash?: boolean; force?: boolean } = {}) => {

@@ -4,10 +4,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { ErrorCode, KumieError } from "./error.ts";
 import { git, gitAllow, gitAllowAsync } from "./git.ts";
-import { githubTreeSizes, parseGithubUrl } from "./github.ts";
+import { githubTreeSizes, githubTreeSizesAsync, parseGithubUrl, readCachedGithubTreeSizes } from "./github.ts";
 import type { Project } from "./project.ts";
 import { type SizeSource, type TreeDirStat, type TreeInfo, compareStr } from "./types.ts";
-import { lines } from "./util.ts";
+import { lines, mapLimit } from "./util.ts";
 
 function splitZ(text: string): string[] {
   return text.split("\0").filter((s) => s !== "");
@@ -30,17 +30,39 @@ export function normalizeDirs(dirs: readonly string[]): string[] {
   return out.sort(compareStr);
 }
 
+/** ファイル一覧から全親ディレクトリを導出する（ls-tree を 1 回で済ませる） */
+function dirsFromFiles(files: readonly string[]): string[] {
+  const set = new Set<string>();
+  for (const f of files) {
+    let pos = f.indexOf("/");
+    while (pos > 0) {
+      set.add(f.slice(0, pos));
+      pos = f.indexOf("/", pos + 1);
+    }
+  }
+  return [...set].sort(compareStr);
+}
+
 function sizesFor(
   p: Project,
   treeSha: string,
   files: string[],
   worktree: string | undefined,
   useGithub: boolean,
+  skipSizes = false,
 ): [SizeSource, Map<string, number>] {
+  const cacheDir = path.join(p.metaDir, "cache");
+  if (skipSizes) {
+    if (useGithub) {
+      const cached = readCachedGithubTreeSizes(treeSha, cacheDir);
+      if (cached) return ["github", cached];
+    }
+    return ["none", new Map()];
+  }
   if (useGithub) {
     const gh = parseGithubUrl(p.remoteUrl());
     if (gh) {
-      const sizes = githubTreeSizes(gh, treeSha, path.join(p.metaDir, "cache"));
+      const sizes = githubTreeSizes(gh, treeSha, cacheDir);
       if (sizes) return ["github", sizes];
     }
   }
@@ -59,20 +81,51 @@ function sizesFor(
   return [sizes.size === 0 ? "none" : "local", sizes];
 }
 
+async function sizesForAsync(
+  p: Project,
+  treeSha: string,
+  files: string[],
+  worktree: string | undefined,
+  useGithub: boolean,
+  skipSizes = false,
+): Promise<[SizeSource, Map<string, number>]> {
+  const cacheDir = path.join(p.metaDir, "cache");
+  if (skipSizes) {
+    if (useGithub) {
+      const cached = readCachedGithubTreeSizes(treeSha, cacheDir);
+      if (cached) return ["github", cached];
+    }
+    return ["none", new Map()];
+  }
+  if (useGithub) {
+    const cached = readCachedGithubTreeSizes(treeSha, cacheDir);
+    if (cached) return ["github", cached];
+    const gh = parseGithubUrl(await p.remoteUrlAsync());
+    if (gh) {
+      const sizes = await githubTreeSizesAsync(gh, treeSha, cacheDir);
+      if (sizes) return ["github", sizes];
+    }
+  }
+  const sizes = new Map<string, number>();
+  if (worktree !== undefined) {
+    await mapLimit(files, 32, async (f) => {
+      try {
+        const m = await fs.promises.stat(path.join(worktree, f));
+        if (m.isFile()) sizes.set(f, m.size);
+      } catch {
+        // なし
+      }
+    });
+  }
+  return [sizes.size === 0 ? "none" : "local", sizes];
+}
+
 function emptyStat(p: string): TreeDirStat {
   return { path: p, files: 0, bytes: 0, sizedFiles: 0 };
 }
 
-/** FR-020・021: ディレクトリ一覧と各ディレクトリ配下のファイル数・サイズ */
-export function getTree(p: Project, reference: string, worktree: string | undefined, useGithub: boolean): TreeInfo {
-  const r = p.gitAllow(["rev-parse", "--verify", "--quiet", `${reference}^{commit}`]);
-  const commit = r.stdout.trim();
-  if (r.code !== 0 || commit === "") throw KumieError.notFound(`参照が見つかりません: ${reference}`);
-  const treeSha = p.gitOut(["rev-parse", `${commit}^{tree}`]);
-  const dirs = splitZ(p.git(["ls-tree", "-d", "-r", "-z", "--name-only", commit]).stdout);
-  const files = splitZ(p.git(["ls-tree", "-r", "-z", "--name-only", commit]).stdout);
-  const [source, sizes] = sizesFor(p, treeSha, files, worktree, useGithub);
-
+function aggregateTree(reference: string, commit: string, files: string[], source: SizeSource, sizes: Map<string, number>): TreeInfo {
+  const dirs = dirsFromFiles(files);
   const stats = dirs.map(emptyStat);
   const index = new Map(dirs.map((d, i) => [d, i] as const));
   const root = emptyStat("");
@@ -93,6 +146,43 @@ export function getTree(p: Project, reference: string, worktree: string | undefi
     }
   }
   return { ref: reference, commit, sizeSource: source, rootFiles: root, dirs: stats, totalFiles: files.length };
+}
+
+/** FR-020・021: ディレクトリ一覧と各ディレクトリ配下のファイル数・サイズ */
+export function getTree(
+  p: Project,
+  reference: string,
+  worktree: string | undefined,
+  useGithub: boolean,
+  opts?: { skipSizes?: boolean },
+): TreeInfo {
+  const r = p.gitAllow(["rev-parse", "--verify", "--quiet", `${reference}^{commit}`]);
+  const commit = r.stdout.trim();
+  if (r.code !== 0 || commit === "") throw KumieError.notFound(`参照が見つかりません: ${reference}`);
+  const treeSha = p.gitOut(["rev-parse", `${commit}^{tree}`]);
+  const files = splitZ(p.git(["ls-tree", "-r", "-z", "--name-only", commit]).stdout);
+  const [source, sizes] = sizesFor(p, treeSha, files, worktree, useGithub, opts?.skipSizes);
+  return aggregateTree(reference, commit, files, source, sizes);
+}
+
+/** `getTree` の非同期版。`skipSizes: true` ならネットワーク・stat を待たず即座に構造とファイル数を返す */
+export async function getTreeAsync(
+  p: Project,
+  reference: string,
+  worktree: string | undefined,
+  useGithub: boolean,
+  opts?: { skipSizes?: boolean },
+): Promise<TreeInfo> {
+  const r = await p.gitAllowAsync(["rev-parse", "--verify", "--quiet", `${reference}^{commit}`]);
+  const commit = r.stdout.trim();
+  if (r.code !== 0 || commit === "") throw KumieError.notFound(`参照が見つかりません: ${reference}`);
+  const [treeSha, lsOut] = await Promise.all([
+    p.gitOutAsync(["rev-parse", `${commit}^{tree}`]),
+    p.gitAsync(["ls-tree", "-r", "-z", "--name-only", commit]),
+  ]);
+  const files = splitZ(lsOut.stdout);
+  const [source, sizes] = await sizesForAsync(p, treeSha, files, worktree, useGithub, opts?.skipSizes);
+  return aggregateTree(reference, commit, files, source, sizes);
 }
 
 /** 現在のスパース対象。スパースでなければ null（＝全体） */

@@ -22,7 +22,7 @@ import {
   remoteWorkAsync,
   suggestAgent,
 } from "./remote.ts";
-import { type ApplyOptions, applySparse, getTree } from "./sparse.ts";
+import { type ApplyOptions, applySparse, getTree, getTreeAsync } from "./sparse.ts";
 import {
   type BranchWork,
   CONTEXT_FILE,
@@ -67,6 +67,8 @@ export interface NewWorktree {
 export interface TreeQuery {
   ref?: string;
   worktree?: string;
+  /** true のときサイズ取得（GitHub API / ローカル stat）を省き、キャッシュがあればそれだけ使う */
+  skipSizes?: boolean;
 }
 
 /** プロジェクトの概要（UI の表示用） */
@@ -261,12 +263,25 @@ export class Kumie {
 
   /** FR-020・021: `worktree` があればその Worktree の HEAD、なければ `ref`（既定は origin の既定ブランチ） */
   tree(q: TreeQuery): TreeInfo {
+    const opts = q.skipSizes ? { skipSizes: true } : undefined;
     if (q.worktree) {
-      const wt = this.get(q.worktree);
-      return getTree(this.project, wt.head, wt.path, this.useGithub);
+      const wt = rawWorktrees(this.project).find((w) => path.basename(w.path) === q.worktree);
+      if (!wt) throw KumieError.notFound(`Worktree が見つかりません: ${q.worktree}`);
+      return getTree(this.project, wt.head, wt.path, this.useGithub, opts);
     }
     const reference = q.ref || `refs/remotes/origin/${this.project.defaultBranch()}`;
-    return getTree(this.project, reference, undefined, this.useGithub);
+    return getTree(this.project, reference, undefined, this.useGithub, opts);
+  }
+
+  async treeAsync(q: TreeQuery): Promise<TreeInfo> {
+    const opts = q.skipSizes ? { skipSizes: true } : undefined;
+    if (q.worktree) {
+      const wt = (await rawWorktreesAsync(this.project)).find((w) => path.basename(w.path) === q.worktree);
+      if (!wt) throw KumieError.notFound(`Worktree が見つかりません: ${q.worktree}`);
+      return getTreeAsync(this.project, wt.head, wt.path, this.useGithub, opts);
+    }
+    const reference = q.ref || `refs/remotes/origin/${await this.project.defaultBranchAsync()}`;
+    return getTreeAsync(this.project, reference, undefined, this.useGithub, opts);
   }
 
   /** FR-022・023 */

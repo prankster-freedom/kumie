@@ -249,7 +249,7 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       return open(ctx, a.id()).project.branches();
     case "tree": {
       const k = open(ctx, a.id());
-      return k.tree({ ref: a.optStr("ref"), worktree: a.optStr("worktree") });
+      return k.tree({ ref: a.optStr("ref"), worktree: a.optStr("worktree"), skipSizes: a.bool("skipSizes") });
     }
     case "remote":
       return open(ctx, a.id()).remote();
@@ -312,6 +312,7 @@ export const READ_COMMANDS = new Set<string>([
   "branches.list",
   "usage.list",
   "branches",
+  "tree",
   "remote",
   "localBoard.list",
   "localBoard.show",
@@ -355,6 +356,10 @@ export async function dispatchAsync(ctx: IpcContext, cmd: string, args: unknown)
       const usage = await k.usageAsync();
       writeDashboardCache(k.project, { usage });
       return usage;
+    }
+    case "tree": {
+      const k = open(ctx, a.id());
+      return k.treeAsync({ ref: a.optStr("ref"), worktree: a.optStr("worktree"), skipSizes: a.bool("skipSizes") });
     }
     case "remote":
       return open(ctx, a.id()).remoteAsync();

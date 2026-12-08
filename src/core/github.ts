@@ -2,7 +2,7 @@
 //
 // `gh` CLI がない・未認証なら undefined を返して黙って退く。
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { childEnv } from "./git.ts";
@@ -57,19 +57,46 @@ function runGh(args: string[]): string | undefined {
   return r.stdout.toString("utf8");
 }
 
-/**
- * ツリーの全ファイルのサイズを GitHub API から得る（パス → バイト数）。
- * ツリー ID はローカルとリモートで同じため、ツリー ID 単位でキャッシュする。
- */
-export function githubTreeSizes(gh: GitHubRepo, treeSha: string, cacheDir: string): Map<string, number> | undefined {
+function runGhAsync(args: string[]): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const child = spawn("gh", args, {
+      env: childEnv({ GH_PROMPT_DISABLED: "1" }),
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    });
+    const chunks: Buffer[] = [];
+    let settled = false;
+    const finish = (v: string | undefined): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(undefined);
+    }, GH_TIMEOUT_MS);
+    child.stdout?.on("data", (c: Buffer) => chunks.push(c));
+    child.on("error", () => finish(undefined));
+    child.on("close", (code) => {
+      if (code !== 0) finish(undefined);
+      else finish(Buffer.concat(chunks).toString("utf8"));
+    });
+  });
+}
+
+/** キャッシュ済みのツリーサイズだけを読む（ネットワークを使わない） */
+export function readCachedGithubTreeSizes(treeSha: string, cacheDir: string): Map<string, number> | undefined {
   const cacheFile = path.join(cacheDir, `sizes-${treeSha}.json`);
   try {
     const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as Record<string, number>;
     return new Map(Object.entries(cached));
   } catch {
-    // キャッシュなし
+    return undefined;
   }
-  const out = runGh(["api", `repos/${gh.owner}/${gh.repo}/git/trees/${treeSha}?recursive=1`]);
+}
+
+function parseAndCacheTreeSizes(out: string | undefined, treeSha: string, cacheDir: string): Map<string, number> | undefined {
   if (out === undefined) return undefined;
   let data: { truncated?: boolean; tree?: { path: string; type: string; size?: number }[] };
   try {
@@ -84,6 +111,7 @@ export function githubTreeSizes(gh: GitHubRepo, treeSha: string, cacheDir: strin
   // 切り詰められた結果は不完全なのでキャッシュしない
   if (!data.truncated) {
     try {
+      const cacheFile = path.join(cacheDir, `sizes-${treeSha}.json`);
       fs.mkdirSync(cacheDir, { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify(Object.fromEntries(sizes)));
     } catch {
@@ -91,4 +119,23 @@ export function githubTreeSizes(gh: GitHubRepo, treeSha: string, cacheDir: strin
     }
   }
   return sizes;
+}
+
+/**
+ * ツリーの全ファイルのサイズを GitHub API から得る（パス → バイト数）。
+ * ツリー ID はローカルとリモートで同じため、ツリー ID 単位でキャッシュする。
+ */
+export function githubTreeSizes(gh: GitHubRepo, treeSha: string, cacheDir: string): Map<string, number> | undefined {
+  const cached = readCachedGithubTreeSizes(treeSha, cacheDir);
+  if (cached) return cached;
+  const out = runGh(["api", `repos/${gh.owner}/${gh.repo}/git/trees/${treeSha}?recursive=1`]);
+  return parseAndCacheTreeSizes(out, treeSha, cacheDir);
+}
+
+/** `githubTreeSizes` の非同期版 */
+export async function githubTreeSizesAsync(gh: GitHubRepo, treeSha: string, cacheDir: string): Promise<Map<string, number> | undefined> {
+  const cached = readCachedGithubTreeSizes(treeSha, cacheDir);
+  if (cached) return cached;
+  const out = await runGhAsync(["api", `repos/${gh.owner}/${gh.repo}/git/trees/${treeSha}?recursive=1`]);
+  return parseAndCacheTreeSizes(out, treeSha, cacheDir);
 }

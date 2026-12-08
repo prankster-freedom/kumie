@@ -296,7 +296,7 @@ export const api = {
   setSparse: (project: number, name: string, dirs: string[], opts: { stash?: boolean; force?: boolean } = {}) =>
     call<WorktreeInfo>('worktrees.sparse', { project, name, dirs, ...opts }),
   branches: (project: number) => call<{ local: string[]; remote: string[] }>('branches', { project }),
-  tree: (project: number, q: { ref?: string; worktree?: string }) => call<TreeInfo>('tree', { project, ...q }),
+  tree: (project: number, q: { ref?: string; worktree?: string; skipSizes?: boolean }) => call<TreeInfo>('tree', { project, ...q }),
   remote: (project: number) => call<RemoteWork[]>('remote', { project }),
   localBoard: (project: number) => call<BoardEntry[]>('localBoard.list', { project }),
   localBoardShow: (project: number, file: string) => call<{ name: string; text: string }>('localBoard.show', { project, file }),
