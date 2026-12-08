@@ -1,4 +1,4 @@
-# version updates は GitHub Actions のアクションに限る。技術スタック確定までは GitHub Actions のみ
+# version updates は GitHub Actions のアクションに限る。npm は自動 PR による依存関係の整合崩れを避けるため対象外
 version: 2
 updates:
   - package-ecosystem: github-actions
