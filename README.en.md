@@ -48,6 +48,7 @@ Download and install from the [latest GitHub Release](https://github.com/prankst
 $asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-*.vsix" } | Select-Object -First 1
 Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
 code --install-extension .\$($asset.name)
+
 ```
 
 With the extension installed, `kumie` works in the VS Code integrated terminal (it runs on the runtime bundled with VS Code, so Node.js is not needed).
@@ -63,6 +64,7 @@ $entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | 
 if ($entries -notcontains $bin) {
   [Environment]::SetEnvironmentVariable('Path', (($entries + $bin) -join ';'), 'User')
 }
+
 ```
 
 Open a new terminal. `kumie --version` shows `<version> (build id: <number>)` when the installation is complete.

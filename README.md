@@ -48,6 +48,7 @@ PowerShell で [GitHub Releases の最新版](https://github.com/prankster-freed
 $asset = (Invoke-RestMethod "https://api.github.com/repos/prankster-freedom/kumie/releases/latest").assets | Where-Object { $_.name -like "kumie-*.vsix" } | Select-Object -First 1
 Invoke-WebRequest $asset.browser_download_url -OutFile $asset.name
 code --install-extension .\$($asset.name)
+
 ```
 
 拡張を入れると、VS Code の統合ターミナルで `kumie` コマンドが使えます（VS Code に同梱の実行環境で動くため Node.js は要りません）。
@@ -63,6 +64,7 @@ $entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | 
 if ($entries -notcontains $bin) {
   [Environment]::SetEnvironmentVariable('Path', (($entries + $bin) -join ';'), 'User')
 }
+
 ```
 
 新しいターミナルを開き、`kumie --version` で `<版> (build id: <番号>)` と表示されれば完了です。
