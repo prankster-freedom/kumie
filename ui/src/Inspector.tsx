@@ -195,7 +195,7 @@ function UsageSection({
   );
 }
 
-function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: () => void; toast: (m: string) => void }) {
+function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: (selectName?: string | null) => Promise<void>; toast: (m: string) => void }) {
   const [tree, setTree] = useState<TreeInfo | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set(wt.sparse ?? []));
@@ -220,7 +220,13 @@ function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: Wor
         }
       },
       (e: Error) => {
-        if (!cancelled) setError(e.message);
+        if (cancelled) return;
+        if (e instanceof IpcError && e.code === 'NOT_FOUND') {
+          toast(`既に削除されています: ${wt.name}`);
+          void onChanged(null);
+        } else {
+          setError(e.message);
+        }
       },
     );
     return () => {
@@ -417,7 +423,13 @@ function RemoveWorktree({ project, wt, onChanged, toast }: { project: number; wt
       toast(r.usageWarning ? `削除しました: ${wt.name}（${r.usageWarning}）` : `削除しました: ${wt.name}`);
       await onChanged(null);
     } catch (e) {
-      toast(`削除できません: ${(e as Error).message}`);
+      if (e instanceof IpcError && e.code === 'NOT_FOUND') {
+        toast(`既に削除されています: ${wt.name}`);
+        await onChanged(null);
+      } else {
+        toast(`削除できません: ${(e as Error).message}`);
+        await onChanged();
+      }
     }
     setRemoving(false);
     setConfirming(false);

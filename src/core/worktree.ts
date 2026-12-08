@@ -179,6 +179,14 @@ function trimmed(s: string | undefined): string | undefined {
   return t ? t : undefined;
 }
 
+function isEmptyDir(dir: string): boolean {
+  try {
+    return fs.lstatSync(dir).isDirectory() && fs.readdirSync(dir).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 /** FR-011: `--no-checkout` → `sparse-checkout set` → `checkout`。失敗時は作りかけを片付ける */
 export function addWorktree(p: Project, opts: AddOptions): string {
   validateName(opts.name);
@@ -186,7 +194,8 @@ export function addWorktree(p: Project, opts: AddOptions): string {
   const base = trimmed(opts.base);
   const dirs = normalizeDirs(opts.sparse ?? []);
   const wtPath = path.join(p.worktreesDir, opts.name);
-  if (exists(wtPath)) throw new KumieError(ErrorCode.AlreadyExists, `既に存在します: ${wtPath}`);
+  // 削除の失敗などで空フォルダだけ残っていた場合はそのまま再利用できるようにする（中身があるときは保護する）
+  if (exists(wtPath) && !isEmptyDir(wtPath)) throw new KumieError(ErrorCode.AlreadyExists, `既に存在します: ${wtPath}`);
   fs.mkdirSync(p.worktreesDir, { recursive: true });
 
   const created = p.repoLock(() => {
@@ -227,9 +236,19 @@ export function removeWorktree(p: Project, wtPath: string, force: boolean): void
   }
   p.repoLock(() => {
     const r = p.gitAllow(["worktree", "remove", ...(force ? ["--force"] : []), wtPath]);
-    if (r.code !== 0 && exists(wtPath)) {
-      throw new KumieError(ErrorCode.GitFailed, `Worktree を削除できません: ${r.stderr.trim()}`);
+    const target = realPath(wtPath);
+    const stillRegistered = rawWorktrees(p).some((w) => w.path === target);
+    // git が管理から外したのに空フォルダだけ残ることがある（Windows のフォルダロックなど）ため、片付けを試みる
+    if (!stillRegistered && exists(wtPath)) {
+      try {
+        fs.rmSync(wtPath, { recursive: true, force: true });
+      } catch {
+        // 開いている等で消せなくても、空フォルダであれば Worktree 自体は外れているため後続へ進める
+      }
     }
     p.gitAllow(["worktree", "prune"]);
+    if (r.code !== 0 && exists(wtPath) && (stillRegistered || !isEmptyDir(wtPath))) {
+      throw new KumieError(ErrorCode.GitFailed, `Worktree を削除できません: ${r.stderr.trim()}`);
+    }
   });
 }

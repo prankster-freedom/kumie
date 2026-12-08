@@ -195,9 +195,16 @@ export function App() {
     const t = window.setInterval(() => {
       if (fastDone) void reload(true);
     }, POLL_MS);
+    const onVisible = () => {
+      if (fastDone && document.visibilityState !== 'hidden') void reload(true);
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(t);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [project, reload]);
 

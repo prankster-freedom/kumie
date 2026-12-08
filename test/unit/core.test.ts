@@ -249,6 +249,22 @@ test("TC-WT-006 未コミット変更があれば --force が要り、メタデ�
   assert.ok(!f.k.list().some((w) => w.name === "wt-web"));
 });
 
+test("削除後に空フォルダだけ残っていても同名の Worktree を作り直せる（中身があれば拒む）", () => {
+  const f = makeFixture();
+  const emptyDir = f.wtPath("wt-empty");
+  fs.mkdirSync(emptyDir, { recursive: true });
+  const wt = add(f, "wt-empty");
+  assert.ok(exists(wt.path, "apps/web/src/app.ts"));
+
+  const nonEmptyDir = f.wtPath("wt-nonempty");
+  fs.mkdirSync(nonEmptyDir, { recursive: true });
+  fs.writeFileSync(path.join(nonEmptyDir, "keep.txt"), "keep");
+  assert.equal(
+    code(() => add(f, "wt-nonempty")),
+    ErrorCode.AlreadyExists,
+  );
+});
+
 // ---- SPC ----
 
 test("TC-SPC-001 ツリーは Blob を取得せずにファイル数を数える", () => {
