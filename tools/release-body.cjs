@@ -50,12 +50,16 @@ if (canary) {
 // VS Code 拡張を入れる手順（PowerShell）
 const installVsix = ['```powershell', `Invoke-WebRequest ${url(vsix)} -OutFile ${vsix}`, `code --install-extension .\\${vsix}`, '```'];
 
-// CLI だけを使う手順（PowerShell）。展開した bin を PATH に加える
+// CLI だけを使う手順（PowerShell）。展開した bin を PATH に加える（未登録のときだけ追加）
 const installCli = [
   '```powershell',
   `Invoke-WebRequest ${url(cli)} -OutFile ${cli}`,
   `Expand-Archive .\\${cli} -DestinationPath "${dir}" -Force`,
-  `[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";${dir}\\bin", 'User')`,
+  `$bin = "${dir}\\bin"`,
+  `$entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })`,
+  `if ($entries -notcontains $bin) {`,
+  `  [Environment]::SetEnvironmentVariable('Path', (($entries + $bin) -join ';'), 'User')`,
+  `}`,
   '```',
 ];
 
