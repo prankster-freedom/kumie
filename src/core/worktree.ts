@@ -3,9 +3,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ErrorCode, KumieError } from "./error.ts";
-import { git, gitAllow } from "./git.ts";
+import { git, gitAllow, gitAllowAsync, gitAsync } from "./git.ts";
 import type { Project } from "./project.ts";
-import { listSparse, normalizeDirs } from "./sparse.ts";
+import { listSparse, listSparseAsync, normalizeDirs } from "./sparse.ts";
 import { CONTEXT_FILE } from "./types.ts";
 import { absolute, exists, isStrictlyWithin, lines, realPath } from "./util.ts";
 
@@ -44,6 +44,15 @@ export function rawWorktrees(p: Project): RawWorktree[] {
   }));
 }
 
+export async function rawWorktreesAsync(p: Project): Promise<RawWorktree[]> {
+  const out = (await p.gitAsync(["worktree", "list", "--porcelain"])).stdout;
+  return parseWorktreeList(out).map((w) => ({
+    ...w,
+    path: realPath(w.path),
+    missing: w.missing || !exists(w.path),
+  }));
+}
+
 export function isManaged(p: Project, wtPath: string): boolean {
   return isStrictlyWithin(p.worktreesDir, wtPath);
 }
@@ -57,25 +66,64 @@ export interface GitState {
   lastCommitAt: string | null;
 }
 
-/** 1 つの Worktree の Git 状態（FR-010） */
-export function gitState(wtPath: string): GitState {
-  const st = git(["status", "--porcelain=v2", "--branch", "--untracked-files=all"], wtPath);
-  const s: GitState = { dirty: 0, ahead: null, behind: null, upstream: null, sparse: null, lastCommitAt: null };
-  for (const l of lines(st.stdout)) {
-    if (l.startsWith("# branch.upstream ")) s.upstream = l.slice("# branch.upstream ".length);
+function parseStatusOutput(stdout: string): Pick<GitState, "dirty" | "ahead" | "behind" | "upstream"> {
+  let dirty = 0;
+  let ahead: number | null = null;
+  let behind: number | null = null;
+  let upstream: string | null = null;
+  for (const l of lines(stdout)) {
+    if (l.startsWith("# branch.upstream ")) upstream = l.slice("# branch.upstream ".length);
     else if (l.startsWith("# branch.ab ")) {
       const m = /^\+(\d+)\s+-(\d+)/.exec(l.slice("# branch.ab ".length));
       if (m) {
-        s.ahead = Number(m[1]);
-        s.behind = Number(m[2]);
+        ahead = Number(m[1]);
+        behind = Number(m[2]);
       }
-    } else if (!l.startsWith("#")) s.dirty += 1;
+    } else if (!l.startsWith("#")) dirty += 1;
   }
+  return { dirty, ahead, behind, upstream };
+}
+
+/** 1 つの Worktree の Git 状態（FR-010） */
+export function gitState(wtPath: string): GitState {
+  const st = git(["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], wtPath);
+  const parsed = parseStatusOutput(st.stdout);
   const log = gitAllow(["log", "-1", "--format=%cI"], wtPath);
   const t = log.stdout.trim();
-  s.lastCommitAt = log.code === 0 && t !== "" ? t : null;
-  s.sparse = listSparse(wtPath);
-  return s;
+  return {
+    ...parsed,
+    sparse: listSparse(wtPath),
+    lastCommitAt: log.code === 0 && t !== "" ? t : null,
+  };
+}
+
+/** 複数 Worktree の HEAD コミット日時を 1 回の git 呼び出しでまとめて取得する */
+export async function lastCommitDatesAsync(p: Project, heads: readonly string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(heads.filter((h) => /^[0-9a-f]{40,64}$/i.test(h)))];
+  const map = new Map<string, string>();
+  if (unique.length === 0) return map;
+  const r = await p.gitAllowAsync(["log", "--no-walk", "--format=%H%x09%cI", ...unique]);
+  if (r.code !== 0) return map;
+  for (const l of lines(r.stdout)) {
+    const [sha = "", date = ""] = l.split("\t");
+    if (sha && date) map.set(sha, date);
+  }
+  return map;
+}
+
+/** `gitState` の非同期版。`preloadedCommitAt` が渡されれば `git log -1` を省く */
+export async function gitStateAsync(wtPath: string, preloadedCommitAt?: string | null): Promise<GitState> {
+  const statusP = gitAsync(["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], wtPath);
+  const sparseP = listSparseAsync(wtPath);
+  const logP = preloadedCommitAt !== undefined ? Promise.resolve(null) : gitAllowAsync(["log", "-1", "--format=%cI"], wtPath);
+  const [st, sparse, log] = await Promise.all([statusP, sparseP, logP]);
+  const parsed = parseStatusOutput(st.stdout);
+  let lastCommitAt = preloadedCommitAt ?? null;
+  if (log !== null) {
+    const t = log.stdout.trim();
+    lastCommitAt = log.code === 0 && t !== "" ? t : null;
+  }
+  return { ...parsed, sparse, lastCommitAt };
 }
 
 /** Windows の予約されたデバイス名（ディレクトリ名に使えない） */

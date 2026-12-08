@@ -3,7 +3,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ErrorCode, KumieError } from "./error.ts";
-import { git, gitAllow } from "./git.ts";
+import { git, gitAllow, gitAllowAsync } from "./git.ts";
 import { githubTreeSizes, parseGithubUrl } from "./github.ts";
 import type { Project } from "./project.ts";
 import { type SizeSource, type TreeDirStat, type TreeInfo, compareStr } from "./types.ts";
@@ -100,6 +100,15 @@ export function listSparse(worktree: string): string[] | null {
   const enabled = gitAllow(["config", "--get", "core.sparseCheckout"], worktree);
   if (enabled.stdout.trim() !== "true") return null;
   const r = gitAllow(["sparse-checkout", "list"], worktree);
+  if (r.code !== 0) return null;
+  return lines(r.stdout);
+}
+
+/** `listSparse` の非同期版 */
+export async function listSparseAsync(worktree: string): Promise<string[] | null> {
+  const enabled = await gitAllowAsync(["config", "--get", "core.sparseCheckout"], worktree);
+  if (enabled.stdout.trim() !== "true") return null;
+  const r = await gitAllowAsync(["sparse-checkout", "list"], worktree);
   if (r.code !== 0) return null;
   return lines(r.stdout);
 }

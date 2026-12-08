@@ -292,6 +292,61 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
   }
 }
 
+/** 読み取り専用のコマンド（ワーカー内で他の読み取りコマンドと並列に実行できる） */
+export const READ_COMMANDS = new Set<string>([
+  "app.info",
+  "projects.list",
+  "project.info",
+  "worktrees.list",
+  "branches.list",
+  "usage.list",
+  "branches",
+  "remote",
+  "localBoard.list",
+  "localBoard.show",
+  "remoteBoard.list",
+  "remoteBoard.show",
+  "orphans.list",
+  "orphans.files",
+  "orphans.show",
+]);
+
+/** コマンドを非同期で実行して結果を返す（読み取り系は並列実行向けの非同期版を使う） */
+export async function dispatchAsync(ctx: IpcContext, cmd: string, args: unknown): Promise<unknown> {
+  const a = new Args(args);
+  switch (cmd) {
+    case "project.info":
+      return open(ctx, a.id()).infoAsync();
+    case "worktrees.list":
+      return open(ctx, a.id()).listAsync();
+    case "branches.list":
+      return open(ctx, a.id()).branchesAsync();
+    case "usage.list":
+      return open(ctx, a.id()).usageAsync();
+    case "remote":
+      return open(ctx, a.id()).remoteAsync();
+    case "remoteBoard.list":
+      return open(ctx, a.id()).remoteBoard(a.optStr("branch")).listAsync({ fetch: a.bool("fetch", true) });
+    case "remoteBoard.show": {
+      const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));
+      const file = a.str("file");
+      return { branch: board.branch, name: file, text: await board.showAsync(file, { fetch: a.bool("fetch", true) }) };
+    }
+    case "orphans.list":
+      return open(ctx, a.id()).orphansAsync();
+    case "orphans.files":
+      return open(ctx, a.id()).orphanFilesAsync(a.str("branch"));
+    case "orphans.show": {
+      const k = open(ctx, a.id());
+      const branch = a.str("branch");
+      const file = a.str("path");
+      return { branch, path: file, text: await k.orphanShowAsync(branch, file) };
+    }
+    default:
+      return dispatch(ctx, cmd, args);
+  }
+}
+
 /** IPC の結果（成功か失敗か） */
 export type IpcResult = { ok: true; value: unknown } | { ok: false; error: { code: ErrorCode; message: string; details?: unknown } };
 
@@ -300,6 +355,15 @@ export function dispatchSafe(ctx: IpcContext, cmd: string, args: unknown): IpcRe
   try {
     // JSON にして返す（undefined の属性を落とし、UI が受け取る形にそろえる）
     return { ok: true, value: JSON.parse(JSON.stringify(dispatch(ctx, cmd, args) ?? null)) };
+  } catch (e) {
+    return { ok: false, error: toKumieError(e).toJSON() };
+  }
+}
+
+/** `dispatchSafe` の非同期版 */
+export async function dispatchSafeAsync(ctx: IpcContext, cmd: string, args: unknown): Promise<IpcResult> {
+  try {
+    return { ok: true, value: JSON.parse(JSON.stringify((await dispatchAsync(ctx, cmd, args)) ?? null)) };
   } catch (e) {
     return { ok: false, error: toKumieError(e).toJSON() };
   }

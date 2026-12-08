@@ -94,6 +94,20 @@ export function readUsage(p: Project): UsageList {
   }
 }
 
+export async function readUsageAsync(p: Project): Promise<UsageList> {
+  const me = identity(p);
+  const empty = (warnings: string[]): UsageList => (warnings.length ? { exists: false, me, branches: {}, warnings } : { exists: false, me, branches: {} });
+  const r = await p.gitAllowAsync(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${DEFAULT_BRANCH}^{commit}`]);
+  if (r.code !== 0) return empty([]);
+  const text = await new RemoteBoard(p).readAsync(r.stdout.trim(), USAGE_PATH);
+  if (text === undefined) return empty([]);
+  try {
+    return { exists: true, me, branches: sortedRecord(parse(text).branches) };
+  } catch (e) {
+    return empty([e instanceof Error ? e.message : String(e)]);
+  }
+}
+
 /** 自分の記録を加える・更新する（record あり）か消す（null）。他の人の記録は変えない */
 export function writeUsage(p: Project, branch: string, record: { worktree?: string; assignee?: string } | null): void {
   if (!branch || branch.startsWith("-") || p.gitAllow(["check-ref-format", `refs/heads/${branch}`]).code !== 0) {

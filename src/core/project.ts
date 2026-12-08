@@ -3,7 +3,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ErrorCode, KumieError } from "./error.ts";
-import { type GitIo, type GitOutput, git, gitAllow, gitOut } from "./git.ts";
+import { type GitIo, type GitOutput, git, gitAllow, gitAllowAsync, gitAsync, gitOut, gitOutAsync } from "./git.ts";
 import { DEFAULT_TIMEOUT_MS, withLock } from "./lock.ts";
 import type { Registry } from "./registry.ts";
 import { BARE_DIR, BOARD_DIR, type Branches, CONTEXT_FILE, META_DIR, WORKTREES_DIR } from "./types.ts";
@@ -44,6 +44,19 @@ export class Project {
     return gitOut(args, this.bare);
   }
 
+  /** ベアリポジトリで git を非同期実行する */
+  gitAsync(args: string[], io?: GitIo): Promise<GitOutput> {
+    return gitAsync(args, this.bare, io);
+  }
+
+  gitAllowAsync(args: string[], io?: GitIo): Promise<GitOutput> {
+    return gitAllowAsync(args, this.bare, io);
+  }
+
+  gitOutAsync(args: string[]): Promise<string> {
+    return gitOutAsync(args, this.bare);
+  }
+
   /** リポジトリ単位の操作を直列化する（ARC-011） */
   repoLock<T>(f: () => T): T {
     fs.mkdirSync(this.metaDir, { recursive: true });
@@ -61,6 +74,16 @@ export class Project {
     return "main";
   }
 
+  async defaultBranchAsync(): Promise<string> {
+    const r = await this.gitAllowAsync(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+    const s = r.stdout.trim();
+    if (r.code === 0 && s) return s.startsWith("origin/") ? s.slice("origin/".length) : s;
+    const head = await this.gitAllowAsync(["symbolic-ref", "--short", "HEAD"]);
+    const h = head.stdout.trim();
+    if (head.code === 0 && h) return h;
+    return "main";
+  }
+
   /** FR-003 */
   fetch(): void {
     this.repoLock(() => this.git(["fetch", "--prune", "origin"], { timeoutMs: FETCH_TIMEOUT_MS }));
@@ -69,6 +92,15 @@ export class Project {
   remoteUrl(): string | undefined {
     try {
       const r = this.gitAllow(["config", "--get", "remote.origin.url"]);
+      return r.code === 0 ? r.stdout.trim() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async remoteUrlAsync(): Promise<string | undefined> {
+    try {
+      const r = await this.gitAllowAsync(["config", "--get", "remote.origin.url"]);
       return r.code === 0 ? r.stdout.trim() : undefined;
     } catch {
       return undefined;

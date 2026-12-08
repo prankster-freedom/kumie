@@ -9,7 +9,7 @@ import { appendHeader, appended, normalizeName } from "./board.ts";
 import { ErrorCode, KumieError } from "./error.ts";
 import { git } from "./git.ts";
 import type { Project } from "./project.ts";
-import { sharesHistory } from "./remote.ts";
+import { sharesHistory, sharesHistoryAsync } from "./remote.ts";
 import { type BoardEntry, type RemoteBoardList, compareStr } from "./types.ts";
 import { lines, parseTime } from "./util.ts";
 
@@ -95,6 +95,12 @@ export class RemoteBoard {
       .filter((s) => s !== "");
   }
 
+  private async filesAsync(commit: string): Promise<string[]> {
+    return (await this.project.gitAsync(["ls-tree", "-r", "-z", "--name-only", commit])).stdout
+      .split("\0")
+      .filter((s) => s !== "");
+  }
+
   /** コミット `commit` の `file` の内容。ファイルがなければ undefined（中身はこのファイルだけを取得する） */
   read(commit: string, file: string): string | undefined {
     const out = this.project.git(["ls-tree", "-z", commit, "--", file]).stdout;
@@ -104,6 +110,17 @@ export class RemoteBoard {
       if (tab < 0) continue;
       const [, kind, id] = e.slice(0, tab).split(" ");
       if (e.slice(tab + 1) === file && kind === "blob" && id) return this.project.git(["cat-file", "blob", id]).stdout;
+    }
+    return undefined;
+  }
+
+  async readAsync(commit: string, file: string): Promise<string | undefined> {
+    const out = (await this.project.gitAsync(["ls-tree", "-z", commit, "--", file])).stdout;
+    for (const e of out.split("\0")) {
+      const tab = e.indexOf("\t");
+      if (tab < 0) continue;
+      const [, kind, id] = e.slice(0, tab).split(" ");
+      if (e.slice(tab + 1) === file && kind === "blob" && id) return (await this.project.gitAsync(["cat-file", "blob", id])).stdout;
     }
     return undefined;
   }
@@ -121,12 +138,20 @@ export class RemoteBoard {
     return commit;
   }
 
-  /** ファイルの一覧。更新日時は、そのファイルを最後に変えたコミットの日時（中身は取得しない） */
-  list(opts: { fetch?: boolean } = {}): RemoteBoardList {
-    const commit = opts.fetch === false ? this.localCommit() : this.fetch();
-    if (commit === undefined) return { branch: this.branch, exists: false, entries: [] };
-    const files = this.files(commit).filter((f) => !isReserved(f));
-    const log = this.project.gitOut(["-c", "core.quotepath=false", "log", "--no-renames", "--format=%x01%cI", "--name-only", commit]);
+  private async localCommitAsync(): Promise<string | undefined> {
+    const r = await this.project.gitAllowAsync(["rev-parse", "--verify", "--quiet", `${this.tracking()}^{commit}`]);
+    const commit = r.stdout.trim();
+    if (r.code !== 0 || commit === "") return undefined;
+    const def = await this.project.defaultBranchAsync();
+    if (await sharesHistoryAsync(this.project, def, this.branch)) {
+      throw KumieError.invalid(
+        `${this.branch} は既定ブランチと履歴を共有しているため、リモートホワイトボードには使えません（Orphan ブランチを指定してください）`,
+      );
+    }
+    return commit;
+  }
+
+  private buildListEntries(files: string[], log: string): RemoteBoardList {
     const dates = new Map<string, string>();
     let current = "";
     for (const l of lines(log)) {
@@ -138,12 +163,44 @@ export class RemoteBoard {
     return { branch: this.branch, exists: true, entries };
   }
 
+  /** ファイルの一覧。更新日時は、そのファイルを最後に変えたコミットの日時（中身は取得しない） */
+  list(opts: { fetch?: boolean } = {}): RemoteBoardList {
+    const commit = opts.fetch === false ? this.localCommit() : this.fetch();
+    if (commit === undefined) return { branch: this.branch, exists: false, entries: [] };
+    const files = this.files(commit).filter((f) => !isReserved(f));
+    const log = this.project.gitOut(["-c", "core.quotepath=false", "log", "--no-renames", "--format=%x01%cI", "--name-only", commit]);
+    return this.buildListEntries(files, log);
+  }
+
+  async listAsync(opts: { fetch?: boolean } = {}): Promise<RemoteBoardList> {
+    const commit = opts.fetch === false ? await this.localCommitAsync() : this.fetch();
+    if (commit === undefined) return { branch: this.branch, exists: false, entries: [] };
+    const [rawFiles, log] = await Promise.all([
+      this.filesAsync(commit),
+      this.project.gitOutAsync(["-c", "core.quotepath=false", "log", "--no-renames", "--format=%x01%cI", "--name-only", commit]),
+    ]);
+    return this.buildListEntries(
+      rawFiles.filter((f) => !isReserved(f)),
+      log,
+    );
+  }
+
   show(name: string, opts: { fetch?: boolean } = {}): string {
     const p = boardName(name);
     const notFound = (): KumieError => KumieError.notFound(`リモートホワイトボード（${this.branch}）のファイルがありません: ${p}`);
     const commit = opts.fetch === false ? this.localCommit() : this.fetch();
     if (commit === undefined) throw notFound();
     const text = this.read(commit, p);
+    if (text === undefined) throw notFound();
+    return text;
+  }
+
+  async showAsync(name: string, opts: { fetch?: boolean } = {}): Promise<string> {
+    const p = boardName(name);
+    const notFound = (): KumieError => KumieError.notFound(`リモートホワイトボード（${this.branch}）のファイルがありません: ${p}`);
+    const commit = opts.fetch === false ? await this.localCommitAsync() : this.fetch();
+    if (commit === undefined) throw notFound();
+    const text = await this.readAsync(commit, p);
     if (text === undefined) throw notFound();
     return text;
   }

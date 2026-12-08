@@ -1,8 +1,8 @@
 // git の実行（ADS 1.2）。シェルを介さず引数を配列で渡し、ロック競合は待って再試行する（ARC-011）。
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { ErrorCode, KumieError } from "./error.ts";
-import { sleepSync } from "./util.ts";
+import { sleepAsync, sleepSync } from "./util.ts";
 
 const LOCK_RETRIES = 5;
 const NETWORK_TIMEOUT_MS = 30_000;
@@ -129,4 +129,93 @@ export function gitVersion(): [number, number] {
   const m = /(\d+)\D+(\d+)/.exec(out);
   if (!m) throw new KumieError(ErrorCode.GitFailed, `git の版を読み取れません: ${out}`);
   return [Number(m[1]), Number(m[2])];
+}
+
+function timeoutError(args: string[], timeoutMs: number): KumieError {
+  const sec = Math.max(1, Math.round(timeoutMs / 1000));
+  const sub = gitSubcommand(args) || args[0] || "";
+  return new KumieError(
+    ErrorCode.GitFailed,
+    `git ${sub} がタイムアウトしました（${sec} 秒）。ネットワーク接続や認証設定を確認してください`,
+    { args, timeoutMs },
+  );
+}
+
+/** git を非同期で 1 回実行する */
+function spawnGitAsync(args: string[], cwd: string, io: GitIo): Promise<GitOutput> {
+  const timeoutMs = io.timeoutMs ?? defaultGitTimeoutMs(args);
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", args, {
+      cwd,
+      env: childEnv({ GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...io.env }),
+      stdio: [io.input !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    let settled = false;
+    let timedOut = false;
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, timeoutMs);
+
+    child.stdout?.on("data", (chunk: Buffer) => outChunks.push(chunk));
+    child.stderr?.on("data", (chunk: Buffer) => errChunks.push(chunk));
+
+    child.on("error", (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new KumieError(ErrorCode.GitFailed, `git を起動できません: ${err.message}`));
+    });
+
+    child.on("close", (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (timedOut) {
+        reject(timeoutError(args, timeoutMs));
+        return;
+      }
+      resolve({
+        code: code ?? 1,
+        stdout: Buffer.concat(outChunks).toString("utf8"),
+        stderr: Buffer.concat(errChunks).toString("utf8"),
+      });
+    });
+
+    if (io.input !== undefined && child.stdin) {
+      child.stdin.end(io.input);
+    }
+  });
+}
+
+/** git を非同期で実行する。ロック競合は待って再試行する。終了コードが 0 以外でもエラーにしない */
+export async function gitAllowAsync(args: string[], cwd: string, io: GitIo = {}): Promise<GitOutput> {
+  let result = await spawnGitAsync(args, cwd, io);
+  for (let attempt = 0; attempt < LOCK_RETRIES; attempt++) {
+    if (result.code === 0 || !isLockError(result.stderr)) break;
+    await sleepAsync(200 * 2 ** attempt);
+    result = await spawnGitAsync(args, cwd, io);
+  }
+  return result;
+}
+
+/** git を非同期で実行し、失敗は `GIT_FAILED` にする */
+export async function gitAsync(args: string[], cwd: string, io: GitIo = {}): Promise<GitOutput> {
+  const r = await gitAllowAsync(args, cwd, io);
+  if (r.code !== 0) {
+    throw new KumieError(ErrorCode.GitFailed, `git ${args[0] ?? ""} に失敗しました: ${r.stderr.trim()}`, {
+      args,
+      stderr: r.stderr,
+    });
+  }
+  return r;
+}
+
+/** git を非同期で実行して標準出力（末尾の空白を除く）を返す */
+export async function gitOutAsync(args: string[], cwd: string): Promise<string> {
+  return (await gitAsync(args, cwd)).stdout.trimEnd();
 }

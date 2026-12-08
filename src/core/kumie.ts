@@ -2,7 +2,7 @@
 
 import * as path from "node:path";
 import { Board } from "./board.ts";
-import { type DeleteOptions, checkDelete, deleteBranch, listBranches, pullBranch } from "./branch.ts";
+import { type DeleteOptions, checkDelete, deleteBranch, listBranches, listBranchesAsync, pullBranch } from "./branch.ts";
 import { type ContextInput, type WorktreeContext, renderContext, writeContextFile } from "./context.ts";
 import { KumieError } from "./error.ts";
 import { type GitHubRepo, parseGithubUrl, taskUrl } from "./github.ts";
@@ -10,7 +10,18 @@ import { type App, type Launch, type OpenOptions, type Opener, openWith } from "
 import { MetadataStore, validateMeta } from "./metadata.ts";
 import { type Project, openProject } from "./project.ts";
 import { RemoteBoard } from "./remote-board.ts";
-import { inferAgent, listOrphans, orphanFiles, orphanShow, remoteWork, suggestAgent } from "./remote.ts";
+import {
+  inferAgent,
+  listOrphans,
+  listOrphansAsync,
+  orphanFiles,
+  orphanFilesAsync,
+  orphanShow,
+  orphanShowAsync,
+  remoteWork,
+  remoteWorkAsync,
+  suggestAgent,
+} from "./remote.ts";
 import { type ApplyOptions, applySparse, getTree } from "./sparse.ts";
 import {
   type BranchWork,
@@ -23,9 +34,20 @@ import {
   type WorktreeInfo,
   type WorktreeMeta,
 } from "./types.ts";
-import { autoDisabled, others, readUsage, writeUsage } from "./usage.ts";
-import { exists, isWithin, parseTime, realPath } from "./util.ts";
-import { type GitState, addWorktree, gitState, isManaged, rawWorktrees, removeWorktree } from "./worktree.ts";
+import { autoDisabled, others, readUsage, readUsageAsync, writeUsage } from "./usage.ts";
+import { exists, isWithin, mapLimit, parseTime, realPath } from "./util.ts";
+import {
+  type GitState,
+  type RawWorktree,
+  addWorktree,
+  gitState,
+  gitStateAsync,
+  isManaged,
+  lastCommitDatesAsync,
+  rawWorktrees,
+  rawWorktreesAsync,
+  removeWorktree,
+} from "./worktree.ts";
 
 /** GitHub の補完を使うか（`KUMIE_NO_GITHUB=1` で使わない） */
 export function githubEnabledByEnv(): boolean {
@@ -99,42 +121,68 @@ export class Kumie {
     };
   }
 
+  async infoAsync(): Promise<ProjectInfo> {
+    const [defaultBranch, remoteUrl] = await Promise.all([this.project.defaultBranchAsync(), this.project.remoteUrlAsync()]);
+    return {
+      name: this.project.name(),
+      root: this.project.root,
+      boardDir: this.project.boardDir,
+      defaultBranch,
+      remoteUrl: remoteUrl ?? null,
+      github: parseGithubUrl(remoteUrl) ?? null,
+    };
+  }
+
+  private toWorktreeInfo(w: RawWorktree, st: GitState, metaFile: ReturnType<MetadataStore["read"]>): WorktreeInfo {
+    const name = path.basename(w.path);
+    const meta = metaFile.worktrees[name] ?? {};
+    let lastUpdatedAt: string | null = null;
+    let best = Number.NEGATIVE_INFINITY;
+    for (const t of [st.lastCommitAt, meta.updatedAt]) {
+      const d = t ? parseTime(t) : undefined;
+      if (t && d !== undefined && d >= best) {
+        best = d;
+        lastUpdatedAt = t;
+      }
+    }
+    return {
+      name,
+      path: w.path,
+      branch: w.branch,
+      head: w.head,
+      managed: isManaged(this.project, w.path),
+      missing: w.missing,
+      dirty: st.dirty,
+      ahead: st.ahead,
+      behind: st.behind,
+      upstream: st.upstream,
+      sparse: st.sparse,
+      lastCommitAt: st.lastCommitAt,
+      lastUpdatedAt,
+      meta,
+      suggestedAssignee: meta.assignee === undefined ? suggestAgent(w.path, w.branch) : null,
+      contextFile: path.join(w.path, CONTEXT_FILE),
+    };
+  }
+
   /** FR-010 */
   list(): WorktreeInfo[] {
     const raws = rawWorktrees(this.project);
     const metaFile = this.meta.read();
-    return raws.map((w) => {
-      const st = w.missing ? EMPTY_STATE : gitState(w.path);
-      const name = path.basename(w.path);
-      const meta = metaFile.worktrees[name] ?? {};
-      let lastUpdatedAt: string | null = null;
-      let best = Number.NEGATIVE_INFINITY;
-      for (const t of [st.lastCommitAt, meta.updatedAt]) {
-        const d = t ? parseTime(t) : undefined;
-        if (t && d !== undefined && d >= best) {
-          best = d;
-          lastUpdatedAt = t;
-        }
-      }
-      return {
-        name,
-        path: w.path,
-        branch: w.branch,
-        head: w.head,
-        managed: isManaged(this.project, w.path),
-        missing: w.missing,
-        dirty: st.dirty,
-        ahead: st.ahead,
-        behind: st.behind,
-        upstream: st.upstream,
-        sparse: st.sparse,
-        lastCommitAt: st.lastCommitAt,
-        lastUpdatedAt,
-        meta,
-        suggestedAssignee: meta.assignee === undefined ? suggestAgent(w.path, w.branch) : null,
-        contextFile: path.join(w.path, CONTEXT_FILE),
-      };
+    return raws.map((w) => this.toWorktreeInfo(w, w.missing ? EMPTY_STATE : gitState(w.path), metaFile));
+  }
+
+  async listAsync(): Promise<WorktreeInfo[]> {
+    const raws = await rawWorktreesAsync(this.project);
+    const metaFile = this.meta.read();
+    const activeHeads = raws.filter((w) => !w.missing).map((w) => w.head);
+    const commitDates = await lastCommitDatesAsync(this.project, activeHeads);
+    const states = await mapLimit(raws, 6, async (w) => {
+      if (w.missing) return EMPTY_STATE;
+      const preloaded = commitDates.get(w.head);
+      return gitStateAsync(w.path, preloaded !== undefined ? preloaded : undefined);
     });
+    return raws.map((w, i) => this.toWorktreeInfo(w, states[i] ?? EMPTY_STATE, metaFile));
   }
 
   get(name: string): WorktreeInfo {
@@ -235,6 +283,11 @@ export class Kumie {
     return remoteWork(this.project, checkedOut, now);
   }
 
+  async remoteAsync(now: number = Date.now()): Promise<RemoteWork[]> {
+    const checkedOut = await this.checkedOutAsync();
+    return remoteWorkAsync(this.project, checkedOut, now);
+  }
+
   /** リモートホワイトボード（FR-092）。`branch` が空なら既定の `remote-board` */
   remoteBoard(branch?: string): RemoteBoard {
     return new RemoteBoard(this.project, branch);
@@ -244,22 +297,45 @@ export class Kumie {
     return listOrphans(this.project);
   }
 
+  orphansAsync(): Promise<RemoteBranch[]> {
+    return listOrphansAsync(this.project);
+  }
+
   orphanFiles(branch: string): string[] {
     return orphanFiles(this.project, branch);
+  }
+
+  orphanFilesAsync(branch: string): Promise<string[]> {
+    return orphanFilesAsync(this.project, branch);
   }
 
   orphanShow(branch: string, file: string): string {
     return orphanShow(this.project, branch, file);
   }
 
+  orphanShowAsync(branch: string, file: string): Promise<string> {
+    return orphanShowAsync(this.project, branch, file);
+  }
+
   private checkedOut(): Set<string> {
     return new Set(rawWorktrees(this.project).flatMap((w) => (w.branch ? [w.branch] : [])));
+  }
+
+  private async checkedOutAsync(): Promise<Set<string>> {
+    return new Set((await rawWorktreesAsync(this.project)).flatMap((w) => (w.branch ? [w.branch] : [])));
   }
 
   /** FR-060（使用中の記録 FR-036 を合わせる）。`now`: stale の基準の時刻 */
   branches(now: number = Date.now()): BranchWork[] {
     const list = listBranches(this.project, this.checkedOut(), now);
     const usage = readUsage(this.project);
+    for (const b of list) b.usage = usage.branches[b.branch] ?? [];
+    return list;
+  }
+
+  async branchesAsync(now: number = Date.now()): Promise<BranchWork[]> {
+    const checkedOut = await this.checkedOutAsync();
+    const [list, usage] = await Promise.all([listBranchesAsync(this.project, checkedOut, now), readUsageAsync(this.project)]);
     for (const b of list) b.usage = usage.branches[b.branch] ?? [];
     return list;
   }
@@ -282,6 +358,10 @@ export class Kumie {
   /** FR-036 */
   usage(): UsageList {
     return readUsage(this.project);
+  }
+
+  usageAsync(): Promise<UsageList> {
+    return readUsageAsync(this.project);
   }
 
   /** FR-036: 自分を使用中として記録する。この PC でそのブランチを使う Worktree があれば、名前と担当も記録する */

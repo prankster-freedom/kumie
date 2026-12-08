@@ -58,6 +58,26 @@ export function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** 指定ミリ秒だけ非同期に待つ */
+export function sleepAsync(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** 同時実行数を制限して配列を非同期マップする */
+export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await fn(items[idx] as T, idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 export function isDir(p: string): boolean {
   try {
     return fs.statSync(p).isDirectory();

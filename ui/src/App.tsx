@@ -52,7 +52,8 @@ export function App() {
   const [toastMsg, setToastMsg] = useState('');
   const [loadError, setLoadError] = useState('');
   const [projectsLoaded, setProjectsLoaded] = useState(false);
-  const [loadedProject, setLoadedProject] = useState<number | null>(null);
+  const [loadedWorktreesProject, setLoadedWorktreesProject] = useState<number | null>(null);
+  const [loadedRemoteProject, setLoadedRemoteProject] = useState<number | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
 
@@ -87,18 +88,35 @@ export function App() {
       reloadingRef.current = true;
       try {
         const opts = polling ? { polling: true } : undefined;
-        const [w, b, u] = await Promise.all([api.worktrees(target, opts), api.branchList(target, opts), api.usage(target, opts)]);
+        let err: Error | null = null;
+        const wtTask = api.worktrees(target, opts).then(
+          (w) => {
+            if (projectRef.current !== target) return;
+            setWorktrees(w);
+            setLoadedWorktreesProject(target);
+          },
+          (e: Error) => {
+            err ??= e;
+            if (projectRef.current === target) setLoadedWorktreesProject(target);
+          },
+        );
+        const remoteTask = Promise.all([api.branchList(target, opts), api.usage(target, opts)]).then(
+          ([b, u]) => {
+            if (projectRef.current !== target) return;
+            setBranches(b);
+            setUsage(u);
+            setLoadedRemoteProject(target);
+          },
+          (e: Error) => {
+            err ??= e;
+            if (projectRef.current === target) setLoadedRemoteProject(target);
+          },
+        );
+        await Promise.all([wtTask, remoteTask]);
         if (projectRef.current !== target) return;
-        setWorktrees(w);
-        setBranches(b);
-        setUsage(u);
-        setLoadError('');
-      } catch (e) {
-        if (projectRef.current !== target) return;
-        setLoadError((e as Error).message);
+        setLoadError(err ? (err as Error).message : '');
       } finally {
         reloadingRef.current = false;
-        if (projectRef.current === target) setLoadedProject(target);
       }
     },
     [project],
@@ -135,7 +153,8 @@ export function App() {
     }
   };
 
-  const loadingProject = project !== null && loadedProject !== project;
+  const loadingLocal = project !== null && loadedWorktreesProject !== project;
+  const loadingRemote = project !== null && loadedRemoteProject !== project;
   const shown = worktrees.filter((w) => (filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter));
   const shownBranches = branches.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
   const current = worktrees.find((w) => w.name === selected) ?? null;
@@ -219,7 +238,7 @@ export function App() {
                     Fetch
                   </Button>
                 </EnvHeading>
-                {loadingProject ? (
+                {loadingRemote ? (
                   <LoadingPlaceholder />
                 ) : shownBranches.length > 0 ? (
                   <BranchSection project={project} branches={shownBranches} defaultBranch={info?.defaultBranch} me={me} onChanged={reload} onCreateWorktree={(branch) => setWizard({ branch })} toast={toast} />
@@ -247,7 +266,7 @@ export function App() {
                     {loadError}
                   </Alert>
                 )}
-                {loadingProject ? (
+                {loadingLocal ? (
                   <LoadingPlaceholder />
                 ) : (
                   <>

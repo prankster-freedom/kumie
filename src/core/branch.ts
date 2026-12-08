@@ -5,37 +5,85 @@
 import { ErrorCode, KumieError } from "./error.ts";
 import { git } from "./git.ts";
 import type { Project } from "./project.ts";
-import { inferAgent, orphanNames, remoteBranches } from "./remote.ts";
+import { inferAgent, orphanNames, orphanNamesAsync, remoteBranches, remoteBranchesAsync } from "./remote.ts";
 import { type BranchWork, type PullResult, type RemoteBranch, compareStr } from "./types.ts";
-import { lines, parseTime } from "./util.ts";
+import { lines, mapLimit, parseTime } from "./util.ts";
 
 /** 最新コミットがこの日数より前の、リモートにだけあるブランチは一覧から除く（FR-060。FR-033 と同じ） */
 const STALE_DAYS = 90;
 
-/** ローカルブランチ（`refs/heads`）。並びは問わない */
-function localBranches(p: Project): RemoteBranch[] {
-  const out = p.gitOut(["for-each-ref", "--format=%(refname)%09%(committerdate:iso-strict)%09%(contents:subject)", "refs/heads"]);
-  const result: RemoteBranch[] = [];
+interface LocalBranchInfo extends RemoteBranch {
+  upstream: string;
+  track: string;
+}
+
+const LOCAL_BRANCHES_ARGS = [
+  "for-each-ref",
+  "--format=%(refname)%09%(committerdate:iso-strict)%09%(upstream:short)%09%(upstream:track,nobracket)%09%(contents:subject)",
+  "refs/heads",
+];
+
+function parseLocalBranches(out: string): LocalBranchInfo[] {
+  const result: LocalBranchInfo[] = [];
   for (const l of lines(out)) {
-    const [r = "", date = "", ...rest] = l.split("\t");
-    if (r.startsWith("refs/heads/")) result.push({ branch: r.slice("refs/heads/".length), date, subject: rest.join("\t") });
+    const [r = "", date = "", upstream = "", track = "", ...rest] = l.split("\t");
+    if (r.startsWith("refs/heads/")) {
+      result.push({ branch: r.slice("refs/heads/".length), date, upstream, track, subject: rest.join("\t") });
+    }
   }
   return result;
+}
+
+/** ローカルブランチ（`refs/heads`）。並びは問わない */
+function localBranches(p: Project): LocalBranchInfo[] {
+  return parseLocalBranches(p.gitOut(LOCAL_BRANCHES_ARGS));
+}
+
+async function localBranchesAsync(p: Project): Promise<LocalBranchInfo[]> {
+  return parseLocalBranches(await p.gitOutAsync(LOCAL_BRANCHES_ARGS));
+}
+
+function parseMerged(out: string): Set<string> {
+  return new Set(lines(out).filter((r) => r.startsWith("refs/heads/")).map((r) => r.slice("refs/heads/".length)));
 }
 
 /** `origin/<既定>` に含まれるローカルブランチの名前 */
 function mergedIntoDefault(p: Project, def: string): Set<string> {
   const defRef = `refs/remotes/origin/${def}`;
   if (p.gitAllow(["rev-parse", "--verify", "--quiet", defRef]).code !== 0) return new Set();
-  const out = p.gitOut(["for-each-ref", "--format=%(refname)", "--merged", defRef, "refs/heads"]);
-  return new Set(lines(out).filter((r) => r.startsWith("refs/heads/")).map((r) => r.slice("refs/heads/".length)));
+  return parseMerged(p.gitOut(["for-each-ref", "--format=%(refname)", "--merged", defRef, "refs/heads"]));
+}
+
+async function mergedIntoDefaultAsync(p: Project, def: string): Promise<Set<string>> {
+  const defRef = `refs/remotes/origin/${def}`;
+  if ((await p.gitAllowAsync(["rev-parse", "--verify", "--quiet", defRef])).code !== 0) return new Set();
+  return parseMerged(await p.gitOutAsync(["for-each-ref", "--format=%(refname)", "--merged", defRef, "refs/heads"]));
+}
+
+/** `upstream:track,nobracket` から [ahead, behind] を読み取る（upstream が `origin/<branch>` のときのみ使う） */
+function parseTrack(local: LocalBranchInfo): [number, number] | undefined {
+  if (local.upstream !== `origin/${local.branch}`) return undefined;
+  const tr = local.track.trim();
+  if (tr === "gone") return undefined;
+  if (tr === "") return [0, 0];
+  const a = /\bahead\s+(\d+)\b/.exec(tr);
+  const b = /\bbehind\s+(\d+)\b/.exec(tr);
+  if (!a && !b) return undefined;
+  return [a ? Number.parseInt(a[1] ?? "0", 10) : 0, b ? Number.parseInt(b[1] ?? "0", 10) : 0];
+}
+
+function parseAheadBehind(out: string): [number, number] {
+  const [a = "0", b = "0"] = out.split(/\s+/);
+  return [Number.parseInt(a, 10) || 0, Number.parseInt(b, 10) || 0];
 }
 
 /** ローカルが `origin/<b>` より [進み, 遅れ] */
 function aheadBehind(p: Project, branch: string): [number, number] {
-  const out = p.gitOut(["rev-list", "--left-right", "--count", `refs/heads/${branch}...refs/remotes/origin/${branch}`]);
-  const [a = "0", b = "0"] = out.split(/\s+/);
-  return [Number.parseInt(a, 10) || 0, Number.parseInt(b, 10) || 0];
+  return parseAheadBehind(p.gitOut(["rev-list", "--left-right", "--count", `refs/heads/${branch}...refs/remotes/origin/${branch}`]));
+}
+
+async function aheadBehindAsync(p: Project, branch: string): Promise<[number, number]> {
+  return parseAheadBehind(await p.gitOutAsync(["rev-list", "--left-right", "--count", `refs/heads/${branch}...refs/remotes/origin/${branch}`]));
 }
 
 /** 比べられる時刻（読めない日時は最も古い扱い） */
@@ -48,20 +96,29 @@ function newer(a: RemoteBranch, b: RemoteBranch): [string, string] {
   return timeKey(b.date) > timeKey(a.date) ? [b.date, b.subject] : [a.date, a.subject];
 }
 
-/** FR-060。`checkedOut`: Worktree でチェックアウト中のブランチ。`now`: stale の基準の時刻（ミリ秒） */
-export function listBranches(p: Project, checkedOut: Set<string>, now: number): BranchWork[] {
-  const def = p.defaultBranch();
-  const remotes = remoteBranches(p);
-  const orphans = orphanNames(p, def, remotes);
-  const locals = localBranches(p);
-  const merged = mergedIntoDefault(p, def);
-  const cutoff = now - STALE_DAYS * 24 * 60 * 60 * 1000;
+interface BranchCandidate {
+  name: string;
+  local: LocalBranchInfo | undefined;
+  remote: RemoteBranch | undefined;
+  lastCommitAt: string;
+  subject: string;
+  ab: [number, number] | undefined;
+}
 
+function collectCandidates(
+  def: string,
+  remotes: RemoteBranch[],
+  orphans: Set<string>,
+  locals: LocalBranchInfo[],
+  checkedOut: Set<string>,
+  now: number,
+): BranchCandidate[] {
+  const cutoff = now - STALE_DAYS * 24 * 60 * 60 * 1000;
   const remoteMap = new Map(remotes.map((b) => [b.branch, b] as const));
   const localMap = new Map(locals.map((b) => [b.branch, b] as const));
   const names = [...new Set([...remotes, ...locals].map((b) => b.branch))].sort(compareStr);
 
-  const result: BranchWork[] = [];
+  const out: BranchCandidate[] = [];
   for (const name of names) {
     if (checkedOut.has(name) || orphans.has(name)) continue;
     const local = localMap.get(name);
@@ -75,25 +132,58 @@ export function listBranches(p: Project, checkedOut: Set<string>, now: number): 
     }
     const t = parseTime(lastCommitAt);
     if (name !== def && !local && t !== undefined && t < cutoff) continue;
-    let ahead: number | null = null;
-    let behind: number | null = null;
-    if (local && remote) [ahead, behind] = aheadBehind(p, name);
+    const ab = local && remote ? parseTrack(local) : undefined;
+    out.push({ name, local, remote, lastCommitAt, subject, ab });
+  }
+  return out;
+}
+
+function buildBranchList(candidates: BranchCandidate[], merged: Set<string>): BranchWork[] {
+  const result: BranchWork[] = candidates.map((c) => {
+    const ahead = c.ab ? c.ab[0] : null;
+    const behind = c.ab ? c.ab[1] : null;
     // 手元にしかないコミットがなければ取り込み済み。ローカルがなければ対象外（true）
-    const isMerged = !local || merged.has(name) || ahead === 0;
-    result.push({
-      branch: name,
-      local: local !== undefined,
-      remote: remote !== undefined,
+    const isMerged = !c.local || merged.has(c.name) || ahead === 0;
+    return {
+      branch: c.name,
+      local: c.local !== undefined,
+      remote: c.remote !== undefined,
       ahead,
       behind,
       merged: isMerged,
-      agent: inferAgent(name),
-      lastCommitAt,
-      subject,
+      agent: inferAgent(c.name),
+      lastCommitAt: c.lastCommitAt,
+      subject: c.subject,
       usage: [],
-    });
-  }
+    };
+  });
   return result.sort((a, b) => timeKey(b.lastCommitAt) - timeKey(a.lastCommitAt) || compareStr(a.branch, b.branch));
+}
+
+/** FR-060。`checkedOut`: Worktree でチェックアウト中のブランチ。`now`: stale の基準の時刻（ミリ秒） */
+export function listBranches(p: Project, checkedOut: Set<string>, now: number): BranchWork[] {
+  const def = p.defaultBranch();
+  const remotes = remoteBranches(p);
+  const orphans = orphanNames(p, def, remotes);
+  const locals = localBranches(p);
+  const merged = mergedIntoDefault(p, def);
+  const candidates = collectCandidates(def, remotes, orphans, locals, checkedOut, now);
+  for (const c of candidates) {
+    if (c.local && c.remote && !c.ab) c.ab = aheadBehind(p, c.name);
+  }
+  return buildBranchList(candidates, merged);
+}
+
+/** `listBranches` の非同期版 */
+export async function listBranchesAsync(p: Project, checkedOut: Set<string>, now: number): Promise<BranchWork[]> {
+  const [def, remotes, locals] = await Promise.all([p.defaultBranchAsync(), remoteBranchesAsync(p), localBranchesAsync(p)]);
+  const [orphans, merged] = await Promise.all([orphanNamesAsync(p, def, remotes), mergedIntoDefaultAsync(p, def)]);
+  const candidates = collectCandidates(def, remotes, orphans, locals, checkedOut, now);
+  const missingAb = candidates.filter((c) => c.local && c.remote && !c.ab);
+  await mapLimit(missingAb, 6, async (c) => {
+    c.ab = await aheadBehindAsync(p, c.name);
+  });
+  return buildBranchList(candidates, merged);
 }
 
 function refId(p: Project, r: string): string | undefined {

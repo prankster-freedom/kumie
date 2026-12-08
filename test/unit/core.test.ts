@@ -1000,3 +1000,22 @@ test("TC-LCK-001 ロックは処理を 1 つずつにし、所有者のいない
     ErrorCode.LockTimeout,
   );
 });
+
+test("非同期の読み取り（listAsync・branchesAsync・usageAsync・infoAsync・orphansAsync）は同期版と同じ結果を返す", async () => {
+  const f = makeFixture();
+  addWeb(f);
+  f.k.remoteBoard().post("note.md", "# Note\n", false);
+  const now = Date.now();
+  const [infoA, listA, branchesA, usageA, orphansA] = await Promise.all([
+    f.k.infoAsync(),
+    f.k.listAsync(),
+    f.k.branchesAsync(now),
+    f.k.usageAsync(),
+    f.k.orphansAsync(),
+  ]);
+  assert.deepEqual(infoA, f.k.info());
+  assert.deepEqual(listA, f.k.list());
+  assert.deepEqual(branchesA, f.k.branches(now));
+  assert.deepEqual(usageA, f.k.usage());
+  assert.deepEqual(orphansA, f.k.orphans());
+});

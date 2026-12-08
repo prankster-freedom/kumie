@@ -30,13 +30,7 @@ export function suggestAgent(wtPath: string, branch: string | null | undefined):
   return branch ? inferAgent(branch) : null;
 }
 
-export function remoteBranches(p: Project): RemoteBranch[] {
-  const out = p.gitOut([
-    "for-each-ref",
-    "--sort=-committerdate",
-    "--format=%(refname)%09%(committerdate:iso-strict)%09%(contents:subject)",
-    "refs/remotes/origin",
-  ]);
+function parseRemoteBranches(out: string): RemoteBranch[] {
   const result: RemoteBranch[] = [];
   for (const l of lines(out)) {
     const [r = "", date = "", ...rest] = l.split("\t");
@@ -45,6 +39,21 @@ export function remoteBranches(p: Project): RemoteBranch[] {
     if (branch !== "HEAD") result.push({ branch, date, subject: rest.join("\t") });
   }
   return result;
+}
+
+const REMOTE_BRANCHES_ARGS = [
+  "for-each-ref",
+  "--sort=-committerdate",
+  "--format=%(refname)%09%(committerdate:iso-strict)%09%(contents:subject)",
+  "refs/remotes/origin",
+];
+
+export function remoteBranches(p: Project): RemoteBranch[] {
+  return parseRemoteBranches(p.gitOut(REMOTE_BRANCHES_ARGS));
+}
+
+export async function remoteBranchesAsync(p: Project): Promise<RemoteBranch[]> {
+  return parseRemoteBranches(await p.gitOutAsync(REMOTE_BRANCHES_ARGS));
 }
 
 /**
@@ -68,9 +77,62 @@ export function remoteWork(p: Project, checkedOut: Set<string>, now: number): Re
   );
 }
 
+export async function remoteWorkAsync(p: Project, checkedOut: Set<string>, now: number): Promise<RemoteWork[]> {
+  const [def, all] = await Promise.all([p.defaultBranchAsync(), remoteBranchesAsync(p)]);
+  const orphans = await orphanNamesAsync(p, def, all);
+  const cutoff = now - STALE_DAYS * 24 * 60 * 60 * 1000;
+  return all
+    .filter((b) => b.branch !== def && !checkedOut.has(b.branch) && !orphans.has(b.branch))
+    .filter((b) => {
+      const t = parseTime(b.date);
+      return t === undefined || t >= cutoff;
+    })
+    .map((b) => ({ branch: b.branch, agent: inferAgent(b.branch), lastCommitAt: b.date, subject: b.subject }));
+}
+
+// 既定ブランチの先端 SHA ごとにルートコミット引数をキャッシュする（同じ先端に対して全履歴走査を繰り返さない）
+const rootsCache = new Map<string, string[]>();
+
+function cacheRoots(key: string, rootsOut: string): string[] {
+  const args = lines(rootsOut).flatMap((r) => ["--contains", r]);
+  if (rootsCache.size > 100) rootsCache.clear();
+  rootsCache.set(key, args);
+  return args;
+}
+
 function rootsArgs(p: Project, defRef: string): string[] {
+  const rev = p.gitAllow(["rev-parse", "--verify", "--quiet", `${defRef}^{commit}`]);
+  const sha = rev.code === 0 ? rev.stdout.trim() : "";
+  if (sha) {
+    const key = `${p.bare}\0${sha}`;
+    const cached = rootsCache.get(key);
+    if (cached) return cached;
+    return cacheRoots(key, p.gitOut(["rev-list", "--max-parents=0", sha]));
+  }
   const roots = p.gitOut(["rev-list", "--max-parents=0", defRef]);
   return lines(roots).flatMap((r) => ["--contains", r]);
+}
+
+async function rootsArgsAsync(p: Project, defRef: string): Promise<string[]> {
+  const rev = await p.gitAllowAsync(["rev-parse", "--verify", "--quiet", `${defRef}^{commit}`]);
+  const sha = rev.code === 0 ? rev.stdout.trim() : "";
+  if (sha) {
+    const key = `${p.bare}\0${sha}`;
+    const cached = rootsCache.get(key);
+    if (cached) return cached;
+    return cacheRoots(key, await p.gitOutAsync(["rev-list", "--max-parents=0", sha]));
+  }
+  const roots = await p.gitOutAsync(["rev-list", "--max-parents=0", defRef]);
+  return lines(roots).flatMap((r) => ["--contains", r]);
+}
+
+function parseOrphanNames(out: string, all: RemoteBranch[]): Set<string> {
+  const related = new Set(
+    lines(out)
+      .filter((r) => r.startsWith("refs/remotes/origin/"))
+      .map((r) => r.slice("refs/remotes/origin/".length)),
+  );
+  return new Set(all.filter((b) => !related.has(b.branch)).map((b) => b.branch));
 }
 
 /**
@@ -81,12 +143,14 @@ function rootsArgs(p: Project, defRef: string): string[] {
 export function orphanNames(p: Project, def: string, all: RemoteBranch[]): Set<string> {
   if (!all.some((b) => b.branch === def)) return new Set();
   const out = p.gitOut(["for-each-ref", "--format=%(refname)", ...rootsArgs(p, `refs/remotes/origin/${def}`), "refs/remotes/origin"]);
-  const related = new Set(
-    lines(out)
-      .filter((r) => r.startsWith("refs/remotes/origin/"))
-      .map((r) => r.slice("refs/remotes/origin/".length)),
-  );
-  return new Set(all.filter((b) => !related.has(b.branch)).map((b) => b.branch));
+  return parseOrphanNames(out, all);
+}
+
+export async function orphanNamesAsync(p: Project, def: string, all: RemoteBranch[]): Promise<Set<string>> {
+  if (!all.some((b) => b.branch === def)) return new Set();
+  const args = await rootsArgsAsync(p, `refs/remotes/origin/${def}`);
+  const out = await p.gitOutAsync(["for-each-ref", "--format=%(refname)", ...args, "refs/remotes/origin"]);
+  return parseOrphanNames(out, all);
 }
 
 /** origin の `branch` が既定ブランチ `def` と共通の祖先を持つか（`orphanNames` と同じ判定）。既定ブランチが origin になければ false */
@@ -98,6 +162,15 @@ export function sharesHistory(p: Project, def: string, branch: string): boolean 
   return lines(out).includes(target);
 }
 
+export async function sharesHistoryAsync(p: Project, def: string, branch: string): Promise<boolean> {
+  const defRef = `refs/remotes/origin/${def}`;
+  if ((await p.gitAllowAsync(["rev-parse", "--verify", "--quiet", defRef])).code !== 0) return false;
+  const target = `refs/remotes/origin/${branch}`;
+  const args = await rootsArgsAsync(p, defRef);
+  const out = await p.gitOutAsync(["for-each-ref", "--format=%(refname)", ...args, target]);
+  return lines(out).includes(target);
+}
+
 /** 既定ブランチと共通の祖先を持たない origin のブランチ */
 export function listOrphans(p: Project): RemoteBranch[] {
   const def = p.defaultBranch();
@@ -106,8 +179,20 @@ export function listOrphans(p: Project): RemoteBranch[] {
   return all.filter((b) => orphans.has(b.branch));
 }
 
+export async function listOrphansAsync(p: Project): Promise<RemoteBranch[]> {
+  const [def, all] = await Promise.all([p.defaultBranchAsync(), remoteBranchesAsync(p)]);
+  const orphans = await orphanNamesAsync(p, def, all);
+  return all.filter((b) => orphans.has(b.branch));
+}
+
 function assertOrphan(p: Project, branch: string): void {
   if (!listOrphans(p).some((b) => b.branch === branch)) {
+    throw KumieError.notFound(`Orphan ブランチが見つかりません: ${branch}`);
+  }
+}
+
+async function assertOrphanAsync(p: Project, branch: string): Promise<void> {
+  if (!(await listOrphansAsync(p)).some((b) => b.branch === branch)) {
     throw KumieError.notFound(`Orphan ブランチが見つかりません: ${branch}`);
   }
 }
@@ -120,8 +205,20 @@ export function orphanFiles(p: Project, branch: string): string[] {
     .filter((s) => s !== "");
 }
 
+export async function orphanFilesAsync(p: Project, branch: string): Promise<string[]> {
+  await assertOrphanAsync(p, branch);
+  return (await p.gitAsync(["ls-tree", "-r", "-z", "--name-only", `refs/remotes/origin/${branch}`])).stdout
+    .split("\0")
+    .filter((s) => s !== "");
+}
+
 /** ファイルの内容（パーシャルクローンではこのファイルの中身だけが取得される） */
 export function orphanShow(p: Project, branch: string, file: string): string {
   if (!orphanFiles(p, branch).includes(file)) throw KumieError.notFound(`ファイルが見つかりません: ${branch}:${file}`);
   return p.git(["show", `refs/remotes/origin/${branch}:${file}`]).stdout;
+}
+
+export async function orphanShowAsync(p: Project, branch: string, file: string): Promise<string> {
+  if (!(await orphanFilesAsync(p, branch)).includes(file)) throw KumieError.notFound(`ファイルが見つかりません: ${branch}:${file}`);
+  return (await p.gitAsync(["show", `refs/remotes/origin/${branch}:${file}`])).stdout;
 }

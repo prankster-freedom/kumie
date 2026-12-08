@@ -3,7 +3,7 @@
 
 import * as fs from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
-import { type IpcContext, type Launch, Registry, dispatchSafe, findProjectRoot, githubEnabledByEnv } from "../core/index.ts";
+import { type IpcContext, type Launch, READ_COMMANDS, Registry, dispatchSafeAsync, findProjectRoot, githubEnabledByEnv } from "../core/index.ts";
 import type { CallMessage, WorkerInit, WorkerMessage } from "./protocol.ts";
 
 const port = parentPort;
@@ -48,8 +48,8 @@ const ctx: IpcContext = {
 // 調べるとき用: 環境変数 KUMIE_IPC_LOG にファイルを指定すると、呼び出しのコマンド名と成否を追記する（引数は書かない）
 const logFile = process.env.KUMIE_IPC_LOG;
 
-port.on("message", (m: CallMessage) => {
-  const result = dispatchSafe(ctx, m.cmd, m.args);
+async function handle(m: CallMessage): Promise<void> {
+  const result = await dispatchSafeAsync(ctx, m.cmd, m.args);
   if (logFile) {
     try {
       fs.appendFileSync(logFile, `${new Date().toISOString()} ${m.cmd} ${result.ok ? "ok" : result.error.code}\n`);
@@ -58,4 +58,15 @@ port.on("message", (m: CallMessage) => {
     }
   }
   post({ type: "result", id: m.id, result });
+}
+
+// 書き込み・変更系のコマンドは直列化して同じプロジェクトへの git 操作を並べない
+let writeChain: Promise<void> = Promise.resolve();
+
+port.on("message", (m: CallMessage) => {
+  if (READ_COMMANDS.has(m.cmd)) {
+    void handle(m);
+    return;
+  }
+  writeChain = writeChain.then(() => handle(m));
 });
