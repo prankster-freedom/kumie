@@ -2,6 +2,10 @@
 
 Release notes for every version of Kumie. The latest two versions are also listed in [README.en.md](README.en.md#release-notes). ([日本語](release-notes.md))
 
+## 0.2.1 (2026-12-08)
+
+- fix: Show a loading indicator instead of empty-state messages ("No branches" / "No worktrees") while loading the dashboard or switching projects
+
 ## 0.2.0 (2026-12-08)
 
 - feat: Added opening a worktree in the current editor window on double-click, or in a new window on Shift+double-click
