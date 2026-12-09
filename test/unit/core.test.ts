@@ -7,14 +7,17 @@ import * as path from "node:path";
 import { after, test } from "node:test";
 import {
   type BranchWork,
+  type IpcContext,
   type Launch,
   type NewWorktree,
+  type ProjectEntry,
   type WorktreeInfo,
   type WorktreeMeta,
   Board,
   ErrorCode,
   Kumie,
   dashboardFastAsync,
+  dispatch,
   identity,
   inferAgent,
   initProject,
@@ -1063,3 +1066,39 @@ test("非同期の読み取り（listAsync・branchesAsync・usageAsync・infoAs
   assert.equal(cached?.worktrees?.length, listA.length);
   assert.equal(cached?.branches?.length, branchesA.length);
 });
+
+test("projects.init / projects.add は既存登録済みの別プロジェクトが末尾にあっても対象プロジェクトを返す", () => {
+  const f = makeFixture();
+  const root1 = path.join(f.tmp, "proj-first");
+  const root2 = path.join(f.tmp, "proj-second");
+  initProject(root1, f.url, f.registry);
+  initProject(root2, f.url, f.registry);
+
+  const ctx: IpcContext = {
+    registry: f.registry,
+    version: "0.0.0",
+    useGithub: false,
+    opener: {
+      plan: () => undefined,
+      open: () => {},
+      revealFolder: () => {},
+    },
+  };
+
+  // proj-first を空にして再クローンしても、末尾の proj-second ではなく proj-first が返る
+  fs.rmSync(root1, { recursive: true, force: true });
+  const initRes = dispatch(ctx, "projects.init", { dir: root1, url: f.url }) as {
+    projects: ProjectEntry[];
+    project?: ProjectEntry;
+  };
+  assert.equal(initRes.projects.length, 3);
+  assert.equal(initRes.project?.name, "proj-first");
+
+  const addRes = dispatch(ctx, "projects.add", { root: root1 }) as {
+    projects: ProjectEntry[];
+    project?: ProjectEntry;
+  };
+  assert.equal(addRes.project?.id, initRes.project?.id);
+  assert.equal(addRes.project?.name, "proj-first");
+});
+

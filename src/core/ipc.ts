@@ -166,13 +166,16 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       return { version: ctx.version, initialProject: initialProject(ctx) };
     case "projects.list":
       return ctx.registry.list();
-    case "projects.add":
-      return ctx.registry.register(a.str("root"));
+    case "projects.add": {
+      const root = a.str("root");
+      const projects = ctx.registry.register(root);
+      return { projects, project: ctx.registry.find(root) };
+    }
     case "projects.init": {
       const dir = a.str("dir");
       const url = a.optStr("url")?.trim() || undefined;
-      initProject(dir, url, ctx.registry);
-      return ctx.registry.list();
+      const p = initProject(dir, url, ctx.registry);
+      return { projects: ctx.registry.list(), project: ctx.registry.find(p.root) };
     }
     case "projects.remove":
       return ctx.registry.unregister(a.str("root"));
