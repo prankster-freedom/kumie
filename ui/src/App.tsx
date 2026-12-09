@@ -492,7 +492,7 @@ export function App() {
       )}
       {wizard !== null && project !== null && (
         <Wizard
-          key={wizard.branch ?? 'new'}
+          key={`${project}-${wizard.branch ?? 'new'}`}
           project={project}
           info={info}
           initialBranch={wizard.branch}
@@ -699,9 +699,9 @@ function TopBar(props: {
     setBusy(true);
     try {
       // URL があればクローンして初期化、なければ既存のプロジェクトを登録する
-      const list = url.trim() ? await api.initProject(dir.trim(), url.trim()) : await api.addProject(dir.trim());
-      props.setProjects(list);
-      const added = list[list.length - 1];
+      const res = url.trim() ? await api.initProject(dir.trim(), url.trim()) : await api.addProject(dir.trim());
+      props.setProjects(res.projects);
+      const added = res.project ?? res.projects[res.projects.length - 1];
       if (added) props.setProject(added.id);
       const shouldOpenWizard = createWorktree && !!added;
       closeAdd();

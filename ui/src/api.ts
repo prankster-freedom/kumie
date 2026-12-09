@@ -271,8 +271,8 @@ export interface NewWorktree {
 export const api = {
   appInfo: () => call<AppInfo>('app.info'),
   projects: () => call<ProjectEntry[]>('projects.list'),
-  addProject: (root: string) => call<ProjectEntry[]>('projects.add', { root }),
-  initProject: (dir: string, url: string) => call<ProjectEntry[]>('projects.init', { dir, url }),
+  addProject: (root: string) => call<{ projects: ProjectEntry[]; project?: ProjectEntry }>('projects.add', { root }),
+  initProject: (dir: string, url: string) => call<{ projects: ProjectEntry[]; project?: ProjectEntry }>('projects.init', { dir, url }),
   info: (project: number) => call<ProjectInfo>('project.info', { project }),
   dashboardCache: (project: number) => call<DashboardCache | null>('dashboard.cache', { project }),
   dashboardFast: (project: number) => call<DashboardFastSnapshot>('dashboard.fast', { project }),
