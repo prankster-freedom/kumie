@@ -131,6 +131,7 @@ export function finishIpcLog(
   const idx = entries.findIndex((e) => e.id === id);
   if (idx === -1) return;
   const cur = entries[idx];
+  if (!cur) return;
   const updated: LogEntry = outcome.ok
     ? {
         ...cur,

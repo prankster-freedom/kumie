@@ -17,14 +17,14 @@ test('clearLogs は実行中（pending）のログを残し、完了済み・操
 
   const remaining = getLogsSnapshot();
   assert.equal(remaining.length, 1);
-  assert.equal(remaining[0].id, pendingId);
-  assert.equal(remaining[0].status, 'pending');
-  assert.equal(remaining[0].title, 'create');
+  assert.equal(remaining[0]?.id, pendingId);
+  assert.equal(remaining[0]?.status, 'pending');
+  assert.equal(remaining[0]?.title, 'create');
 
   // クリア後に実行中の IPC が完了しても正しく更新されること
   finishIpcLog(pendingId, { ok: true, value: { ok: true } }, 34);
   const afterFinish = getLogsSnapshot();
   assert.equal(afterFinish.length, 1);
-  assert.equal(afterFinish[0].status, 'ok');
-  assert.equal(afterFinish[0].durationMs, 34);
+  assert.equal(afterFinish[0]?.status, 'ok');
+  assert.equal(afterFinish[0]?.durationMs, 34);
 });
