@@ -302,13 +302,33 @@ describe('UI（E2E）', () => {
     const remote = page.getByTestId('remote-envs');
     const select = remote.getByTestId('branch-select');
     await select.waitFor();
-    const branches = async () => (await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).sort();
+    const branches = async () => {
+      await select.click();
+      const opts = await remote.getByTestId('branch-options').locator('[role="option"]').evaluateAll((os) => os.map((o) => o.getAttribute('data-branch') ?? ''));
+      await page.keyboard.press('Escape');
+      return opts.sort();
+    };
     const selectBranch = async (name: string) => {
-      await select.selectOption(name);
+      await select.click();
+      await remote.getByTestId('branch-options').locator(`[data-branch="${name}"]`).click();
       await remote.getByTestId('branch-name').filter({ hasText: name }).waitFor();
     };
     // 接頭辞のないブランチや既定ブランチも出る。Orphan は出ない
     assert.deepEqual(await branches(), ['claude/fix-login', 'copilot/add-tests', 'feature/plain', 'main']);
+    // プルダウンクリック時にフリーテキストで部分一致絞り込みができる
+    await select.click();
+    const search = remote.getByTestId('branch-search');
+    await search.waitFor();
+    await search.fill('login');
+    assert.deepEqual(
+      await remote.getByTestId('branch-options').locator('[role="option"]').evaluateAll((os) => os.map((o) => o.getAttribute('data-branch') ?? '')),
+      ['claude/fix-login'],
+    );
+    await search.fill('no-such-branch');
+    await remote.getByTestId('branch-no-match').waitFor();
+    await search.fill('plain');
+    await search.press('Enter');
+    await remote.getByTestId('branch-name').filter({ hasText: 'feature/plain' }).waitFor();
     const row = remote.getByTestId('branch-row');
     await selectBranch('main');
     assert.equal(await row.getByTestId('delete-main').count(), 0, '既定ブランチには削除ボタンを出さない');
@@ -350,7 +370,8 @@ describe('UI（E2E）', () => {
     const select = section.getByTestId('branch-select');
     const row = section.getByTestId('branch-row');
     const selectBranch = async (name: string) => {
-      await select.selectOption(name);
+      await select.click();
+      await section.getByTestId('branch-options').locator(`[data-branch="${name}"]`).click();
       await section.getByTestId('branch-name').filter({ hasText: name }).waitFor();
     };
     await selectBranch('feature/plain');

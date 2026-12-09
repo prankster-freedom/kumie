@@ -1,12 +1,11 @@
-import { ArrowDownToLine, GitBranch, LoaderCircle, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowDownToLine, Check, ChevronDown, GitBranch, LoaderCircle, Plus, Search, Trash2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { IpcError, api, type BranchWork } from './api';
 import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import { Card } from './components/ui/card';
 import { Checkbox } from './components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
-import { NativeSelect } from './components/ui/input';
 import { cn } from './lib/utils';
 import { AgentBadge, UsageBadge, splitUsage, timeAgo, type UsageMe } from './util';
 
@@ -60,6 +59,165 @@ export function PullButton({ project, branch, onDone, toast, className }: { proj
   );
 }
 
+function branchOptionLabel(b: BranchWork): string {
+  const where = b.local && b.remote ? 'ローカル・リモート' : b.local ? 'ローカル' : 'リモート';
+  const ab = b.ahead !== null && b.behind !== null ? ` · ↑${b.ahead} ↓${b.behind}` : '';
+  return `${b.branch}（${where}${ab}）`;
+}
+
+function BranchSelect({ branches, value, onChange }: { branches: BranchWork[]; value: string; onChange: (branch: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listboxId = useId();
+
+  const current = branches.find((b) => b.branch === value) ?? branches[0];
+  const needle = query.trim().toLowerCase();
+  const filtered = needle ? branches.filter((b) => b.branch.toLowerCase().includes(needle)) : branches;
+  const safeIndex = Math.min(activeIndex, Math.max(0, filtered.length - 1));
+
+  const close = (returnFocus = false) => {
+    setOpen(false);
+    setQuery('');
+    setActiveIndex(0);
+    if (returnFocus) triggerRef.current?.focus();
+  };
+
+  const pick = (branch: string) => {
+    onChange(branch);
+    close(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) close(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  const openDropdown = () => {
+    const idx = branches.findIndex((b) => b.branch === value);
+    setActiveIndex(idx >= 0 ? idx : 0);
+    setQuery('');
+    setOpen(true);
+  };
+
+  return (
+    <div ref={rootRef} className="relative min-w-0 flex-1">
+      <button
+        ref={triggerRef}
+        type="button"
+        role="combobox"
+        aria-label="リモートのブランチを選択"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-controls={listboxId}
+        data-testid="branch-select"
+        onClick={() => (open ? close(false) : openDropdown())}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) openDropdown();
+          }
+        }}
+        className="flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-1.5 text-left font-mono text-xs shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="min-w-0 truncate">{current ? branchOptionLabel(current) : ''}</span>
+        <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div
+          className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-input bg-background shadow-md"
+          data-testid="branch-dropdown"
+        >
+          <div className="flex items-center gap-1.5 border-b px-2.5 py-1.5">
+            <Search className="size-3.5 shrink-0 text-muted-foreground" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActiveIndex(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setActiveIndex((i) => (filtered.length ? Math.min(i + 1, filtered.length - 1) : 0));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActiveIndex((i) => Math.max(i - 1, 0));
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const hit = filtered[safeIndex];
+                  if (hit) pick(hit.branch);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  close(true);
+                }
+              }}
+              placeholder="ブランチ名で絞り込み…"
+              aria-label="ブランチ名で絞り込み"
+              className="h-6 w-full min-w-0 bg-transparent font-mono text-xs placeholder:text-muted-foreground focus:outline-none"
+              data-testid="branch-search"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="検索をクリア"
+                onClick={() => {
+                  setQuery('');
+                  setActiveIndex(0);
+                  inputRef.current?.focus();
+                }}
+                className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            )}
+          </div>
+          <ul id={listboxId} role="listbox" className="max-h-60 overflow-y-auto py-1" data-testid="branch-options">
+            {filtered.length === 0 ? (
+              <li className="px-3 py-2 text-xs text-muted-foreground" data-testid="branch-no-match">
+                一致するブランチはありません
+              </li>
+            ) : (
+              filtered.map((b, i) => {
+                const selected = b.branch === current?.branch;
+                const active = i === safeIndex;
+                return (
+                  <li
+                    key={b.branch}
+                    role="option"
+                    aria-selected={selected}
+                    data-branch={b.branch}
+                    onMouseEnter={() => setActiveIndex(i)}
+                    onClick={() => pick(b.branch)}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2 px-2.5 py-1.5 font-mono text-xs',
+                      active && 'bg-accent text-accent-foreground',
+                      selected && 'font-semibold',
+                    )}
+                  >
+                    <Check className={cn('size-3.5 shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
+                    <span className="min-w-0 truncate">{branchOptionLabel(b)}</span>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BranchSection({
   project,
   branches,
@@ -85,24 +243,7 @@ export function BranchSection({
     <>
       <div className="flex flex-col gap-2.5" data-testid="branch-list">
         <div className="flex items-center gap-2">
-          <NativeSelect
-            aria-label="リモートのブランチを選択"
-            className="h-8 min-w-0 flex-1 font-mono text-xs"
-            value={current.branch}
-            onChange={(e) => setSelected(e.target.value)}
-            data-testid="branch-select"
-          >
-            {branches.map((b) => {
-              const where = b.local && b.remote ? 'ローカル・リモート' : b.local ? 'ローカル' : 'リモート';
-              const ab = b.ahead !== null && b.behind !== null ? ` · ↑${b.ahead} ↓${b.behind}` : '';
-              return (
-                <option key={b.branch} value={b.branch}>
-                  {b.branch}（{where}
-                  {ab}）
-                </option>
-              );
-            })}
-          </NativeSelect>
+          <BranchSelect branches={branches} value={current.branch} onChange={setSelected} />
           <span className="shrink-0 text-xs text-muted-foreground" data-testid="branch-count">
             {branches.length} 件
           </span>
