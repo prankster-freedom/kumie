@@ -25,4 +25,5 @@ export interface CallMessage {
 export type WorkerMessage =
   | { type: "result"; id: number; result: IpcResult }
   | { type: "open"; launch: Launch }
-  | { type: "reveal"; dir: string };
+  | { type: "reveal"; dir: string }
+  | { type: "switchFolder"; dir: string };

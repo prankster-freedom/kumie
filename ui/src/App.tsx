@@ -706,6 +706,7 @@ function TopBar(props: {
       const shouldOpenWizard = createWorktree && !!added;
       closeAdd();
       if (shouldOpenWizard) props.onOpenWizard();
+      else if (added) void api.openProject(added.id).catch(() => undefined);
     } catch (e) {
       props.toast(`追加できません: ${(e as Error).message}`);
     } finally {
@@ -723,7 +724,15 @@ function TopBar(props: {
           aria-label="プロジェクトの切り替え"
           className="h-8 w-56 text-sm"
           value={props.project ?? ''}
-          onChange={(e) => (e.target.value === ADD_PROJECT ? setAdding(true) : props.setProject(Number(e.target.value)))}
+          onChange={(e) => {
+            if (e.target.value === ADD_PROJECT) {
+              setAdding(true);
+              return;
+            }
+            const id = Number(e.target.value);
+            props.setProject(id);
+            void api.openProject(id).catch(() => undefined);
+          }}
           data-testid="project-select"
         >
           {props.project === null && <option value="">プロジェクトを選択</option>}

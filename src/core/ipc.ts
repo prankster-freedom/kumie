@@ -31,6 +31,7 @@ export const COMMANDS = [
   "projects.add",
   "projects.init",
   "projects.remove",
+  "projects.open",
   "project.info",
   "dashboard.cache",
   "dashboard.fast",
@@ -179,6 +180,12 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
     }
     case "projects.remove":
       return ctx.registry.unregister(a.str("root"));
+    case "projects.open": {
+      const entry = ctx.registry.get(a.id());
+      if (!entry.exists) throw KumieError.notFound(`プロジェクトが見つかりません: ${entry.root}`);
+      ctx.opener.switchFolder?.(entry.root);
+      return { ok: true, root: entry.root };
+    }
     case "project.info":
       return open(ctx, a.id()).info();
     case "dashboard.cache":

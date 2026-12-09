@@ -42,6 +42,9 @@ const ctx: IpcContext = {
     revealFolder(dir) {
       post({ type: "reveal", dir });
     },
+    switchFolder(dir) {
+      post({ type: "switchFolder", dir });
+    },
   },
 };
 
