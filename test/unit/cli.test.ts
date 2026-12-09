@@ -240,11 +240,14 @@ test("TC-CLI-010 ブランチ・使用中の記録・open のコマンド", () =
   c.withProject();
   const src = path.join(c.base, "src");
   const bare = path.join(c.root, ".bare");
-  // add で自動に記録される（使用者は git の作成者名と PC 名）
+  // add で自動に記録される（KUMIE_HOST 未指定時は生のホスト名ではなく短い匿名 ID）
   const usage = c.json(c.root, ["usage"]);
-  assert.deepEqual(usage.me, { user: "Kumie Test", host: "PC-TEST" });
+  assert.equal(usage.me.user, "Kumie Test");
+  assert.match(usage.me.host, /^pc-[0-9a-f]{6}$/);
+  assert.notEqual(usage.me.host, "PC-TEST");
   assert.equal(usage.branches["wt-a"][0].worktree, "wt-a");
-  assert.ok(c.run(c.root, ["usage"]).stdout.includes("Kumie Test@PC-TEST"));
+  assert.ok(c.run(c.root, ["usage"]).stdout.includes(`Kumie Test@${usage.me.host}`));
+  assert.equal(JSON.parse(c.runIn(c.root, ["usage", "--json"], undefined, { KUMIE_HOST: "PC-LABEL" }).stdout).me.host, "PC-LABEL");
   // 名前を省くと Worktree のブランチ
   assert.equal(c.run(c.wt(), ["release"]).code, 0);
   assert.ok(!("wt-a" in c.json(c.root, ["usage"]).branches));

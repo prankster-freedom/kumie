@@ -28,6 +28,7 @@ function testEnv(home: string): NodeJS.ProcessEnv {
     // 使用中の自動の記録（FR-036）は止める。リモートホワイトボードが未作成である前提のケースがあるため。
     // 画面からの登録・解除は止めずに確かめる（TC-UI-015）
     KUMIE_NO_USAGE: '1',
+    KUMIE_HOST: 'PC-E2E',
     COMPUTERNAME: 'PC-E2E',
   };
 }

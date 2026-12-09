@@ -900,6 +900,19 @@ test("TC-AGT-009 使用中の記録をリモートホワイトボードで共有
     code(() => f.k.releaseBranch("-bad")),
     ErrorCode.InvalidArgument,
   );
+  // 生のホスト名ではなく短い匿名 ID になり、git config kumie.host / KUMIE_HOST で明示指定できる
+  const prevHost = process.env.KUMIE_HOST;
+  try {
+    delete process.env.KUMIE_HOST;
+    assert.match(identity(f.k.project)?.host ?? "", /^pc-[0-9a-f]{6}$/);
+    sh(bare(f), ["config", "kumie.host", "home-pc"]);
+    assert.equal(identity(f.k.project)?.host, "home-pc");
+    process.env.KUMIE_HOST = "env-pc";
+    assert.equal(identity(f.k.project)?.host, "env-pc");
+  } finally {
+    if (prevHost === undefined) delete process.env.KUMIE_HOST;
+    else process.env.KUMIE_HOST = prevHost;
+  }
 });
 
 test("TC-AGT-010 使用中の記録には user.name が要り、自動の記録の失敗では Worktree を残す", () => {

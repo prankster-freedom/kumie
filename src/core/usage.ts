@@ -3,6 +3,8 @@
 // リモートホワイトボードの既定のブランチの `.kumie/branch-usage.json` に置く。書き込みは `remote-board.ts` の
 // 書き込み（取得し直し・当て直し）を使い、読み取りは手元の `origin/remote-board` だけを見る。
 
+import { createHash } from "node:crypto";
+import * as os from "node:os";
 import { ErrorCode, KumieError } from "./error.ts";
 import type { Project } from "./project.ts";
 import { DEFAULT_BRANCH, RemoteBoard } from "./remote-board.ts";
@@ -12,17 +14,37 @@ import { isoNow } from "./util.ts";
 /** 記録のファイルのパス（リモートホワイトボードの中） */
 export const USAGE_PATH = ".kumie/branch-usage.json";
 
-/** PC 名。Windows の `COMPUTERNAME`、なければ `HOSTNAME`、それもなければ `unknown` */
-export function hostName(): string {
+function rawHostName(): string {
   for (const k of ["COMPUTERNAME", "HOSTNAME"]) {
     const v = process.env[k]?.trim();
     if (v) return v;
   }
-  return "unknown";
+  return os.hostname().trim() || "unknown";
+}
+
+/** 生のホスト名をそのまま出さないための短い匿名 ID（`pc-xxxxxx`） */
+export function anonymousHostId(raw: string): string {
+  return `pc-${createHash("sha256").update(`kumie-host:${raw}`).digest("hex").slice(0, 6)}`;
 }
 
 /**
- * 自分（`user.name` と PC 名）。未設定なら null。
+ * PC の識別ラベル。生のホスト名をリモートに出さないため、
+ * 環境変数 `KUMIE_HOST` または `git config kumie.host` の明示指定があればそれを使い、
+ * 未指定なら短い匿名 ID（`pc-xxxxxx`）を使う。
+ */
+export function hostName(p?: Project): string {
+  const env = process.env.KUMIE_HOST?.trim();
+  if (env) return env;
+  if (p) {
+    const r = p.gitAllow(["config", "--get", "kumie.host"]);
+    const cfg = r.stdout.trim();
+    if (r.code === 0 && cfg) return cfg;
+  }
+  return anonymousHostId(rawHostName());
+}
+
+/**
+ * 自分（`user.name` と PC の識別ラベル）。未設定なら null。
  * git がコミットの作成者を決めるのと同じく、環境変数 `GIT_AUTHOR_NAME` があればそれを先に使う
  */
 export function identity(p: Project): UsageIdentity | null {
@@ -32,7 +54,7 @@ export function identity(p: Project): UsageIdentity | null {
     user = r.stdout.trim();
     if (r.code !== 0 || !user) return null;
   }
-  return { user, host: hostName() };
+  return { user, host: hostName(p) };
 }
 
 function requireIdentity(p: Project): UsageIdentity {
