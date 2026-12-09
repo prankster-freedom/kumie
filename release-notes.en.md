@@ -2,6 +2,18 @@
 
 Release notes for every version of Kumie. The latest two versions are also listed in [README.en.md](README.en.md#release-notes). ([日本語](release-notes.md))
 
+## 0.3.0 (2026-12-09)
+
+- feat: Show an indeterminate state on parent folders in the sparse checkout tree when subfolders are selected
+- feat: Run worktree creation and removal in the background so the dashboard remains usable during operations
+- feat: Organized remote work environments into a dropdown selector and hid missing projects from the project switcher
+- feat: Sped up initial dashboard loading and sparse checkout tree rendering
+- fix: Use an anonymous ID or explicit label instead of raw hostnames in branch usage records
+- fix: Fixed empty directories remaining after worktree removal and corrected the display of removed worktrees
+- fix: Clarified the size source label in the sparse checkout tree
+- fix: Keep in-progress entries when clearing the operation log
+- fix: Prevent duplicate PATH entries in CLI installation instructions
+
 ## 0.2.1 (2026-12-08)
 
 - fix: Show a loading indicator instead of empty-state messages ("No branches" / "No worktrees") while loading the dashboard or switching projects

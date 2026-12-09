@@ -2,7 +2,7 @@
   "name": "kumie",
   "displayName": "Kumie",
   "description": "人間と AI エージェントのための Git Worktree オーケストレーター（VS Code 拡張と Node.js の CLI）",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "prankster-freedom",
   "license": "MIT",
   "private": true,
