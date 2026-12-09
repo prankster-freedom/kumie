@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "branches": {
+    "main": [
+      {
+        "user": "prankster-freedom",
+        "host": "SEMS-DESKTOP-89",
+        "worktree": "wt-main",
+        "since": "2026-12-09T14:46:48.627Z"
+      }
+    ]
+  }
+}
