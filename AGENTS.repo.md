@@ -41,6 +41,7 @@
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 
 - 当面関係者はユーザー本人のみ。`main` を基点に `feature/*` / `fix/*` で作業し、Canary / Official の 2 段階運用を使う。デプロイは行わない。
+- **変更依頼時の自動カナリアリリース（当面の暫定運用）**: 当面の間、ユーザーから変更依頼があった場合は、作業・検証完了後に承認を待たずコミットおよび `canary` ブランチへの push（カナリアリリース）まで進める（`AGENTS.md` 2 章の `commit` 指示制限の例外。`main` への昇格・`release/vX.Y.Z` の `/self-approve` は引き続きユーザー指示・承認を待つ）。
 - `canary` 昇格 PR は CI 通過後に自動マージする（承認不要）。`release/vX.Y.Z` の PR は `/self-approve` で承認する。詳細は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)。
 - ツール別ブランチ名は、Claude Code が `feature/Claude-Code-<変更内容>`、Antigravity（Gemini）が `feature/Gemini-<変更内容>`（ケバブケース）とする。
 - 開発の引き継ぎに使う `agent-notes/*` ブランチと、Kumie が製品機能として扱う `.shared-board` を混同しない。
