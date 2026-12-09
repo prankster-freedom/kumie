@@ -143,7 +143,7 @@ export function LogDialog({ open, onOpenChange, toast }: { open: boolean; onOpen
               size="sm"
               onClick={() => {
                 clearLogs();
-                toast('ログをクリアしました');
+                toast(pendingCount > 0 ? '実行中以外のログをクリアしました' : 'ログをクリアしました');
               }}
               data-testid="log-clear"
             >

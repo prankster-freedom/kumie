@@ -41,8 +41,9 @@ export function getLogsSnapshot(): readonly LogEntry[] {
   return entries;
 }
 
+/** 実行中（pending）のログを残し、完了済み・操作ログをクリアする */
 export function clearLogs(): void {
-  entries = [];
+  entries = entries.filter((e) => e.status === 'pending');
   notify();
 }
 
