@@ -570,10 +570,19 @@ describe('UI（E2E）', () => {
     await page.getByTestId('add-repo-create-worktree').click();
     await page.getByTestId('add-repo-submit').click();
     await page.getByTestId('wizard').waitFor();
+    const addedVal = await page.getByTestId('project-select').inputValue();
+    assert.ok(addedVal !== '1', '追加したプロジェクトに切り替わっている');
     await page.getByTestId('wizard-branch').press('Tab');
     assert.equal(await page.getByTestId('wizard-branch').inputValue(), 'main');
     await page.getByRole('button', { name: 'キャンセル' }).click();
     await page.getByTestId('wizard').waitFor({ state: 'detached' });
+
+    // 先頭に登録済みのプロジェクトを再追加しても、末尾ではなくそのプロジェクトに切り替わる
+    await page.getByTestId('project-select').selectOption('__add');
+    await page.getByTestId('add-repo-dir').fill(f.root);
+    await page.getByTestId('add-repo-submit').click();
+    await page.getByTestId('add-repo-submit').waitFor({ state: 'detached' });
+    assert.equal(await page.getByTestId('project-select').inputValue(), '1');
   });
 
   test('初期読み込み中は「表示する〜はありません」ではなく「読み込み中…」を表示する', async () => {
