@@ -65,6 +65,8 @@ export interface Opener {
   open(l: Launch): void;
   /** フォルダをエクスプローラーで開く */
   revealFolder(dir: string): void;
+  /** エディタのカレントフォルダを切り替える（任意。拡張だけが持つ） */
+  switchFolder?(dir: string): void;
 }
 
 /**

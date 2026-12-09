@@ -273,6 +273,7 @@ export const api = {
   projects: () => call<ProjectEntry[]>('projects.list'),
   addProject: (root: string) => call<{ projects: ProjectEntry[]; project?: ProjectEntry }>('projects.add', { root }),
   initProject: (dir: string, url: string) => call<{ projects: ProjectEntry[]; project?: ProjectEntry }>('projects.init', { dir, url }),
+  openProject: (project: number) => call<{ ok: boolean; root: string }>('projects.open', { project }),
   info: (project: number) => call<ProjectInfo>('project.info', { project }),
   dashboardCache: (project: number) => call<DashboardCache | null>('dashboard.cache', { project }),
   dashboardFast: (project: number) => call<DashboardFastSnapshot>('dashboard.fast', { project }),

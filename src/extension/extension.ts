@@ -46,21 +46,48 @@ async function openLaunch(l: Launch): Promise<void> {
   }
 }
 
+const PENDING_REOPEN_KEY = "kumie.pendingReopen";
+const PENDING_REOPEN_TTL_MS = 60_000;
+
+interface PendingReopen {
+  root: string;
+  at: number;
+}
+
+function samePath(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  const na = path.resolve(a);
+  const nb = path.resolve(b);
+  return process.platform === "win32" ? na.toLowerCase() === nb.toLowerCase() : na === nb;
+}
+
+/** プロジェクト切り替え時に同じウィンドウでフォルダを開き直し、再読み込み後にダッシュボードを自動で開き直す */
+async function switchProjectFolder(context: vscode.ExtensionContext, dir: string): Promise<void> {
+  if (samePath(workspaceRoot(), dir)) return;
+  await context.globalState.update(PENDING_REOPEN_KEY, { root: dir, at: Date.now() } satisfies PendingReopen);
+  try {
+    await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(dir), { forceReuseWindow: true });
+  } catch (e) {
+    await context.globalState.update(PENDING_REOPEN_KEY, undefined);
+    throw e;
+  }
+}
+
 class Dashboard {
   static current: Dashboard | undefined;
 
   readonly panel: vscode.WebviewPanel;
   readonly root: string | undefined;
-  private readonly extensionUri: vscode.Uri;
+  private readonly context: vscode.ExtensionContext;
   private readonly worker: Worker;
   private disposed = false;
 
-  private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, root: string | undefined) {
+  private constructor(panel: vscode.WebviewPanel, context: vscode.ExtensionContext, root: string | undefined) {
     this.panel = panel;
-    this.extensionUri = extensionUri;
+    this.context = context;
     this.root = root;
     const init: WorkerInit = { hostApp: hostApp(), initialRoot: root, version: versionLabel(packageVersion(), buildOverride()) };
-    this.worker = new Worker(vscode.Uri.joinPath(extensionUri, "dist", "worker.cjs").fsPath, { workerData: init });
+    this.worker = new Worker(vscode.Uri.joinPath(context.extensionUri, "dist", "worker.cjs").fsPath, { workerData: init });
     this.worker.on("message", (m: WorkerMessage) => this.onWorker(m));
     this.worker.on("error", (e) => {
       void vscode.window.showErrorMessage(`Kumie のコアが停止しました: ${e.message}`);
@@ -86,7 +113,7 @@ class Dashboard {
       localResourceRoots: [dist],
     });
     panel.iconPath = vscode.Uri.joinPath(context.extensionUri, "assets", "icon.png");
-    Dashboard.current = new Dashboard(panel, context.extensionUri, root);
+    Dashboard.current = new Dashboard(panel, context, root);
   }
 
   private onWorker(m: WorkerMessage): void {
@@ -95,7 +122,12 @@ class Dashboard {
       void this.panel.webview.postMessage({ id: m.id, result: m.result });
       return;
     }
-    const opening = m.type === "open" ? openLaunch(m.launch) : vscode.env.openExternal(vscode.Uri.file(m.dir));
+    const opening =
+      m.type === "open"
+        ? openLaunch(m.launch)
+        : m.type === "switchFolder"
+          ? switchProjectFolder(this.context, m.dir)
+          : vscode.env.openExternal(vscode.Uri.file(m.dir));
     Promise.resolve(opening).catch((e: unknown) => {
       void vscode.window.showErrorMessage(`開けませんでした: ${e instanceof Error ? e.message : String(e)}`);
     });
@@ -104,7 +136,7 @@ class Dashboard {
   /** ui/dist/index.html を Webview 用に書き換える（同梱ファイルだけを読み込む CSP と基準 URL） */
   private html(): string {
     const webview = this.panel.webview;
-    const dist = vscode.Uri.joinPath(this.extensionUri, "ui", "dist");
+    const dist = vscode.Uri.joinPath(this.context.extensionUri, "ui", "dist");
     let text: string;
     try {
       text = fs.readFileSync(path.join(dist.fsPath, "index.html"), "utf8");
@@ -145,6 +177,15 @@ export function activate(context: vscode.ExtensionContext): void {
   env.prepend("PATH", `${vscode.Uri.joinPath(context.extensionUri, "bin").fsPath}${path.delimiter}`);
   env.replace("KUMIE_NODE", process.execPath);
   env.replace("KUMIE_URI_SCHEME", vscode.env.uriScheme);
+
+  // プロジェクト切り替えによるウィンドウ再読み込み後なら、ダッシュボードを自動で開き直す
+  const pending = context.globalState.get<PendingReopen>(PENDING_REOPEN_KEY);
+  if (pending) {
+    void context.globalState.update(PENDING_REOPEN_KEY, undefined);
+    if (Date.now() - pending.at < PENDING_REOPEN_TTL_MS && samePath(workspaceRoot(), pending.root)) {
+      Dashboard.show(context, workspaceRoot());
+    }
+  }
 }
 
 export function deactivate(): void {

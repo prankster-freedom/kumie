@@ -236,6 +236,15 @@ test("TC-IPC-009 ブランチ・使用中の記録・外部ツールで開く", 
     [false, true],
   );
   assert.equal(fail(hc, "worktrees.open", { project: 1, name: "wt-login", newWindow: "yes" }).code, ErrorCode.InvalidArgument);
+  // プロジェクト切り替え（switchFolder の呼び出しと存在しないプロジェクトの拒否）
+  const switched: string[] = [];
+  const sc: IpcContext = {
+    ...c,
+    opener: { ...c.opener, switchFolder: (dir) => switched.push(dir) },
+  };
+  assert.deepEqual(call(sc, "projects.open", { project: 1 }), { ok: true, root: f.root });
+  assert.deepEqual(switched, [f.root]);
+  assert.equal(fail(sc, "projects.open", { project: 999 }).code, ErrorCode.NotFound);
   // 削除で自分の記録を消す
   call(c, "usage.use", { project: 1, branch: "claude/fix-login" });
   const removed = call(c, "worktrees.remove", { project: 1, name: "wt-login" });
