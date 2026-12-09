@@ -140,6 +140,9 @@ describe('UI（E2E）', () => {
     await page.getByTestId('tree-check-apps').waitFor();
     await page.locator('[data-testid="sparse-tree"] li', { hasText: 'apps/' }).first().getByRole('button', { name: '開く' }).click();
     await page.getByTestId('tree-check-apps/web').check();
+    assert.equal(await page.getByTestId('tree-check-apps').getAttribute('data-state'), 'indeterminate');
+    assert.equal(await page.getByTestId('tree-check-apps').getAttribute('aria-checked'), 'mixed');
+    assert.equal(await page.getByTestId('tree-check-packages').getAttribute('data-state'), 'unchecked');
     assert.match((await page.getByTestId('sparse-totals').textContent()) ?? '', /1 フォルダ選択/);
     await page.getByTestId('wizard-next').click();
     assert.match((await page.getByTestId('wizard-summary').textContent()) ?? '', /apps\/web/);
@@ -193,6 +196,8 @@ describe('UI（E2E）', () => {
     await page.getByTestId('card-wt-ui').click();
     await page.getByTestId('inspector-title').filter({ hasText: 'wt-ui' }).waitFor();
     await page.getByTestId('tab-sparse').click();
+    await page.getByTestId('tree-check-apps').waitFor();
+    assert.equal(await page.getByTestId('tree-check-apps').getAttribute('data-state'), 'indeterminate');
     await page.getByTestId('tree-check-packages').check();
     await page.getByTestId('apply-sparse').click();
     await page.getByTestId('toast').filter({ hasText: '適用しました' }).waitFor();

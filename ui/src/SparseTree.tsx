@@ -56,7 +56,9 @@ export function selectionTotals(tree: TreeInfo, selected: Set<string>) {
 function Row({ node, depth, selected, toggle, showSize }: { node: Node; depth: number; selected: Set<string>; toggle: (p: string) => void; showSize: boolean }) {
   const [open, setOpen] = useState(false);
   const covered = [...selected].some((s) => node.path.startsWith(`${s}/`));
-  const checked = selected.has(node.path) || covered;
+  const direct = selected.has(node.path);
+  const partial = !direct && !covered && [...selected].some((s) => s.startsWith(`${node.path}/`));
+  const checked: boolean | 'indeterminate' = direct || covered ? true : partial ? 'indeterminate' : false;
   const id = `tree-${node.path}`;
   return (
     <li>
@@ -69,7 +71,14 @@ function Row({ node, depth, selected, toggle, showSize }: { node: Node; depth: n
         >
           {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         </button>
-        <Checkbox id={id} checked={checked} disabled={covered} onCheckedChange={() => toggle(node.path)} data-testid={`tree-check-${node.path}`} />
+        <Checkbox
+          id={id}
+          checked={checked}
+          disabled={covered}
+          title={partial ? 'サブフォルダが選択されています' : undefined}
+          onCheckedChange={() => toggle(node.path)}
+          data-testid={`tree-check-${node.path}`}
+        />
         <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
           <Folder className="size-4 shrink-0 text-accent-foreground" />
           <span className="truncate font-mono text-[13px]">{node.name}/</span>
