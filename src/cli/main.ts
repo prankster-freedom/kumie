@@ -428,7 +428,7 @@ function cmdOrphan(a: Args, args: string[]): Out {
 }
 
 /** VS Code 拡張の識別子（`<publisher>.<name>`、package.json と同じ） */
-export const EXTENSION_ID = "prankster-freedom.kumie";
+export const EXTENSION_ID = "miyabitones.kumie";
 
 /**
  * ダッシュボード（VS Code 拡張）を開く（FR-053、ARC-014）。`PATH` の VS Code に、拡張の URI を渡して起動する。

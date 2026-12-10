@@ -61,4 +61,24 @@ jobs:
         gh release delete "$TAG" --cleanup-tag --yes || echo "前回の Canary の Release はありません。"
         git push origin ":refs/tags/$TAG" 2>/dev/null || true
         gh release create "$TAG" "kumie-${VERSION}-canary.vsix" "kumie-cli-${VERSION}-canary.zip" --target "${{ github.sha }}" --prerelease --latest=false \
-          --title "Kumie Canary ${VERSION}-canary (build id: ${{ github.run_id }})" --notes-file "$RUNNER_TEMP/body.md"
+          --title "Kumie Canary(preview) ${VERSION}-canary (build id: ${{ github.run_id }})" --notes-file "$RUNNER_TEMP/body.md"
+    - name: Publish Canary(preview) to VS Code Marketplace
+      env:
+        VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        VERSION: ${{ steps.v.outputs.version }}
+      run: |
+        if [ -z "$VSCE_PAT" ]; then
+          echo "::warning::VSCE_PAT が未設定のため VS Code Marketplace への Canary(preview) 公開をスキップします。"
+          exit 0
+        fi
+        node node_modules/@vscode/vsce/vsce publish --pre-release --packagePath "kumie-${VERSION}-canary.vsix" --skip-duplicate
+    - name: Publish Canary(preview) to Open VSX
+      env:
+        OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        VERSION: ${{ steps.v.outputs.version }}
+      run: |
+        if [ -z "$OVSX_PAT" ]; then
+          echo "::warning::OVSX_PAT が未設定のため Open VSX への Canary(preview) 公開をスキップします。"
+          exit 0
+        fi
+        npx --yes ovsx publish --pre-release "kumie-${VERSION}-canary.vsix" --pat "$OVSX_PAT" --skip-duplicate

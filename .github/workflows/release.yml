@@ -89,3 +89,25 @@ jobs:
         git tag -a "$TAG" HEAD -F "$RUNNER_TEMP/tag-message.txt"
         git push origin "$TAG"
         gh release create "$TAG" "kumie-${VERSION}.vsix" "kumie-cli-${VERSION}.zip" --verify-tag --title "Kumie ${VERSION}" --notes-file "$RUNNER_TEMP/release-body.md"
+    - name: Publish to VS Code Marketplace
+      if: steps.check.outputs.exists == 'false'
+      env:
+        VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        VERSION: ${{ steps.check.outputs.version }}
+      run: |
+        if [ -z "$VSCE_PAT" ]; then
+          echo "::warning::VSCE_PAT が未設定のため VS Code Marketplace への公開をスキップします。"
+          exit 0
+        fi
+        node node_modules/@vscode/vsce/vsce publish --packagePath "kumie-${VERSION}.vsix" --skip-duplicate
+    - name: Publish to Open VSX
+      if: steps.check.outputs.exists == 'false'
+      env:
+        OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        VERSION: ${{ steps.check.outputs.version }}
+      run: |
+        if [ -z "$OVSX_PAT" ]; then
+          echo "::warning::OVSX_PAT が未設定のため Open VSX への公開をスキップします。"
+          exit 0
+        fi
+        npx --yes ovsx publish "kumie-${VERSION}.vsix" --pat "$OVSX_PAT" --skip-duplicate

@@ -1,0 +1,5 @@
+{
+  "extension.description": "人間と AI エージェントのための Git Worktree オーケストレーター（VS Code 拡張と Node.js の CLI）",
+  "command.openDashboard.title": "Kumie: ダッシュボードを開く",
+  "capabilities.untrustedWorkspaces.description": "Kumie はフォルダの Git リポジトリに対して git を実行します（フックが動くことがあります）。信頼したフォルダでだけ動きます。"
+}

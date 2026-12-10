@@ -36,7 +36,7 @@
 配布形式・ワークフロー構成・必須チェック名は `release` スキルの「リリースの標準構成」に従う。本リポジトリの具体値は次のとおりで、手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)、版の埋め込み方と配布の設計は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 4 章を参照する。
 
 - 単位名は `kumie`。版管理ファイルは `package.json` の `version`（`package-lock.json` も追従）とし、`README.md`・`README.en.md` の Version 表記を合わせる。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
-- 配布ファイルは VS Code 拡張 `kumie-<版>.vsix` と CLI `kumie-cli-<版>.zip`（Canary は `kumie-<版>-canary.vsix`・`kumie-cli-<版>-canary.zip`）。実行ファイル（exe）は配布しない（ウイルス対策ソフトの誤検知を避けるため。Issue #26）。GitHub Release 以外（VS Code Marketplace・Open VSX・npm 等）へは公開しない。
+- 配布ファイルは VS Code 拡張 `kumie-<版>.vsix` と CLI `kumie-cli-<版>.zip`（Canary は `kumie-<版>-canary.vsix`・`kumie-cli-<版>-canary.zip`）。実行ファイル（exe）は配布しない（ウイルス対策ソフトの誤検知を避けるため。Issue #26）。VS Code 拡張（Publisher ID: `miyabitones`）は GitHub Release に加え、VS Code Marketplace と Open VSX へ自動公開する（正式版および `Canary(preview)` の Pre-release。npm 等へは公開しない）。
 
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 
