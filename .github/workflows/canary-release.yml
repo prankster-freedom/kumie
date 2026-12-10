@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
 # 続けて push されたときは、古いビルドを取り消して最新だけを置く
 concurrency:
   group: canary-release
@@ -64,14 +65,8 @@ jobs:
           --title "Kumie Canary(preview) ${VERSION}-canary (build id: ${{ github.run_id }})" --notes-file "$RUNNER_TEMP/body.md"
     - name: Publish Canary(preview) to VS Code Marketplace
       env:
-        VSCE_PAT: ${{ secrets.VSCE_PAT }}
         VERSION: ${{ steps.v.outputs.version }}
-      run: |
-        if [ -z "$VSCE_PAT" ]; then
-          echo "::warning::VSCE_PAT が未設定のため VS Code Marketplace への Canary(preview) 公開をスキップします。"
-          exit 0
-        fi
-        node node_modules/@vscode/vsce/vsce publish --pre-release --packagePath "kumie-${VERSION}-canary.vsix" --skip-duplicate
+      run: node node_modules/@vscode/vsce/vsce publish --oidc --pre-release --packagePath "kumie-${VERSION}-canary.vsix" --skip-duplicate
     - name: Publish Canary(preview) to Open VSX
       env:
         OVSX_PAT: ${{ secrets.OVSX_PAT }}

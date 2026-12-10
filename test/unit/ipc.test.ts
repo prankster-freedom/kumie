@@ -290,7 +290,7 @@ test("TC-IPC-006 Webview の CSP と拡張の構成", () => {
     assert.ok(!/cargo|\.exe\b/.test(text), `${wf} は exe を作らない`);
   }
   const relWf = fs.readFileSync(path.join(root, ".github", "workflows", "release.yml"), "utf8");
-  assert.ok(relWf.includes("vsce publish") && relWf.includes("ovsx publish"), "release.yml が Marketplace と Open VSX へ公開する");
+  assert.ok(relWf.includes("id-token: write") && relWf.includes("vsce publish --oidc") && relWf.includes("ovsx publish"), "release.yml が Marketplace（OIDC）と Open VSX へ公開する");
   const canaryWf = fs.readFileSync(path.join(root, ".github", "workflows", "canary-release.yml"), "utf8");
-  assert.ok(canaryWf.includes("--pre-release") && canaryWf.includes("Canary(preview)"), "canary-release.yml が Canary(preview) として --pre-release 公開する");
+  assert.ok(canaryWf.includes("id-token: write") && canaryWf.includes("vsce publish --oidc --pre-release") && canaryWf.includes("Canary(preview)"), "canary-release.yml が Canary(preview) として OIDC --pre-release 公開する");
 });

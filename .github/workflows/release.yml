@@ -15,6 +15,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
 concurrency:
   group: release
   cancel-in-progress: false
@@ -92,14 +93,8 @@ jobs:
     - name: Publish to VS Code Marketplace
       if: steps.check.outputs.exists == 'false'
       env:
-        VSCE_PAT: ${{ secrets.VSCE_PAT }}
         VERSION: ${{ steps.check.outputs.version }}
-      run: |
-        if [ -z "$VSCE_PAT" ]; then
-          echo "::warning::VSCE_PAT が未設定のため VS Code Marketplace への公開をスキップします。"
-          exit 0
-        fi
-        node node_modules/@vscode/vsce/vsce publish --packagePath "kumie-${VERSION}.vsix" --skip-duplicate
+      run: node node_modules/@vscode/vsce/vsce publish --oidc --packagePath "kumie-${VERSION}.vsix" --skip-duplicate
     - name: Publish to Open VSX
       if: steps.check.outputs.exists == 'false'
       env:
