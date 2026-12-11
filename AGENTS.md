@@ -1,7 +1,6 @@
 # AGENTS.md
 
-本リポジトリは Markdown ベースのナレッジ管理リポジトリである。以下の原則は全作業の最優先事項とする。
-本ファイルは全 AI エージェント（Claude Code・Cursor・GitHub Copilot・Antigravity 等）共通の唯一の定義元であり、他ファイルに複製しない（3 章参照）。Antigravity の単一ルール上限（24,000 bytes）に余裕を持たせるため **20 KB 以下**に保つ。
+本リポジトリは Markdown ベースのナレッジ管理リポジトリである。本ファイルの記載は全作業の最優先事項とする。
 
 ## 1. 最重要原則 (Core Principles)
 
