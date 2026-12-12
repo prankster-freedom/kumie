@@ -1,6 +1,6 @@
 import { Copy, ExternalLink, FolderTree, LoaderCircle, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { IpcError, api, type OpenApp, type TreeInfo, type UsageRecord, type WorktreeInfo, type WorktreeMeta } from './api';
+import { IpcError, api, type OpenApp, type TreeInfo, type UsageList, type UsageRecord, type WorktreeInfo, type WorktreeMeta } from './api';
 import { PullButton, canPull } from './BranchList';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
@@ -16,6 +16,12 @@ import { AGENTS, AgentBadge, STATUSES, SectionTitle, StatusDot, UsageBadge, agen
 
 export type Tab = 'sparse' | 'agent';
 
+/** 操作が返した結果（画面へすぐ反映する分） */
+export interface Applied {
+  worktree?: WorktreeInfo;
+  usage?: UsageList;
+}
+
 export function Inspector({
   project,
   wt,
@@ -26,6 +32,7 @@ export function Inspector({
   tab,
   setTab,
   onChanged,
+  onApply,
   onRemove,
   toast,
 }: {
@@ -39,6 +46,8 @@ export function Inspector({
   tab: Tab;
   setTab: (t: Tab) => void;
   onChanged: (selectName?: string | null) => Promise<void>;
+  /** 操作の結果を、一覧の取り直しを待たずに画面へ反映する */
+  onApply: (r: Applied) => void;
   onRemove: (wt: WorktreeInfo) => void;
   toast: (msg: string) => void;
 }) {
@@ -71,12 +80,12 @@ export function Inspector({
               </TabsList>
             </div>
             <TabsContent value="sparse" className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
-              <SparseTab key={wt.name + wt.head} project={project} wt={wt} onChanged={onChanged} toast={toast} />
+              <SparseTab key={wt.name + wt.head} project={project} wt={wt} onChanged={onChanged} onApply={onApply} toast={toast} />
             </TabsContent>
             <TabsContent value="agent" className="min-h-0 flex-1 overflow-auto p-4">
               {/* メタデータが外から（エージェントの申告などで）変わったらフォームを最新に合わせる */}
-              <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} toast={toast} />
-              {wt.branch && <UsageSection project={project} branch={wt.branch} usage={usage} me={me} onChanged={onChanged} toast={toast} />}
+              <AgentTab key={`${wt.name}@${wt.meta.updatedAt ?? ''}`} project={project} wt={wt} onChanged={onChanged} onApply={onApply} toast={toast} />
+              {wt.branch && <UsageSection project={project} branch={wt.branch} usage={usage} me={me} onChanged={onChanged} onApply={onApply} toast={toast} />}
             </TabsContent>
           </Tabs>
         )}
@@ -138,6 +147,7 @@ function UsageSection({
   usage,
   me,
   onChanged,
+  onApply,
   toast,
 }: {
   project: number;
@@ -145,6 +155,7 @@ function UsageSection({
   usage: UsageRecord[] | undefined;
   me: UsageMe;
   onChanged: () => void;
+  onApply: (r: Applied) => void;
   toast: (m: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -152,8 +163,9 @@ function UsageSection({
   const run = async (use: boolean) => {
     setBusy(true);
     try {
-      await (use ? api.useBranch(project, branch) : api.releaseBranch(project, branch));
+      const u = await (use ? api.useBranch(project, branch) : api.releaseBranch(project, branch));
       toast(use ? `使用中として記録しました: ${branch}` : `使用中の記録を解除しました: ${branch}`);
+      onApply({ usage: u });
       onChanged();
     } catch (e) {
       toast(`記録できません: ${(e as Error).message}`);
@@ -196,7 +208,19 @@ function UsageSection({
   );
 }
 
-function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: (selectName?: string | null) => Promise<void>; toast: (m: string) => void }) {
+function SparseTab({
+  project,
+  wt,
+  onChanged,
+  onApply,
+  toast,
+}: {
+  project: number;
+  wt: WorktreeInfo;
+  onChanged: (selectName?: string | null) => Promise<void>;
+  onApply: (r: Applied) => void;
+  toast: (m: string) => void;
+}) {
   const [tree, setTree] = useState<TreeInfo | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set(wt.sparse ?? []));
@@ -238,10 +262,11 @@ function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: Wor
   const apply = async (dirs: string[], opts: { stash?: boolean; force?: boolean } = {}) => {
     setBusy(true);
     try {
-      await api.setSparse(project, wt.name, dirs, opts);
+      const updated = await api.setSparse(project, wt.name, dirs, opts);
       setDirty(null);
       toast(dirs.length ? `スパース対象を適用しました（${dirs.length} フォルダ）` : '全体のチェックアウトに戻しました');
-      onChanged();
+      onApply({ worktree: updated });
+      void onChanged();
     } catch (e) {
       if (e instanceof IpcError && e.code === 'DIRTY_PATHS') setDirty((e.details as { paths: string[] }).paths);
       else toast(`適用できません: ${(e as Error).message}`);
@@ -253,6 +278,15 @@ function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: Wor
   const current = (wt.sparse ?? []).slice().sort();
   const changed = JSON.stringify(dirs) !== JSON.stringify(current);
 
+  // Kumie の外でフォルダが消された Worktree は、スパース対象を変えられない（削除して作り直す）
+  if (wt.missing) {
+    return (
+      <Alert data-testid="sparse-missing">
+        {wt.error ? `Git の状態を読めません（${wt.error}）。` : 'フォルダがありません。'}
+        スパース対象は変えられません。下の「この Worktree を削除」で片付けてから作り直してください。
+      </Alert>
+    );
+  }
   if (error) return <Alert variant="error">{error}</Alert>;
   if (!tree) return <p className="text-sm text-muted-foreground">ツリーを読み込み中…</p>;
   return (
@@ -296,7 +330,19 @@ function SparseTab({ project, wt, onChanged, toast }: { project: number; wt: Wor
   );
 }
 
-function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: WorktreeInfo; onChanged: (selectName?: string | null) => void; toast: (m: string) => void }) {
+function AgentTab({
+  project,
+  wt,
+  onChanged,
+  onApply,
+  toast,
+}: {
+  project: number;
+  wt: WorktreeInfo;
+  onChanged: (selectName?: string | null) => void;
+  onApply: (r: Applied) => void;
+  toast: (m: string) => void;
+}) {
   const [form, setForm] = useState<WorktreeMeta>({ ...wt.meta });
   const [busy, setBusy] = useState(false);
   const isCustom = !!form.assignee && form.assignee.startsWith('custom:');
@@ -305,7 +351,7 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
   const save = async () => {
     setBusy(true);
     try {
-      await api.assign(project, wt.name, {
+      const updated = await api.assign(project, wt.name, {
         assignee: form.assignee ?? '',
         environment: form.environment ?? '',
         task: form.task ?? '',
@@ -313,6 +359,7 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
         note: form.note ?? '',
       });
       toast('割り当てを保存しました');
+      onApply({ worktree: updated });
       onChanged();
     } catch (e) {
       toast(`保存できません: ${(e as Error).message}`);
@@ -412,6 +459,14 @@ function AgentTab({ project, wt, onChanged, toast }: { project: number; wt: Work
   );
 }
 
+/** 削除の確認文。フォルダがない・状態を読めない Worktree は、何が起きるかを分けて示す */
+function removeMessage(wt: WorktreeInfo): string {
+  if (wt.error) return `Git の状態を読めません（${wt.error}）。フォルダごと削除し、中のファイルは失われます。ブランチは残ります。`;
+  if (wt.missing) return 'フォルダは既にありません。Git の登録と割り当てを片付けます。ブランチは残ります。';
+  if (wt.dirty > 0) return `未コミットの変更が ${wt.dirty} 件あります。削除すると変更は失われます。`;
+  return 'フォルダを削除します。ブランチは残ります。';
+}
+
 function RemoveWorktree({ wt, onRemove }: { wt: WorktreeInfo; onRemove: (wt: WorktreeInfo) => void }) {
   const [confirming, setConfirming] = useState(false);
 
@@ -431,7 +486,7 @@ function RemoveWorktree({ wt, onRemove }: { wt: WorktreeInfo; onRemove: (wt: Wor
           <DialogHeader>
             <DialogTitle>{`${wt.name} を削除しますか？`}</DialogTitle>
             <DialogDescription>
-              {wt.dirty > 0 ? `未コミットの変更が ${wt.dirty} 件あります。削除すると変更は失われます。` : 'フォルダを削除します。ブランチは残ります。'}
+              {removeMessage(wt)}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
