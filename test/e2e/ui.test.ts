@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -562,6 +562,23 @@ describe('UI（E2E）', () => {
     await page.getByTestId('filter-antigravity').click();
     await card.waitFor();
     await page.getByTestId('filter-all').click();
+  });
+
+  test('TC-UI-020 Kumie の外でフォルダを消した Worktree をフォルダなしと示し、削除で片付けられる', async () => {
+    f.cli(f.root, 'add', 'wt-gone');
+    const card = page.getByTestId('card-wt-gone');
+    await card.waitFor();
+    rmSync(join(f.root, 'worktrees', 'wt-gone'), { recursive: true, force: true });
+    // 定期更新（目印の変化）で、フォルダなしに変わる
+    await card.getByTestId('card-state').filter({ hasText: 'フォルダなし' }).waitFor({ timeout: 15000 });
+    await card.click();
+    await page.getByTestId('tab-sparse').click();
+    await page.getByTestId('sparse-missing').waitFor();
+    await page.getByTestId('remove-worktree').click();
+    assert.match((await page.getByTestId('confirm-dialog').textContent()) ?? '', /フォルダは既にありません/);
+    await page.getByTestId('confirm-ok').click();
+    await card.waitFor({ state: 'detached' });
+    assert.ok(!f.json<Wt[]>(f.root, 'list').some((w) => w.name === 'wt-gone'));
   });
 
   test('ダッシュボードのログボタンから操作ログ・通信ログを確認してクリアできる', async () => {

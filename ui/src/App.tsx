@@ -1,6 +1,6 @@
 import { ArrowLeft, GitBranch, LoaderCircle, Plus, RefreshCw, ScrollText, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { IpcError, api, type BranchWork, type NewWorktree, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
+import { IpcError, NOT_FOUND_EVENT, api, type BranchWork, type NewWorktree, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
 import { BoardPanel } from './BoardPanel';
 import { BranchSection } from './BranchList';
 import { BranchTree } from './BranchTree';
@@ -29,7 +29,10 @@ const FILTERS: [Filter, string][] = [
   ['copilot', 'GitHub Copilot'],
   ['remote', 'リモート作業'],
 ];
+/** 目印（dashboard.stamp。git を呼ばない）を確かめる間隔。参照・登録・メタデータが変わっていれば一覧を取り直す */
 const POLL_MS = 5000;
+/** 目印に出ない変化（Worktree の中のファイルの編集）を拾うため、目印が同じでも一覧を取り直す間隔 */
+const DETAIL_POLL_MS = 20000;
 
 export function App() {
   const [projects, setProjects] = useState<ProjectEntry[]>([]);
@@ -195,19 +198,53 @@ export function App() {
         });
       });
 
-    const t = window.setInterval(() => {
-      if (fastDone) void reload(true);
-    }, POLL_MS);
+    // 定期更新: 目印だけを取り、変わったとき（または DETAIL_POLL_MS ごと）に一覧を取り直す。
+    // 毎回全 Worktree に git status をかけず、利用者やエージェントの git 操作と競合しにくくする
+    let lastStamp: string | null = null;
+    let lastFull = Date.now();
+    let polling = false;
+    const poll = async () => {
+      if (!fastDone || polling || document.visibilityState === 'hidden') return;
+      polling = true;
+      try {
+        let changed = true;
+        try {
+          const { stamp } = await api.stamp(target);
+          changed = stamp !== lastStamp;
+          lastStamp = stamp;
+        } catch {
+          // 目印を取れなければ、従来どおり一覧を取り直す
+        }
+        if (cancelled || projectRef.current !== target) return;
+        if (changed || Date.now() - lastFull >= DETAIL_POLL_MS) {
+          lastFull = Date.now();
+          await reload(true);
+        }
+      } finally {
+        polling = false;
+      }
+    };
+    const t = window.setInterval(() => void poll(), POLL_MS);
     const onVisible = () => {
-      if (fastDone && document.visibilityState !== 'hidden') void reload(true);
+      if (fastDone && document.visibilityState !== 'hidden') {
+        lastFull = Date.now();
+        void reload(true);
+      }
+    };
+    // Kumie の外で消された Worktree を操作したときは、一覧を取り直して画面を実際に合わせる
+    const onNotFound = (e: Event) => {
+      const cmd = (e as CustomEvent<{ cmd: string }>).detail?.cmd ?? '';
+      if (fastDone && (cmd.startsWith('worktrees.') || cmd.startsWith('usage.'))) void reload(true);
     };
     window.addEventListener('focus', onVisible);
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener(NOT_FOUND_EVENT, onNotFound);
     return () => {
       cancelled = true;
       window.clearInterval(t);
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(NOT_FOUND_EVENT, onNotFound);
     };
   }, [project, reload]);
 
@@ -215,6 +252,27 @@ export function App() {
   const onChanged = async (selectName?: string | null) => {
     await reload();
     if (selectName !== undefined) setSelected(selectName);
+  };
+
+  // 操作の結果（IPC が返した 1 件・使用中の記録）を、一覧の取り直しを待たずに画面へ反映する
+  const applyWorktree = useCallback((target: number, wt: WorktreeInfo) => {
+    if (projectRef.current !== target) return;
+    setWorktrees((cur) => (cur.some((w) => w.name === wt.name) ? cur.map((w) => (w.name === wt.name ? wt : w)) : [...cur, wt]));
+  }, []);
+  const dropWorktree = useCallback((target: number, name: string) => {
+    if (projectRef.current !== target) return;
+    setWorktrees((cur) => cur.filter((w) => w.name !== name));
+  }, []);
+  const applyUsage = useCallback((target: number, u: UsageList) => {
+    if (projectRef.current === target) setUsage(u);
+  }, []);
+
+  // 使用中の記録（FR-036）を後から行う。通信を伴うため、作成・削除の完了を先に示してから進める
+  const recordUsage = (target: number, branch: string, use: boolean) => {
+    void (use ? api.useBranch(target, branch) : api.releaseBranch(target, branch)).then(
+      (u) => applyUsage(target, u),
+      (e: Error) => toast(use ? `使用中の記録ができませんでした（${branch}）: ${e.message}` : `使用中の記録を解除できませんでした（${branch}）: ${e.message}`),
+    );
   };
 
   const projectJobs = pendingJobs.filter((j) => j.project === project);
@@ -228,12 +286,14 @@ export function App() {
     toast(`作成を開始しました: ${payload.name}`);
     void (async () => {
       try {
-        const created = await api.createWorktree(target, payload);
-        toast(created.usageWarning ? `作成しました: ${payload.name}（${created.usageWarning}）` : `作成しました: ${payload.name}`);
+        const { usagePending, ...created } = await api.createWorktree(target, payload);
+        toast(`作成しました: ${payload.name}`);
+        applyWorktree(target, created);
         if (projectRef.current === target) {
           setSelected(payload.name);
-          await reload();
+          void reload();
         }
+        if (usagePending) recordUsage(target, usagePending, true);
       } catch (e) {
         const msg = `${payload.name} を作成できません: ${(e as Error).message}`;
         toast(msg);
@@ -253,13 +313,17 @@ export function App() {
     toast(`削除を開始しました: ${wt.name}`);
     void (async () => {
       try {
-        const r = await api.removeWorktree(target, wt.name, wt.dirty > 0);
-        toast(r.usageWarning ? `削除しました: ${wt.name}（${r.usageWarning}）` : `削除しました: ${wt.name}`);
-        if (projectRef.current === target) await reload();
+        // 変更がある・状態を読めない Worktree は、確認の画面で失われることを示したうえで強制する（NFR-005）
+        const r = await api.removeWorktree(target, wt.name, wt.dirty > 0 || Boolean(wt.error));
+        toast(`削除しました: ${wt.name}`);
+        dropWorktree(target, wt.name);
+        if (projectRef.current === target) void reload();
+        if (r.usagePending) recordUsage(target, r.usagePending, false);
       } catch (e) {
         if (e instanceof IpcError && e.code === 'NOT_FOUND') {
-          toast(`既に削除されています: ${wt.name}`);
-          if (projectRef.current === target) await reload();
+          toast(`既に削除されています（Kumie の外で削除されたため、残っていた割り当てを片付けました）: ${wt.name}`);
+          dropWorktree(target, wt.name);
+          if (projectRef.current === target) void reload();
         } else {
           const msg = `${wt.name} を削除できません: ${(e as Error).message}`;
           toast(msg);
@@ -278,9 +342,10 @@ export function App() {
   const assignSuggested = async (name: string, agent: string) => {
     if (project === null) return;
     try {
-      await api.assign(project, name, { assignee: agent });
+      const wt = await api.assign(project, name, { assignee: agent });
       toast(`担当を割り当てました: ${agentOf(agent).label}`);
-      reload();
+      applyWorktree(project, wt);
+      void reload();
     } catch (e) {
       toast(`割り当てできません: ${(e as Error).message}`);
     }
@@ -486,6 +551,10 @@ export function App() {
           tab={tab}
           setTab={setTab}
           onChanged={onChanged}
+          onApply={(r) => {
+            if (r.worktree) applyWorktree(project, r.worktree);
+            if (r.usage) applyUsage(project, r.usage);
+          }}
           onRemove={(wt) => startRemoveWorktree(project, wt)}
           toast={toast}
         />
@@ -612,7 +681,10 @@ function WorktreeCard({
             {wt.ahead ? '（分岐）' : ''}
           </span>
         )}
-        <span className="ml-auto">{wt.missing ? 'フォルダなし' : timeAgo(wt.lastUpdatedAt)}</span>
+        {/* Kumie の外でフォルダや .git が消された Worktree は、何が起きているかを示す（詳細は引き出しで片付ける） */}
+        <span className={cn('ml-auto', (wt.missing || wt.error) && 'font-medium text-amber-700')} title={wt.error} data-testid="card-state">
+          {wt.error ? '状態を読めません' : wt.missing ? 'フォルダなし' : timeAgo(wt.lastUpdatedAt)}
+        </span>
       </div>
     </button>
   );

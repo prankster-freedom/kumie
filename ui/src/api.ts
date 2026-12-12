@@ -36,6 +36,8 @@ export interface WorktreeInfo {
   sparse: string[] | null;
   lastCommitAt: string | null;
   lastUpdatedAt: string | null;
+  /** フォルダはあるが Git の状態を読めなかったときの理由。読めたときは持たない */
+  error?: string;
   meta: WorktreeMeta;
   /** 担当が未指定のときに提案する作業主体（FR-035）。なければ null */
   suggestedAssignee: string | null;
@@ -228,6 +230,9 @@ function host(): VsCodeApi {
   return vscodeApi;
 }
 
+/** IPC が `NOT_FOUND` を返したときに window へ送るイベント名 */
+export const NOT_FOUND_EVENT = 'kumie:not-found';
+
 function call<T>(cmd: string, args: Record<string, unknown> = {}, opts: { polling?: boolean } = {}): Promise<T> {
   const logId = startIpcLog(cmd, args, opts.polling);
   const startedAt = Date.now();
@@ -248,6 +253,8 @@ function call<T>(cmd: string, args: Record<string, unknown> = {}, opts: { pollin
         resolve(v as T);
       },
       reject: (e: unknown) => {
+        // Kumie の外で消された Worktree 等を操作した。画面が一覧を取り直せるよう知らせる
+        if (e instanceof IpcError && e.code === 'NOT_FOUND') window.dispatchEvent(new CustomEvent(NOT_FOUND_EVENT, { detail: { cmd } }));
         if (e instanceof IpcError) {
           finishIpcLog(logId, { ok: false, code: e.code, message: e.message, details: e.details }, Date.now() - startedAt);
         } else {
@@ -279,9 +286,14 @@ export const api = {
   dashboardFast: (project: number) => call<DashboardFastSnapshot>('dashboard.fast', { project }),
   fetch: (project: number) => call<{ ok: boolean }>('fetch', { project }),
   worktrees: (project: number, opts?: { polling?: boolean }) => call<WorktreeInfo[]>('worktrees.list', { project }, opts),
-  createWorktree: (project: number, w: NewWorktree) => call<WorktreeInfo & { usageWarning?: string }>('worktrees.add', { project, ...w }),
+  /** 作成する。使用中の記録（通信を伴う）は待たず、要るブランチを usagePending で返す（画面が後から useBranch を呼ぶ） */
+  createWorktree: (project: number, w: NewWorktree) =>
+    call<WorktreeInfo & { usagePending?: string }>('worktrees.add', { project, ...w, deferUsage: true }),
+  /** 削除する。記録の解除は待たず、要るブランチを usagePending で返す */
   removeWorktree: (project: number, name: string, force: boolean) =>
-    call<{ removed: string; usageWarning?: string }>('worktrees.remove', { project, name, force }),
+    call<{ removed: string; usagePending?: string }>('worktrees.remove', { project, name, force, deferUsage: true }),
+  /** 一覧に関わる状態の目印（git を呼ばない。変わったときだけ一覧を取り直すために使う） */
+  stamp: (project: number) => call<{ stamp: string }>('dashboard.stamp', { project }, { polling: true }),
   openWorktree: (project: number, name: string, app: OpenApp) => call<{ app: OpenApp }>('worktrees.open', { project, name, app }),
   /** ダッシュボードを動かしているエディタで開く（`newWindow` が false なら同じウィンドウ） */
   openWorktreeInHost: (project: number, name: string, newWindow: boolean) => call<{ app: OpenApp }>('worktrees.open', { project, name, newWindow }),
