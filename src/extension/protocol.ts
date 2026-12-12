@@ -3,7 +3,7 @@
 // コアは同期処理で git を呼ぶため、拡張ホストを止めないようにワーカースレッドで動かす。外部ツール・フォルダを開く処理は
 // VS Code の API が要るため、ワーカーは開く対象（Launch）をメインスレッドへ送り、メインスレッドが開く。
 
-import type { App, IpcResult, Launch } from "../core/index.ts";
+import type { App, CommandLane, IpcResult, Launch } from "../core/index.ts";
 
 /** ワーカーの起動時に渡す値 */
 export interface WorkerInit {
@@ -12,6 +12,8 @@ export interface WorkerInit {
   /** 最初に開くプロジェクトのルート */
   initialRoot: string | undefined;
   version: string;
+  /** このワーカーが受け持つ列（ログの表示用。省けば全部） */
+  lane?: CommandLane;
 }
 
 /** メインスレッド → ワーカー */

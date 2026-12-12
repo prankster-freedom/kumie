@@ -1,5 +1,6 @@
 // コアを動かすワーカースレッド（ARC-004）。メインスレッドから { id, cmd, args } を受け、結果を返す。
-// 呼び出しは 1 件ずつ順に処理する（コアは同期処理で、同じプロジェクトへの git 操作を並べない）。
+// 拡張は列（read・net・local。ipc.ts の commandLane）ごとにワーカーを 1 つずつ動かす。read は並列に、
+// net と local は 1 件ずつ順に処理する（コアは同期処理のため、通信を待つ変更が手元の変更や読み取りを止めないよう、スレッドを分ける）。
 
 import * as fs from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
@@ -48,14 +49,21 @@ const ctx: IpcContext = {
   },
 };
 
-// 調べるとき用: 環境変数 KUMIE_IPC_LOG にファイルを指定すると、呼び出しのコマンド名と成否を追記する（引数は書かない）
+// 調べるとき用: 環境変数 KUMIE_IPC_LOG にファイルを指定すると、呼び出しごとに列・コマンド名・成否・順番待ちの時間・
+// 実行時間（ミリ秒）を追記する（引数は書かない）。待ち時間の原因の切り分けに使う
 const logFile = process.env.KUMIE_IPC_LOG;
+const lane = init.lane ?? "all";
 
-async function handle(m: CallMessage): Promise<void> {
+async function handle(m: CallMessage, receivedAt: number): Promise<void> {
+  const startedAt = Date.now();
   const result = await dispatchSafeAsync(ctx, m.cmd, m.args);
   if (logFile) {
+    const done = Date.now();
     try {
-      fs.appendFileSync(logFile, `${new Date().toISOString()} ${m.cmd} ${result.ok ? "ok" : result.error.code}\n`);
+      fs.appendFileSync(
+        logFile,
+        `${new Date(done).toISOString()} ${lane} ${m.cmd} ${result.ok ? "ok" : result.error.code} wait=${startedAt - receivedAt}ms run=${done - startedAt}ms\n`,
+      );
     } catch {
       // 記録できなくても処理は続ける
     }
@@ -63,13 +71,14 @@ async function handle(m: CallMessage): Promise<void> {
   post({ type: "result", id: m.id, result });
 }
 
-// 書き込み・変更系のコマンドは直列化して同じプロジェクトへの git 操作を並べない
+// 変更系のコマンドは直列化して同じ列の git 操作を並べない（列をまたぐ排他はコアのロックが受け持つ）
 let writeChain: Promise<void> = Promise.resolve();
 
 port.on("message", (m: CallMessage) => {
+  const receivedAt = Date.now();
   if (READ_COMMANDS.has(m.cmd)) {
-    void handle(m);
+    void handle(m, receivedAt);
     return;
   }
-  writeChain = writeChain.then(() => handle(m));
+  writeChain = writeChain.then(() => handle(m, receivedAt));
 });
