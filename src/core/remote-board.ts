@@ -88,6 +88,26 @@ export class RemoteBoard {
     return this.project.gitOut(["rev-parse", "--verify", `${this.tracking()}^{commit}`]);
   }
 
+  /** `fetch` の非同期版。読み取りのワーカーで、他の読み取りを止めずに通信を待つ */
+  private async fetchAsync(): Promise<string | undefined> {
+    const b = this.branch;
+    const r = await this.project.gitAllowAsync(["fetch", "--no-tags", "origin", `+refs/heads/${b}:${this.tracking()}`]);
+    if (r.code !== 0) {
+      if (r.stderr.includes("couldn't find remote ref")) {
+        await this.project.gitAllowAsync(["update-ref", "-d", this.tracking()]);
+        return undefined;
+      }
+      throw new KumieError(ErrorCode.GitFailed, `リモートホワイトボード（${b}）を取得できません: ${r.stderr.trim()}`);
+    }
+    const def = await this.project.defaultBranchAsync();
+    if (await sharesHistoryAsync(this.project, def, b)) {
+      throw KumieError.invalid(
+        `${b} は既定ブランチと履歴を共有しているため、リモートホワイトボードには使えません（Orphan ブランチを指定してください）`,
+      );
+    }
+    return this.project.gitOutAsync(["rev-parse", "--verify", `${this.tracking()}^{commit}`]);
+  }
+
   private files(commit: string): string[] {
     return this.project
       .git(["ls-tree", "-r", "-z", "--name-only", commit])
@@ -174,7 +194,7 @@ export class RemoteBoard {
   }
 
   async listAsync(opts: { fetch?: boolean } = {}): Promise<RemoteBoardList> {
-    const commit = opts.fetch === false ? await this.localCommitAsync() : this.fetch();
+    const commit = opts.fetch === false ? await this.localCommitAsync() : await this.fetchAsync();
     if (commit === undefined) return { branch: this.branch, exists: false, entries: [] };
     const [rawFiles, log] = await Promise.all([
       this.filesAsync(commit),
@@ -199,7 +219,7 @@ export class RemoteBoard {
   async showAsync(name: string, opts: { fetch?: boolean } = {}): Promise<string> {
     const p = boardName(name);
     const notFound = (): KumieError => KumieError.notFound(`リモートホワイトボード（${this.branch}）のファイルがありません: ${p}`);
-    const commit = opts.fetch === false ? await this.localCommitAsync() : this.fetch();
+    const commit = opts.fetch === false ? await this.localCommitAsync() : await this.fetchAsync();
     if (commit === undefined) throw notFound();
     const text = await this.readAsync(commit, p);
     if (text === undefined) throw notFound();

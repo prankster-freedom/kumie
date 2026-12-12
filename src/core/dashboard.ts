@@ -3,6 +3,7 @@
 // 初回表示で重い git status・全履歴走査（rev-list --max-parents=0）・到達性計算（--contains / --merged）・
 // パーシャルクローンの blob 取得を待たず、ローカル参照とキャッシュから即座に画面を描画するための層。
 
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type GitHubRepo, parseGithubUrl } from "./github.ts";
@@ -11,7 +12,7 @@ import type { Project } from "./project.ts";
 import { DEFAULT_BRANCH as DEFAULT_REMOTE_BOARD } from "./remote-board.ts";
 import { inferAgent, suggestAgent } from "./remote.ts";
 import { type BranchWork, CONTEXT_FILE, type UsageList, type WorktreeInfo, compareStr } from "./types.ts";
-import { isoNow, lines, parseTime, writeAtomic } from "./util.ts";
+import { exists, isoNow, lines, parseTime, writeAtomic } from "./util.ts";
 import { type RawWorktree, isManaged, rawWorktrees, rawWorktreesAsync } from "./worktree.ts";
 
 const CACHE_VERSION = 1;
@@ -236,6 +237,61 @@ function buildFastSnapshot(
   };
 
   return { info, worktrees, branches, usage: cache?.usage ?? null };
+}
+
+function statKey(file: string): string {
+  try {
+    const s = fs.statSync(file);
+    return `${s.mtimeMs}:${s.size}`;
+  } catch {
+    return "-";
+  }
+}
+
+function walkRefs(dir: string, out: string[]): void {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walkRefs(full, out);
+    else out.push(`${full}=${statKey(full)}`);
+  }
+}
+
+/**
+ * 一覧に関わる状態の目印（git を呼ばず、ファイルの更新日時と大きさだけで作る）。
+ * 画面は定期的にこれだけを取り、変わったときに一覧を取り直す。対象: 参照（ブランチ・origin・fetch の結果）、
+ * Worktree の登録（HEAD・index・フォルダの有無）、メタデータ。未ステージの編集は含まないため、画面は長めの間隔でも取り直す
+ */
+export function dashboardStamp(p: Project, metaFile: string): string {
+  const parts: string[] = [];
+  for (const f of ["HEAD", "packed-refs", "FETCH_HEAD"]) parts.push(`${f}=${statKey(path.join(p.bare, f))}`);
+  walkRefs(path.join(p.bare, "refs", "heads"), parts);
+  walkRefs(path.join(p.bare, "refs", "remotes"), parts);
+  parts.push(`meta=${statKey(metaFile)}`);
+  const wtAdmin = path.join(p.bare, "worktrees");
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(wtAdmin).sort(compareStr);
+  } catch {
+    // Worktree がない
+  }
+  for (const n of names) {
+    const admin = path.join(wtAdmin, n);
+    let gitdir = "";
+    try {
+      gitdir = fs.readFileSync(path.join(admin, "gitdir"), "utf8").trim();
+    } catch {
+      // 壊れた登録も目印に含める（有無の変化で取り直す）
+    }
+    const folder = gitdir ? exists(gitdir) : false;
+    parts.push(`wt:${n}=${statKey(path.join(admin, "HEAD"))}|${statKey(path.join(admin, "index"))}|${folder ? 1 : 0}`);
+  }
+  return createHash("sha1").update(parts.join("\n")).digest("hex");
 }
 
 /** 同期版（`dispatch` テスト用） */

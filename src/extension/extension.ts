@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { Worker } from "node:worker_threads";
 import * as vscode from "vscode";
-import { type App, type Launch, spawnProgram, versionLabel } from "../core/index.ts";
+import { type App, type CommandLane, type Launch, commandLane, spawnProgram, versionLabel } from "../core/index.ts";
 import { buildOverride, packageVersion } from "../core/version.ts";
 import type { CallMessage, WorkerInit, WorkerMessage } from "./protocol.ts";
 import { webviewHtml } from "./webview-html.ts";
@@ -79,21 +79,27 @@ class Dashboard {
   readonly panel: vscode.WebviewPanel;
   readonly root: string | undefined;
   private readonly context: vscode.ExtensionContext;
-  private readonly worker: Worker;
+  /** 列ごとのワーカー（ARC-012）。通信を待つ変更（net）が、手元の変更（local）や一覧の読み取り（read）を止めないようにする */
+  private readonly workers: Record<CommandLane, Worker>;
   private disposed = false;
 
   private constructor(panel: vscode.WebviewPanel, context: vscode.ExtensionContext, root: string | undefined) {
     this.panel = panel;
     this.context = context;
     this.root = root;
-    const init: WorkerInit = { hostApp: hostApp(), initialRoot: root, version: versionLabel(packageVersion(), buildOverride()) };
-    this.worker = new Worker(vscode.Uri.joinPath(context.extensionUri, "dist", "worker.cjs").fsPath, { workerData: init });
-    this.worker.on("message", (m: WorkerMessage) => this.onWorker(m));
-    this.worker.on("error", (e) => {
-      void vscode.window.showErrorMessage(`Kumie のコアが停止しました: ${e.message}`);
-    });
+    const script = vscode.Uri.joinPath(context.extensionUri, "dist", "worker.cjs").fsPath;
+    const start = (lane: CommandLane): Worker => {
+      const init: WorkerInit = { hostApp: hostApp(), initialRoot: root, version: versionLabel(packageVersion(), buildOverride()), lane };
+      const w = new Worker(script, { workerData: init });
+      w.on("message", (m: WorkerMessage) => this.onWorker(m));
+      w.on("error", (e) => {
+        void vscode.window.showErrorMessage(`Kumie のコアが停止しました（${lane}）: ${e.message}`);
+      });
+      return w;
+    };
+    this.workers = { read: start("read"), net: start("net"), local: start("local") };
     panel.webview.onDidReceiveMessage((m: CallMessage) => {
-      if (m && typeof m.id === "number" && typeof m.cmd === "string") this.worker.postMessage(m);
+      if (m && typeof m.id === "number" && typeof m.cmd === "string") this.workers[commandLane(m.cmd)].postMessage(m);
     });
     panel.onDidDispose(() => this.dispose());
     panel.webview.html = this.html();
@@ -149,7 +155,7 @@ class Dashboard {
   private dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    void this.worker.terminate();
+    for (const w of Object.values(this.workers)) void w.terminate();
     if (Dashboard.current === this) Dashboard.current = undefined;
   }
 }

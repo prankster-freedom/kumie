@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { after, test } from "node:test";
-import { COMMANDS, ErrorCode, type IpcContext, KumieError, type Launch, dispatch, dispatchSafe } from "../../src/core/index.ts";
+import { COMMANDS, ErrorCode, type IpcContext, KumieError, type Launch, commandLane, dispatch, dispatchSafe, dispatchSafeAsync } from "../../src/core/index.ts";
 import { webviewCsp, webviewHtml } from "../../src/extension/webview-html.ts";
 import { type Fixture, MAIN_FILES, cleanup, makeFixture, sh } from "./common.ts";
 
@@ -250,6 +250,54 @@ test("TC-IPC-009 ブランチ・使用中の記録・外部ツールで開く", 
   const removed = call(c, "worktrees.remove", { project: 1, name: "wt-login" });
   assert.ok(!("usageWarning" in removed), JSON.stringify(removed));
   assert.ok(!("claude/fix-login" in call(c, "usage.list", { project: 1 }).branches));
+});
+
+test("TC-IPC-010 使用中の記録の後回し・変化の目印・実行の列", () => {
+  const f = makeFixture();
+  const c = ctx(f);
+  const bare = path.join(f.root, ".bare");
+  const stamp = () => call(c, "dashboard.stamp", { project: 1 }).stamp as string;
+
+  // deferUsage: 作成は記録を待たずに返し、記録が要るブランチを示す（記録はまだない）
+  const s0 = stamp();
+  const wt = call(c, "worktrees.add", { project: 1, name: "wt-login", branch: "claude/fix-login", deferUsage: true });
+  assert.equal(wt.usagePending, "claude/fix-login");
+  assert.ok(!("claude/fix-login" in call(c, "usage.list", { project: 1 }).branches), "記録はまだしない");
+  call(c, "usage.use", { project: 1, branch: "claude/fix-login" });
+  // 目印: 作成（登録・メタデータ）で変わり、何もしなければ変わらない
+  const s1 = stamp();
+  assert.notEqual(s1, s0);
+  assert.equal(stamp(), s1);
+  // Kumie の外でフォルダを消すと変わる
+  fs.rmSync(wt.path, { recursive: true, force: true });
+  const s2 = stamp();
+  assert.notEqual(s2, s1);
+  // ブランチを作ると変わる
+  sh(bare, ["branch", "feature/stamp", "refs/remotes/origin/feature/plain"]);
+  assert.notEqual(stamp(), s2);
+  // deferUsage の削除: 解除が要るブランチを示す。フォルダのない Worktree も片付く
+  assert.deepEqual(call(c, "worktrees.remove", { project: 1, name: "wt-login", deferUsage: true }), { removed: "wt-login", usagePending: "claude/fix-login" });
+  assert.ok("claude/fix-login" in call(c, "usage.list", { project: 1 }).branches, "解除はまだしない");
+
+  // 実行の列: 読み取りは read、通信を伴う変更は net、手元の変更は local
+  assert.deepEqual(
+    ["worktrees.list", "dashboard.stamp", "fetch", "usage.use", "remoteBoard.post", "worktrees.add", "worktrees.assign", "localBoard.post"].map(commandLane),
+    ["read", "read", "net", "net", "net", "local", "local", "local"],
+  );
+  for (const cmd of COMMANDS) assert.ok(["read", "net", "local"].includes(commandLane(cmd)));
+});
+
+test("TC-IPC-011 リモートホワイトボードの読み取りは非同期の取得で、書き込みと同じ内容を返す", async () => {
+  const f = makeFixture();
+  const c = ctx(f);
+  call(c, "remoteBoard.post", { project: 1, branch: "remote-board", file: "notes/a.md", text: "hello\n" });
+  const listed = await dispatchSafeAsync(c, "remoteBoard.list", { project: 1, branch: "remote-board", fetch: true });
+  assert.ok(listed.ok, JSON.stringify(listed));
+  assert.ok((listed.value as { entries: { name: string }[] }).entries.some((e) => e.name === "notes/a.md"));
+  const shown = await dispatchSafeAsync(c, "remoteBoard.show", { project: 1, branch: "remote-board", file: "notes/a.md", fetch: true });
+  assert.ok(shown.ok && (shown.value as { text: string }).text === "hello\n", JSON.stringify(shown));
+  const none = await dispatchSafeAsync(c, "remoteBoard.list", { project: 1, branch: "no-such-board", fetch: true });
+  assert.ok(none.ok && (none.value as { exists: boolean }).exists === false, JSON.stringify(none));
 });
 
 test("TC-IPC-006 Webview の CSP と拡張の構成", () => {

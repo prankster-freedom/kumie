@@ -3,7 +3,7 @@
 // 拡張は画面からのメッセージをここへ委譲するだけにし、取り決めをここで集中して検査する。
 
 import type { DeleteOptions } from "./branch.ts";
-import { dashboardFast, dashboardFastAsync, readDashboardCache, writeDashboardCache } from "./dashboard.ts";
+import { dashboardFast, dashboardFastAsync, dashboardStamp, readDashboardCache, writeDashboardCache } from "./dashboard.ts";
 import { ErrorCode, KumieError, toKumieError } from "./error.ts";
 import { Kumie } from "./kumie.ts";
 import { type Opener, launchTarget, parseApp } from "./launch.ts";
@@ -35,6 +35,7 @@ export const COMMANDS = [
   "project.info",
   "dashboard.cache",
   "dashboard.fast",
+  "dashboard.stamp",
   "fetch",
   "worktrees.list",
   "worktrees.add",
@@ -194,6 +195,10 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       const k = open(ctx, a.id());
       return dashboardFast(k.project, k.meta);
     }
+    case "dashboard.stamp": {
+      const k = open(ctx, a.id());
+      return { stamp: dashboardStamp(k.project, k.meta.file) };
+    }
     case "fetch":
       open(ctx, a.id()).project.fetch();
       return { ok: true };
@@ -201,18 +206,29 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       return open(ctx, a.id()).list();
     case "worktrees.add": {
       const k = open(ctx, a.id());
-      const [wt, warning] = k.addWithUsage({
+      const opts = {
         name: a.str("name"),
         branch: a.optStr("branch"),
         base: a.optStr("base"),
         sparse: a.strs("sparse", false),
         meta: a.meta("meta", false),
-      });
+      };
+      // deferUsage: 使用中の記録（fetch と push）を待たずに返し、記録が要るブランチを usagePending で示す（画面が後から usage.use を呼ぶ）
+      if (a.bool("deferUsage")) {
+        const [wt, pending] = k.addUsagePending(opts);
+        return pending === null ? { ...wt } : { ...wt, usagePending: pending };
+      }
+      const [wt, warning] = k.addWithUsage(opts);
       return withUsageWarning({ ...wt }, warning);
     }
     case "worktrees.remove": {
       const name = a.str("name");
-      const warning = open(ctx, a.id()).removeWithUsage(name, a.bool("force"));
+      const k = open(ctx, a.id());
+      if (a.bool("deferUsage")) {
+        const pending = k.removeUsagePending(name, a.bool("force"));
+        return pending === null ? { removed: name } : { removed: name, usagePending: pending };
+      }
+      const warning = k.removeWithUsage(name, a.bool("force"));
       return withUsageWarning({ removed: name }, warning);
     }
     case "worktrees.open": {
@@ -318,6 +334,7 @@ export const READ_COMMANDS = new Set<string>([
   "project.info",
   "dashboard.cache",
   "dashboard.fast",
+  "dashboard.stamp",
   "worktrees.list",
   "branches.list",
   "usage.list",
@@ -332,6 +349,30 @@ export const READ_COMMANDS = new Set<string>([
   "orphans.files",
   "orphans.show",
 ]);
+
+/**
+ * ネットワークを使う変更系のコマンド。手元だけの変更（担当の保存・作成・削除など）を、通信の待ちの後ろに並べないため別の列で実行する。
+ * どの列でも、同じリポジトリへの git 操作とメタデータの書き込みはコアのロックで直列化される（NFR-003）
+ */
+export const NETWORK_COMMANDS = new Set<string>([
+  "projects.init",
+  "fetch",
+  "branches.pull",
+  "branches.delete",
+  "remoteBoard.post",
+  "remoteBoard.append",
+  "usage.use",
+  "usage.release",
+]);
+
+/** 実行する列。read は並列、net と local はそれぞれ 1 件ずつ順に実行する */
+export type CommandLane = "read" | "net" | "local";
+
+export function commandLane(cmd: string): CommandLane {
+  if (READ_COMMANDS.has(cmd)) return "read";
+  if (NETWORK_COMMANDS.has(cmd)) return "net";
+  return "local";
+}
 
 /** コマンドを非同期で実行して結果を返す（読み取り系は並列実行向けの非同期版を使う） */
 export async function dispatchAsync(ctx: IpcContext, cmd: string, args: unknown): Promise<unknown> {
