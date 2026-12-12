@@ -262,10 +262,85 @@ test("削除後に空フォルダだけ残っていても同名の Worktree を�
   const nonEmptyDir = f.wtPath("wt-nonempty");
   fs.mkdirSync(nonEmptyDir, { recursive: true });
   fs.writeFileSync(path.join(nonEmptyDir, "keep.txt"), "keep");
-  assert.equal(
-    code(() => add(f, "wt-nonempty")),
-    ErrorCode.AlreadyExists,
-  );
+  const e = error(() => add(f, "wt-nonempty"));
+  assert.equal(e.code, ErrorCode.AlreadyExists);
+  assert.match(e.message, /Git に登録されていないフォルダ/, "登録のない残りのフォルダだと分かる");
+});
+
+test("TC-WT-009 Kumie の外でフォルダだけを消した Worktree は、フォルダなしと示し、同じ名前・ブランチで作り直せて、削除で片付く", () => {
+  const f = makeFixture();
+  const first = addLogin(f);
+  fs.rmSync(first.path, { recursive: true, force: true });
+
+  const listed = f.k.list().find((w) => w.name === "wt-login");
+  assert.ok(listed?.missing, "フォルダなしとして一覧に残る");
+  assert.equal(listed?.error, undefined);
+  assert.equal(f.k.get("wt-login").missing, true);
+  assert.equal(code(() => f.k.setSparse("wt-login", ["apps/web"], {})), ErrorCode.NotFound);
+
+  // 同じ名前（同じ場所）と同じブランチで作り直せる（残った登録を外してから作る）
+  const again = addLogin(f);
+  assert.equal(again.missing, false);
+  assert.equal(again.branch, "claude/fix-login");
+
+  // フォルダだけを消した Worktree は削除で登録とメタデータが片付く
+  const other = add(f, "wt-other", undefined, undefined, [], meta("human"));
+  fs.rmSync(other.path, { recursive: true, force: true });
+  f.k.remove("wt-other", false);
+  assert.ok(!f.k.list().some((w) => w.name === "wt-other"));
+  assert.ok(!("wt-other" in f.k.meta.read().worktrees));
+});
+
+test("TC-WT-010 Kumie の外で外した Worktree は、削除で NOT_FOUND を返して割り当てを片付け、同じ名前で作り直しても古い割り当てを引き継がない", () => {
+  const f = makeFixture();
+  const wt = add(f, "wt-ext", undefined, undefined, [], meta("claude-code", "#7"));
+  sh(path.join(f.root, ".bare"), ["worktree", "remove", "--force", wt.path]);
+  assert.ok(!f.k.list().some((w) => w.name === "wt-ext"), "一覧から消える");
+  assert.ok("wt-ext" in f.k.meta.read().worktrees, "前提: 割り当てが残っている");
+
+  assert.equal(code(() => f.k.removeWithUsage("wt-ext", false)), ErrorCode.NotFound);
+  assert.ok(!("wt-ext" in f.k.meta.read().worktrees), "残っていた割り当てを片付ける");
+
+  // 割り当てを片付ける前に同じ名前で作り直した場合も、古いタスクを引き継がない
+  const wt2 = add(f, "wt-ext2", undefined, undefined, [], meta(undefined, "#8"));
+  sh(path.join(f.root, ".bare"), ["worktree", "remove", "--force", wt2.path]);
+  const again = add(f, "wt-ext2");
+  assert.equal(again.meta.task, undefined, "古いタスクを引き継がない");
+});
+
+test("TC-WT-011 .git が壊れた Worktree があっても一覧は止まらず、削除は強制の指定が要る", async () => {
+  const f = makeFixture();
+  addWeb(f);
+  const broken = add(f, "wt-broken");
+  fs.writeFileSync(path.join(broken.path, "keep.txt"), "keep\n");
+  fs.rmSync(path.join(broken.path, ".git"), { force: true });
+
+  for (const list of [f.k.list(), await f.k.listAsync()]) {
+    assert.ok(list.some((w) => w.name === "wt-web" && !w.error), "他の Worktree は読める");
+    const b = list.find((w) => w.name === "wt-broken");
+    assert.ok(b?.error, "壊れた Worktree は理由つきで示す");
+  }
+  assert.equal(code(() => f.k.remove("wt-broken", false)), ErrorCode.DirtyWorktree, "変更を確かめられないので強制が要る");
+  assert.ok(exists(broken.path, "keep.txt"), "中身は残る");
+  f.k.remove("wt-broken", true);
+  assert.ok(!fs.existsSync(broken.path));
+  assert.ok(!f.k.list().some((w) => w.name === "wt-broken"));
+});
+
+test("TC-WT-012 1 件の操作は対象の Worktree だけを読み、使用中の記録を後回しにできる", () => {
+  const f = makeFixture();
+  addWeb(f);
+  const login = addLogin(f);
+  // 他の Worktree を壊しても、対象の 1 件の操作は影響を受けない（全件の git status を読まない）
+  fs.rmSync(path.join(f.wtPath("wt-web"), ".git"), { force: true });
+  fs.mkdirSync(path.join(f.wtPath("wt-web"), ".git"));
+  const assigned = f.k.assign("wt-login", meta("copilot"));
+  assert.equal(assigned.meta.assignee, "copilot");
+  assert.equal(f.k.get("wt-login").path, login.path);
+
+  const [created, pending] = f.k.addUsagePending({ name: "wt-new", sparse: [], meta: {} });
+  assert.equal(pending, created.branch, "記録が要るブランチを返す");
+  assert.equal(f.k.removeUsagePending("wt-new", false), "wt-new");
 });
 
 // ---- SPC ----

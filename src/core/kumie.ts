@@ -41,6 +41,7 @@ import {
   type RawWorktree,
   addWorktree,
   gitState,
+  unreadableState,
   gitStateAsync,
   isManaged,
   lastCommitDatesAsync,
@@ -161,17 +162,44 @@ export class Kumie {
       sparse: st.sparse,
       lastCommitAt: st.lastCommitAt,
       lastUpdatedAt,
+      ...(st.error !== undefined
+        ? { error: st.error }
+        : w.missing && exists(w.path)
+          ? { error: "フォルダはありますが、Git の管理情報（.git）が見つかりません" }
+          : {}),
       meta,
       suggestedAssignee: meta.assignee === undefined ? suggestAgent(w.path, w.branch) : null,
       contextFile: path.join(w.path, CONTEXT_FILE),
     };
   }
 
+  /** 1 つの Worktree の状態。読めないときは一覧全体を止めず、その Worktree だけを「読めない」とする */
+  private stateOf(w: RawWorktree): GitState {
+    if (w.missing) return EMPTY_STATE;
+    try {
+      return gitState(w.path);
+    } catch (e) {
+      return unreadableState(e);
+    }
+  }
+
   /** FR-010 */
   list(): WorktreeInfo[] {
     const raws = rawWorktrees(this.project);
     const metaFile = this.meta.read();
-    return raws.map((w) => this.toWorktreeInfo(w, w.missing ? EMPTY_STATE : gitState(w.path), metaFile));
+    return raws.map((w) => this.toWorktreeInfo(w, this.stateOf(w), metaFile));
+  }
+
+  /** 名前で Worktree の登録を探す（Git の状態は読まない） */
+  private raw(name: string): RawWorktree {
+    const w = rawWorktrees(this.project).find((r) => path.basename(r.path) === name);
+    if (!w) throw KumieError.notFound(`Worktree が見つかりません: ${name}`);
+    return w;
+  }
+
+  /** 登録 1 件の状態だけを読んで一覧の 1 行を作る（全 Worktree の `git status` を避ける） */
+  private infoOf(w: RawWorktree): WorktreeInfo {
+    return this.toWorktreeInfo(w, this.stateOf(w), this.meta.read());
   }
 
   async listAsync(): Promise<WorktreeInfo[]> {
@@ -182,23 +210,25 @@ export class Kumie {
     const states = await mapLimit(raws, 6, async (w) => {
       if (w.missing) return EMPTY_STATE;
       const preloaded = commitDates.get(w.head);
-      return gitStateAsync(w.path, preloaded !== undefined ? preloaded : undefined);
+      try {
+        return await gitStateAsync(w.path, preloaded !== undefined ? preloaded : undefined);
+      } catch (e) {
+        return unreadableState(e);
+      }
     });
     return raws.map((w, i) => this.toWorktreeInfo(w, states[i] ?? EMPTY_STATE, metaFile));
   }
 
   get(name: string): WorktreeInfo {
-    const wt = this.list().find((w) => w.name === name);
-    if (!wt) throw KumieError.notFound(`Worktree が見つかりません: ${name}`);
-    return wt;
+    return this.infoOf(this.raw(name));
   }
 
   /** `dir` を含む Worktree（FR-031: エージェントが自分の Worktree を特定する） */
   worktreeAt(dir: string): WorktreeInfo {
     const abs = realPath(dir);
-    const hits = this.list().filter((w) => isWithin(w.path, abs));
+    const hits = rawWorktrees(this.project).filter((w) => isWithin(w.path, abs));
     if (hits.length === 0) throw KumieError.notFound(`Worktree の中ではありません: ${abs}`);
-    return hits.reduce((a, b) => (b.path.length >= a.path.length ? b : a));
+    return this.infoOf(hits.reduce((a, b) => (b.path.length >= a.path.length ? b : a)));
   }
 
   /** FR-011 */
@@ -216,25 +246,40 @@ export class Kumie {
     };
     validateMeta(meta);
     addWorktree(this.project, { name: opts.name, branch: opts.branch, base: opts.base, sparse: opts.sparse ?? [] });
-    this.meta.update(opts.name, meta);
-    this.refreshContext(opts.name);
-    return this.get(opts.name);
+    // 同じ名前の Worktree が Kumie の外で消されていた場合の古い値を引き継がない
+    this.meta.update(opts.name, meta, true);
+    const wt = this.get(opts.name);
+    this.writeContext(wt);
+    return wt;
   }
 
-  /** FR-012 */
+  /** FR-012。Kumie の外で既に外された Worktree は、残ったメタデータを片付けてから `NOT_FOUND` を返す */
   remove(name: string, force: boolean): void {
-    const wt = this.get(name);
-    removeWorktree(this.project, wt.path, force);
+    let w: RawWorktree;
+    try {
+      w = this.raw(name);
+    } catch (e) {
+      this.meta.remove(name);
+      throw e;
+    }
+    removeWorktree(this.project, w.path, force);
     this.meta.remove(name);
+  }
+
+  /** 作成と使用中の記録（FR-011・036）のうち、作成だけを行う。記録が要るブランチを返す（要らなければ null） */
+  addUsagePending(opts: NewWorktree): [WorktreeInfo, string | null] {
+    const wt = this.add(opts);
+    return [wt, this.autoUsage(wt.branch) ? wt.branch : null];
   }
 
   /** FR-030・031 */
   assign(name: string, patch: WorktreeMeta): WorktreeInfo {
     validateMeta(patch);
-    this.get(name);
+    const w = this.raw(name);
     this.meta.update(name, patch);
-    this.refreshContext(name);
-    return this.get(name);
+    const wt = this.infoOf(w);
+    this.writeContext(wt);
+    return wt;
   }
 
   private contextInput(wt: WorktreeInfo): ContextInput {
@@ -257,7 +302,11 @@ export class Kumie {
   }
 
   refreshContext(name: string): void {
-    const wt = this.get(name);
+    this.writeContext(this.get(name));
+  }
+
+  /** 文脈ファイルを書く。フォルダがない Worktree には書かない */
+  private writeContext(wt: WorktreeInfo): void {
     if (!wt.missing && exists(wt.path)) writeContextFile(this.contextInput(wt));
   }
 
@@ -286,10 +335,12 @@ export class Kumie {
 
   /** FR-022・023 */
   setSparse(name: string, dirs: readonly string[], opts: ApplyOptions): WorktreeInfo {
-    const wt = this.get(name);
-    applySparse(wt.path, dirs, opts);
-    this.refreshContext(name);
-    return this.get(name);
+    const w = this.raw(name);
+    if (w.missing) throw KumieError.notFound(`Worktree のフォルダがありません: ${w.path}`);
+    applySparse(w.path, dirs, opts);
+    const wt = this.infoOf(w);
+    this.writeContext(wt);
+    return wt;
   }
 
   /** FR-033。`now`: stale の基準の時刻（テスト用にも使う） */
@@ -381,15 +432,33 @@ export class Kumie {
 
   /** FR-036: 自分を使用中として記録する。この PC でそのブランチを使う Worktree があれば、名前と担当も記録する */
   useBranch(branch: string): UsageList {
-    const wt = this.list().find((w) => w.branch === branch);
-    writeUsage(this.project, branch, { worktree: wt?.name, assignee: wt?.meta.assignee });
+    // 名前と担当だけが要るので、Git の状態（全 Worktree の status）は読まない
+    const w = rawWorktrees(this.project).find((r) => r.branch === branch);
+    const name = w ? path.basename(w.path) : undefined;
+    const assignee = name ? this.meta.get(name).assignee : undefined;
+    writeUsage(this.project, branch, { worktree: name, assignee });
     return this.usage();
+  }
+
+  /** 使用中の記録の要否（自動の記録を止めていない、かつブランチがある） */
+  autoUsage(branch: string | null): branch is string {
+    return Boolean(branch) && !autoDisabled();
   }
 
   /** FR-036: 自分の記録を消す */
   releaseBranch(branch: string): UsageList {
     writeUsage(this.project, branch, null);
     return this.usage();
+  }
+
+  /** 自分（この PC の利用者）の使用中の記録のうち、Worktree `name` を指すもののブランチ（手元の追跡用参照だけを読む） */
+  myUsageOf(name: string): string[] {
+    const u = this.usage();
+    const me = u.me;
+    if (!me) return [];
+    return Object.entries(u.branches)
+      .filter(([, list]) => list.some((r) => r.user === me.user && r.host === me.host && r.worktree === name))
+      .map(([b]) => b);
   }
 
   /** FR-011・036: 作成して、そのブランチを使用中として記録する。記録の失敗は警告として返す */
@@ -408,9 +477,8 @@ export class Kumie {
 
   /** FR-012・036: 削除して、自分の記録を消す。記録の失敗は警告として返す */
   removeWithUsage(name: string, force: boolean): string | undefined {
-    const branch = this.get(name).branch;
-    this.remove(name, force);
-    if (branch && !autoDisabled()) {
+    const branch = this.removeUsagePending(name, force);
+    if (branch !== null) {
       try {
         this.releaseBranch(branch);
       } catch (e) {
@@ -420,10 +488,37 @@ export class Kumie {
     return undefined;
   }
 
+  /**
+   * FR-012: 削除して、記録の解除が要るブランチを返す（解除はしない。画面は削除の完了を先に示し、解除を後から行う）。
+   * 要らなければ null
+   */
+  removeUsagePending(name: string, force: boolean): string | null {
+    let branch: string | null;
+    try {
+      branch = this.raw(name).branch;
+    } catch (e) {
+      // Kumie の外で既に外されていた。メタデータと、この Worktree を指す自分の使用中の記録を片付けてから知らせる
+      this.meta.remove(name);
+      if (!autoDisabled()) {
+        for (const b of this.myUsageOf(name)) {
+          try {
+            this.releaseBranch(b);
+          } catch {
+            // 記録の片付けは補助なので、失敗しても元の NOT_FOUND を返す
+          }
+        }
+      }
+      throw e;
+    }
+    this.remove(name, force);
+    return this.autoUsage(branch) ? branch : null;
+  }
+
   /** FR-090。`opener` はホストの開き方 */
   openIn(name: string, app: App, opener: Pick<Opener, "open" | "plan">, opts: OpenOptions = {}): Launch {
-    const wt = this.get(name);
-    if (wt.missing) throw KumieError.notFound(`Worktree のフォルダがありません: ${wt.path}`);
-    return openWith(app, wt.path, opener, opts);
+    // 開くのに Git の状態は要らないため、登録だけを見る
+    const w = this.raw(name);
+    if (w.missing) throw KumieError.notFound(`Worktree のフォルダがありません: ${w.path}`);
+    return openWith(app, w.path, opener, opts);
   }
 }

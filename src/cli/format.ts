@@ -29,7 +29,7 @@ export function formatWorktrees(list: WorktreeInfo[]): string {
   for (const w of list) {
     const m = w.meta;
     rows.push([
-      `${w.name}${w.missing ? " (missing)" : ""}`,
+      `${w.name}${w.error ? " (unreadable)" : w.missing ? " (missing)" : ""}`,
       w.branch ?? [...w.head].slice(0, 8).join(""),
       dash(m.assignee),
       dash(m.status),
@@ -57,6 +57,7 @@ export function formatWorktree(w: WorktreeInfo): string {
     `changes:   ${w.dirty}`,
     `push:      ${push}`,
     `sparse:    ${w.sparse ? w.sparse.join(", ") : "(all)"}`,
+    ...(w.error ? [`error:     ${w.error}`] : w.missing ? ["error:     folder is missing (remove it with `kumie remove`)"] : []),
   ].join("\n");
 }
 
