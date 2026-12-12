@@ -47,6 +47,8 @@ export interface WorktreeInfo {
   sparse: string[] | null;
   lastCommitAt: string | null;
   lastUpdatedAt: string | null;
+  /** フォルダはあるが Git の状態を読めなかったときの理由（`.git` が壊れている等）。読めたときは持たない */
+  error?: string;
   meta: WorktreeMeta;
   /** 担当が未指定のときに提案する作業主体（FR-035）。保存はしない */
   suggestedAssignee: string | null;

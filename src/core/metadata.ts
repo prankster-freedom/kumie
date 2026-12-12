@@ -57,13 +57,16 @@ export class MetadataStore {
     writeAtomic(this.file, `${JSON.stringify(body, null, 2)}\n`);
   }
 
-  /** 指定した属性だけを更新する。空文字は属性の削除とみなす */
-  update(name: string, patch: WorktreeMeta): WorktreeMeta {
+  /**
+   * 指定した属性だけを更新する。空文字は属性の削除とみなす。
+   * `fresh` のときは前の値を引き継がない（Kumie の外で消された Worktree の古い値が、同じ名前の新しい Worktree に残らないようにする）
+   */
+  update(name: string, patch: WorktreeMeta, fresh = false): WorktreeMeta {
     validateMeta(patch);
     fs.mkdirSync(this.metaDir, { recursive: true });
     return withLock(this.lockFile, DEFAULT_TIMEOUT_MS, () => {
       const data = this.read();
-      const next: WorktreeMeta = { ...(data.worktrees[name] ?? {}) };
+      const next: WorktreeMeta = fresh ? {} : { ...(data.worktrees[name] ?? {}) };
       for (const k of META_KEYS) {
         const v = patch[k];
         if (v === undefined || v === null) continue;

@@ -59,6 +59,8 @@ export function isManaged(p: Project, wtPath: string): boolean {
 
 export interface GitState {
   dirty: number;
+  /** Git の状態を読めなかったときの理由（フォルダはあるが `.git` が壊れている等） */
+  error?: string;
   ahead: number | null;
   behind: number | null;
   upstream: string | null;
@@ -84,9 +86,31 @@ function parseStatusOutput(stdout: string): Pick<GitState, "dirty" | "ahead" | "
   return { dirty, ahead, behind, upstream };
 }
 
+/** 状態を読むだけの git の呼び出しで index のロックを取らない。エージェントや利用者の git 操作と競合させないため */
+const READ_ONLY_IO = { env: { GIT_OPTIONAL_LOCKS: "0" } };
+const STATUS_ARGS = ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"];
+
+/** 読めなかった Worktree の状態（一覧全体を止めないため、その Worktree だけを「読めない」として返す） */
+export function unreadableState(e: unknown): GitState {
+  return {
+    dirty: 0,
+    ahead: null,
+    behind: null,
+    upstream: null,
+    sparse: null,
+    lastCommitAt: null,
+    error: e instanceof Error ? e.message : String(e),
+  };
+}
+
+/** 未コミットの変更の数だけを数える（削除前の確かめ用。ログ・スパースは読まない） */
+export function dirtyCount(wtPath: string): number {
+  return parseStatusOutput(git(STATUS_ARGS, wtPath, READ_ONLY_IO).stdout).dirty;
+}
+
 /** 1 つの Worktree の Git 状態（FR-010） */
 export function gitState(wtPath: string): GitState {
-  const st = git(["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], wtPath);
+  const st = git(STATUS_ARGS, wtPath, READ_ONLY_IO);
   const parsed = parseStatusOutput(st.stdout);
   const log = gitAllow(["log", "-1", "--format=%cI"], wtPath);
   const t = log.stdout.trim();
@@ -113,7 +137,7 @@ export async function lastCommitDatesAsync(p: Project, heads: readonly string[])
 
 /** `gitState` の非同期版。`preloadedCommitAt` が渡されれば `git log -1` を省く */
 export async function gitStateAsync(wtPath: string, preloadedCommitAt?: string | null): Promise<GitState> {
-  const statusP = gitAsync(["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], wtPath);
+  const statusP = gitAsync(STATUS_ARGS, wtPath, READ_ONLY_IO);
   const sparseP = listSparseAsync(wtPath);
   const logP = preloadedCommitAt !== undefined ? Promise.resolve(null) : gitAllowAsync(["log", "-1", "--format=%cI"], wtPath);
   const [st, sparse, log] = await Promise.all([statusP, sparseP, logP]);
@@ -187,6 +211,21 @@ function isEmptyDir(dir: string): boolean {
   }
 }
 
+/**
+ * フォルダが消えたまま登録だけが残った Worktree（Kumie の外でフォルダを消した等）のうち、
+ * これから作る場所かブランチと重なるものの登録を外す。git は登録が残っていると、同じ場所・同じブランチでの作成を拒むため
+ */
+function releaseStale(p: Project, wtPath: string, branch: string): void {
+  const target = path.resolve(wtPath);
+  for (const w of rawWorktrees(p)) {
+    if (!w.missing) continue;
+    if (path.resolve(w.path) !== target && w.branch !== branch) continue;
+    // フォルダがないので消えるものはなく、登録だけが外れる
+    p.gitAllow(["worktree", "remove", "--force", w.path]);
+  }
+  p.gitAllow(["worktree", "prune"]);
+}
+
 /** FR-011: `--no-checkout` → `sparse-checkout set` → `checkout`。失敗時は作りかけを片付ける */
 export function addWorktree(p: Project, opts: AddOptions): string {
   validateName(opts.name);
@@ -195,10 +234,20 @@ export function addWorktree(p: Project, opts: AddOptions): string {
   const dirs = normalizeDirs(opts.sparse ?? []);
   const wtPath = path.join(p.worktreesDir, opts.name);
   // 削除の失敗などで空フォルダだけ残っていた場合はそのまま再利用できるようにする（中身があるときは保護する）
-  if (exists(wtPath) && !isEmptyDir(wtPath)) throw new KumieError(ErrorCode.AlreadyExists, `既に存在します: ${wtPath}`);
+  if (exists(wtPath) && !isEmptyDir(wtPath)) {
+    const target = realPath(wtPath);
+    const registered = rawWorktrees(p).some((w) => w.path === target);
+    throw new KumieError(
+      ErrorCode.AlreadyExists,
+      registered
+        ? `既に存在します: ${wtPath}`
+        : `Git に登録されていないフォルダが残っています: ${wtPath}（中身を確かめて消すか、別の名前にしてください）`,
+    );
+  }
   fs.mkdirSync(p.worktreesDir, { recursive: true });
 
   const created = p.repoLock(() => {
+    releaseStale(p, wtPath, branch);
     const [args, created] = worktreeAddArgs(p, wtPath, branch, base);
     p.git(args);
     return created;
@@ -225,10 +274,23 @@ export function addWorktree(p: Project, opts: AddOptions): string {
 /** FR-012 */
 export function removeWorktree(p: Project, wtPath: string, force: boolean): void {
   if (exists(wtPath)) {
-    const st = gitState(wtPath);
-    if (st.dirty > 0 && !force) {
-      throw new KumieError(ErrorCode.DirtyWorktree, `未コミットの変更があります（${st.dirty} 件）: ${path.basename(wtPath)}`, {
-        dirty: st.dirty,
+    let dirty: number;
+    try {
+      dirty = dirtyCount(wtPath);
+    } catch (e) {
+      // `.git` が壊れている等で変更を確かめられないときは、中身を失わないよう強制の指定を求める（NFR-005）
+      if (!force) {
+        throw new KumieError(
+          ErrorCode.DirtyWorktree,
+          `Git の状態を読めないため、変更がないことを確かめられません: ${path.basename(wtPath)}（強制して削除できます）`,
+          { dirty: null, reason: e instanceof Error ? e.message : String(e) },
+        );
+      }
+      dirty = 0;
+    }
+    if (dirty > 0 && !force) {
+      throw new KumieError(ErrorCode.DirtyWorktree, `未コミットの変更があります（${dirty} 件）: ${path.basename(wtPath)}`, {
+        dirty,
       });
     }
     // Kumie が置いたファイルは先に消す
@@ -236,17 +298,19 @@ export function removeWorktree(p: Project, wtPath: string, force: boolean): void
   }
   p.repoLock(() => {
     const r = p.gitAllow(["worktree", "remove", ...(force ? ["--force"] : []), wtPath]);
+    // フォルダの `.git` が消えた Worktree は git が削除を拒むが、登録は prune で外れる。そのため prune の後で登録を確かめる
+    p.gitAllow(["worktree", "prune"]);
     const target = realPath(wtPath);
     const stillRegistered = rawWorktrees(p).some((w) => w.path === target);
-    // git が管理から外したのに空フォルダだけ残ることがある（Windows のフォルダロックなど）ため、片付けを試みる
-    if (!stillRegistered && exists(wtPath)) {
+    // git が管理から外したのに空フォルダだけ残ることがある（Windows のフォルダロックなど）ため、片付けを試みる。
+    // git が削除を拒んだときは、強制の指定があるか空のときだけ消す（NFR-005）
+    if (!stillRegistered && exists(wtPath) && (r.code === 0 || force || isEmptyDir(wtPath))) {
       try {
         fs.rmSync(wtPath, { recursive: true, force: true });
       } catch {
         // 開いている等で消せなくても、空フォルダであれば Worktree 自体は外れているため後続へ進める
       }
     }
-    p.gitAllow(["worktree", "prune"]);
     if (r.code !== 0 && exists(wtPath) && (stillRegistered || !isEmptyDir(wtPath))) {
       throw new KumieError(ErrorCode.GitFailed, `Worktree を削除できません: ${r.stderr.trim()}`);
     }
