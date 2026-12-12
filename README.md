@@ -153,6 +153,29 @@ Worktree を作ると、そのルートに `.kumie-context.md`（担当・タス
 | E2E                 | `npx playwright install chromium` の後 `npm run test:e2e`     |
 | 配布ファイル        | `npm run package`（`.vsix` と CLI の zip）                    |
 | 拡張の開発起動      | VS Code で `code --extensionDevelopmentPath=<このフォルダ>`   |
+| IPC の記録          | `KUMIE_IPC_LOG` を指定して起動（下記）                        |
+
+### IPC の呼び出しを記録して VS Code を起動する
+
+画面と拡張の間の呼び出し（IPC）を調べるときは、環境変数 `KUMIE_IPC_LOG` に記録先のファイルを入れて VS Code を起動します。拡張のワーカーが、呼び出しごとに日時・コマンド名・成否（成功は `ok`、失敗はエラーコード）を 1 行ずつ追記します。引数は書きません。
+
+PowerShell（Windows）:
+
+```powershell
+$env:KUMIE_IPC_LOG = "$env:TEMP\kumie-ipc.log"
+code --extensionDevelopmentPath=<このフォルダ>
+Get-Content $env:KUMIE_IPC_LOG -Wait   # 追記を見守る
+```
+
+bash（Linux・開発用）:
+
+```bash
+KUMIE_IPC_LOG=/tmp/kumie-ipc.log code --extensionDevelopmentPath=<このフォルダ>
+tail -f /tmp/kumie-ipc.log
+```
+
+- 環境変数は起動するプロセスにだけ渡るため、VS Code がすでに起動していると反映されないことがあります。その場合は VS Code をすべて終了してから起動し直してください。
+- 記録先のファイルは自動では作られず、最初の呼び出しで作られます。記録されないときは、フォルダの存在と書き込み権限を確かめてください（書き込みに失敗しても処理は続くため、エラーは出ません）。
 
 構成は TypeScript の共通コア（`src/core`）、CLI（`src/cli`）、VS Code 拡張（`src/extension`）、React と shadcn/ui の画面（`ui/`）です。仕様・設計は [doc/](doc/) にあります: [要求仕様](doc/1.SRS.md)、[アーキテクチャ](doc/2.ARCHITECTURE.md)、[テスト仕様](doc/4.test_spec/README.md)、[名称とコンセプト](doc/0.DTP/product-name-concept.md)。AI エージェントで作業する場合は、まず [AGENTS.md](AGENTS.md) と [AGENTS.repo.md](AGENTS.repo.md) を読んでください。
 
