@@ -757,6 +757,58 @@ test("TC-BRD-009 リモートホワイトボードの一覧ではファイルの
   assert.equal(missingBlobs(root2), listed - 1, "閲覧したファイルだけを取得する");
 });
 
+test("TC-BRD-010 リモートホワイトボードのファイルを削除でき、予約領域と不正な指定は拒む", () => {
+  const f = makeFixture();
+  const rb = f.k.remoteBoard();
+  // 未作成ブランチからの削除は NOT_FOUND
+  assert.equal(
+    code(() => rb.delete("missing.md")),
+    ErrorCode.NotFound,
+  );
+  rb.post("a.md", "# A\n", false);
+  rb.post("sub/b.md", "# B\n", false);
+  // .kumie/branch-usage.json を作っておき、他ファイル削除で壊れないことを確認する
+  f.k.useBranch("feature/plain");
+  assert.equal(rb.delete("sub/b.md"), "sub/b.md");
+  assert.deepEqual(
+    rb.list().entries.map((e) => e.name),
+    ["a.md"],
+  );
+  assert.equal(shStatus(f.src, ["show", "remote-board:sub/b.md"]), 128, "origin からも消えている");
+  assert.ok(sh(f.src, ["show", "remote-board:.kumie/branch-usage.json"]).includes("feature/plain"), ".kumie/ は保持される");
+  // 最後の 1 ファイルを削除してもブランチ自体は残り空になる
+  assert.equal(rb.delete("a.md"), "a.md");
+  const empty = rb.list();
+  assert.equal(empty.exists, true);
+  assert.deepEqual(empty.entries, []);
+  // 既に消えたファイルの再削除は NOT_FOUND
+  assert.equal(
+    code(() => rb.delete("a.md")),
+    ErrorCode.NotFound,
+  );
+  // 予約領域・不正なパス・Orphan でないブランチは INVALID_ARGUMENT
+  assert.equal(
+    code(() => rb.delete(".kumie/branch-usage.json")),
+    ErrorCode.InvalidArgument,
+  );
+  assert.equal(
+    code(() => rb.delete("../x.md")),
+    ErrorCode.InvalidArgument,
+  );
+  assert.equal(
+    code(() => f.k.remoteBoard("feature/plain").delete("README.md")),
+    ErrorCode.InvalidArgument,
+  );
+  // 別の Orphan ブランチ（agent-notes 等）のファイルも削除できる
+  const notes = f.k.remoteBoard("agent-board");
+  notes.post("temp.md", "# Temp\n", false);
+  assert.equal(notes.delete("temp.md"), "temp.md");
+  assert.deepEqual(
+    notes.list().entries.map((e) => e.name).sort(),
+    ["logs/day1.txt", "notes.md"],
+  );
+});
+
 // ---- BR ----
 
 /** 一覧から 1 件を探す */

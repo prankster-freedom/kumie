@@ -75,7 +75,7 @@ Worktree
   remote                        Worktree に紐づいていないリモートブランチ（90 日以内に更新。担当は名前からの推測）
   board list | show <f> [--branch B]    ローカルとリモートのホワイトボードを両方読む（書き込みは下の 2 つ）
   local-board list | show <f> | post <f> [--text T|--file F] [--overwrite] | append <f> [--text T] [--author A]
-  remote-board ...（local-board と同じ）[--branch B]   Orphan ブランチ（既定 remote-board）に書いて push する
+  remote-board ...（local-board と同じ）| delete <f> [--branch B]   Orphan ブランチ（既定 remote-board）に書いて push する
   orphan list | orphan show <branch> [path]
 
 共通: --json（機械可読な出力）、--root <dir>（プロジェクトの指定）、--version`;
@@ -339,6 +339,12 @@ function cmdRemoteBoard(a: Args, args: string[]): Out {
       const e = sub === "post" ? board.post(name, text, a.flag("overwrite")) : board.append(name, text, defaultAuthor(k, a));
       return out({ branch: b, entry: e }, `${sub === "post" ? "作成" : "追記"}して push しました: ${b}:${e.name}`);
     }
+    case "delete":
+    case "rm": {
+      const name = need(args, 1, "ファイル名");
+      const deleted = board.delete(name);
+      return out({ branch: b, deleted }, `削除して push しました: ${b}:${deleted}`);
+    }
     default:
       throw KumieError.invalid(`不明なサブコマンド: remote-board ${sub}`);
   }
@@ -398,6 +404,8 @@ function cmdBothBoards(a: Args, args: string[]): Out {
     }
     case "post":
     case "append":
+    case "delete":
+    case "rm":
       throw KumieError.invalid(
         "kumie board では書き込めません。書き先を選んで kumie local-board（この PC だけ）か kumie remote-board（origin に push）を使ってください",
       );

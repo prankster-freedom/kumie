@@ -1,13 +1,14 @@
-import { CloudUpload, FileText, FolderOpen, GitFork, HardDrive, Plus, RefreshCw } from 'lucide-react';
+import { CloudUpload, FileText, FolderOpen, GitFork, HardDrive, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_REMOTE_BOARD, api, type BoardEntry, type BoardSource } from './api';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
 import { Input, NativeSelect, Textarea } from './components/ui/input';
 import { cn } from './lib/utils';
 import { Markdown, timeAgo } from './util';
 
-// ホワイトボード（FR-040・FR-092、ui.md FR-050）。一覧・プレビュー・追記・新規作成を行う。
+// ホワイトボード（FR-040・FR-092、ui.md FR-050）。一覧・プレビュー・追記・新規作成（リモートは削除も）を行う。
 // ローカルとリモートは別々の欄に 1 つずつ置き（source は固定）、どちらに書くかを位置と見出しで取り違えないようにする。
 
 /** 見ているホワイトボードへの操作（ローカルとリモートの違いをここで吸収する） */
@@ -16,6 +17,7 @@ interface BoardOps {
   show: (file: string) => Promise<string>;
   post: (file: string, text: string) => Promise<unknown>;
   append: (file: string, text: string, author: string) => Promise<unknown>;
+  remove?: (file: string) => Promise<unknown>;
 }
 
 function boardOps(project: number, source: BoardSource, branch: string): BoardOps {
@@ -32,6 +34,7 @@ function boardOps(project: number, source: BoardSource, branch: string): BoardOp
     show: async (file) => (await api.remoteBoardShow(project, branch, file, { fetch: false })).text,
     post: (file, text) => api.remoteBoardPost(project, branch, file, text),
     append: (file, text, author) => api.remoteBoardAppend(project, branch, file, text, author),
+    remove: (file) => api.remoteBoardDelete(project, branch, file),
   };
 }
 
@@ -66,11 +69,20 @@ export function BoardPanel({
   const [draft, setDraft] = useState('');
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const ops = useMemo(() => boardOps(project, source, branch), [project, source, branch]);
   const remote = source === 'remote';
   const title = remote ? 'リモートホワイトボード' : 'ローカルホワイトボード';
   // 画面に書き込むのは人なので、投稿者は常に human とし、どの作業についてかは Worktree 名で残す（FR-040）
   const author = worktree === undefined ? 'human' : `human @ ${worktree}`;
+
+  const reloadOrphans = useCallback(() => {
+    if (!remote) return;
+    api.orphans(project).then(
+      (list) => setOrphans(list.map((o) => o.branch)),
+      () => setOrphans([]),
+    );
+  }, [project, remote]);
 
   const reload = useCallback(
     async (refresh = false) => {
@@ -80,6 +92,7 @@ export function BoardPanel({
         setFiles(r.entries);
         setExists(r.exists);
         setLoadError('');
+        if (refresh) reloadOrphans();
         return r.entries;
       } catch (e) {
         setFiles([]);
@@ -89,7 +102,7 @@ export function BoardPanel({
         setLoading(false);
       }
     },
-    [ops],
+    [ops, reloadOrphans],
   );
 
   // 見るホワイトボードを替えたら、選択と下書きを捨てて手元の参照から即座に読み直す
@@ -97,6 +110,7 @@ export function BoardPanel({
     setCurrent(null);
     setText('');
     setDraft('');
+    setDeleting(null);
     if (defer) return;
     reload(false).then((list) => setCurrent((c) => c ?? list[0]?.name ?? null));
   }, [reload, defer]);
@@ -107,11 +121,8 @@ export function BoardPanel({
 
   useEffect(() => {
     if (!remote || defer) return;
-    api.orphans(project).then(
-      (list) => setOrphans(list.map((o) => o.branch)),
-      () => setOrphans([]),
-    );
-  }, [project, remote, defer]);
+    reloadOrphans();
+  }, [remote, defer, reloadOrphans]);
 
   useEffect(() => {
     if (!current) return setText('');
@@ -147,6 +158,25 @@ export function BoardPanel({
       setNewName('');
       setCurrent(file);
     });
+  };
+  const confirmDelete = async () => {
+    if (!deleting || !ops.remove) return;
+    const target = deleting;
+    setBusy(true);
+    try {
+      await ops.remove(target);
+      setDeleting(null);
+      const next = await reload(false);
+      if (current === target) {
+        setCurrent(next[0]?.name ?? null);
+        setDraft('');
+      }
+      toast(`${branch} から ${target} を削除して push しました`);
+    } catch (e) {
+      toast(`${title}から削除できません: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
   };
   const openFolder = async () => {
     try {
@@ -212,16 +242,30 @@ export function BoardPanel({
       </div>
       <ul className="max-h-28 shrink-0 overflow-auto rounded-md border" data-testid="board-files">
         {files.map((f) => (
-          <li key={f.name}>
+          <li key={f.name} className="flex items-center">
             <button
               type="button"
               onClick={() => setCurrent(f.name)}
-              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs ${current === f.name ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}
+              className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-xs ${current === f.name ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}
             >
               <FileText className="size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 truncate font-mono">{f.name}</span>
               <span className="shrink-0 text-muted-foreground">{timeAgo(f.modifiedAt)}</span>
             </button>
+            {ops.remove && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="mr-1 size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                disabled={busy}
+                aria-label={`${f.name} を削除`}
+                title={`${f.name} を削除`}
+                data-testid={`board-delete-${f.name}`}
+                onClick={() => setDeleting(f.name)}
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            )}
           </li>
         ))}
         {files.length === 0 && !loadError && (
@@ -258,6 +302,27 @@ export function BoardPanel({
           <GitFork />
           Orphan ブランチを見る（読み取り専用）
         </Button>
+      )}
+      {deleting && (
+        <Dialog open onOpenChange={(open) => !open && !busy && setDeleting(null)}>
+          <DialogContent className={cn('max-w-md', busy && '[&>button]:hidden')} data-testid="delete-board-file-dialog">
+            <DialogHeader>
+              <DialogTitle>{busy ? `${deleting} を削除しています` : `${deleting} を削除しますか？`}</DialogTitle>
+              <DialogDescription>
+                {busy ? '終わるまでお待ちください。' : `origin / ${branch} から ${deleting} を削除して push します。`}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setDeleting(null)}>
+                やめる
+              </Button>
+              <Button variant="destructive" disabled={busy} onClick={confirmDelete} data-testid="delete-board-file-ok">
+                {busy && <LoaderCircle className="animate-spin" />}
+                {busy ? '削除中…' : '削除する'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

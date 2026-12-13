@@ -286,14 +286,37 @@ describe('UI（E2E）', () => {
     // origin に push されている（CLI は origin から取得し直して読む）
     assert.match(f.cli(f.root, 'remote-board', 'show', 'remote-plan.md'), /human @ wt-ui\n\n\*\*push 済み\*\*/);
     await page.screenshot({ path: join(SHOTS, '07-remote-board.png') });
-    // 別の Orphan ブランチも選べる
+    // 別の Orphan ブランチも選べて、作成・削除もできる
     await remote.getByTestId('board-branch').selectOption('agent-board');
+    await remote.getByTestId('board-files').getByText('notes.md').waitFor();
     await remote.getByTestId('board-files').getByText('notes.md').click();
     await remote.getByTestId('board-preview').getByText('hello from orphan').waitFor();
-    // ローカルの欄にはローカルのファイルだけが見え、ローカルには書かれていない
+    await remote.getByTestId('board-new-name').fill('temp-note');
+    await remote.getByTestId('board-create').click();
+    await remote.getByTestId('board-files').getByText('temp-note.md').waitFor();
+    await remote.getByTestId('board-delete-temp-note.md').click();
+    await page.getByTestId('delete-board-file-dialog').waitFor();
+    await page.getByTestId('delete-board-file-ok').click();
+    await page.getByTestId('delete-board-file-dialog').waitFor({ state: 'hidden' });
+    await remote.getByTestId('board-files').getByText('temp-note.md').waitFor({ state: 'hidden' });
+    assert.equal(f.cli(f.root, 'remote-board', 'list', '--branch', 'agent-board').includes('temp-note.md'), false, 'origin からも削除されている');
+    // remote-board に戻して一時ファイルを作成・削除できる（remote-plan.md は後続テストのため残す）
+    await remote.getByTestId('board-branch').selectOption('remote-board');
+    await remote.getByTestId('board-files').getByText('remote-plan.md').waitFor();
+    await remote.getByTestId('board-new-name').fill('temp-remote');
+    await remote.getByTestId('board-create').click();
+    await remote.getByTestId('board-files').getByText('temp-remote.md').waitFor();
+    await remote.getByTestId('board-delete-temp-remote.md').click();
+    await page.getByTestId('delete-board-file-dialog').waitFor();
+    await page.getByTestId('delete-board-file-ok').click();
+    await page.getByTestId('delete-board-file-dialog').waitFor({ state: 'hidden' });
+    await remote.getByTestId('board-files').getByText('temp-remote.md').waitFor({ state: 'hidden' });
+    await remote.getByTestId('board-files').getByText('remote-plan.md').waitFor();
+    // ローカルの欄にはローカルのファイルだけが見え、ローカルには書かれていない（ローカルには削除ボタンを出さない）
     const local = page.getByTestId('board-local');
     assert.equal(await local.getByTestId('board-panel').getAttribute('data-source'), 'local');
     await local.getByTestId('board-files').getByText('handoff.md').waitFor();
+    assert.equal(await local.getByTestId('board-delete-handoff.md').count(), 0);
     assert.equal(await local.getByTestId('board-files').getByText('remote-plan.md').count(), 0);
     assert.equal(existsSync(join(f.root, '.shared-board', 'remote-plan.md')), false, 'ローカルには書かない');
   });

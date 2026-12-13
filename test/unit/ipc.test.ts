@@ -143,6 +143,13 @@ test("TC-IPC-008 リモートホワイトボードの作成・追記・一覧・
   assert.ok(call(c, "remoteBoard.show", { project: 1, branch: "agent-board", file: "notes.md" }).text.includes("hello from orphan"));
   assert.equal(fail(c, "remoteBoard.append", { project: 1, branch: "feature/plain", file: "x.md", text: "x" }).code, ErrorCode.InvalidArgument);
   assert.equal(fail(c, "remoteBoard.show", { project: 1, file: "../x" }).code, ErrorCode.InvalidArgument);
+  // 削除できる（存在しないファイル・不正なパスはエラー）
+  assert.deepEqual(call(c, "remoteBoard.delete", { project: 1, file: "plan.md" }), { branch: "remote-board", deleted: "plan.md" });
+  assert.deepEqual(call(c, "remoteBoard.list", { project: 1 }).entries, []);
+  assert.equal(fail(c, "remoteBoard.delete", { project: 1, file: "plan.md" }).code, ErrorCode.NotFound);
+  assert.equal(fail(c, "remoteBoard.delete", { project: 1, file: ".kumie/branch-usage.json" }).code, ErrorCode.InvalidArgument);
+  call(c, "remoteBoard.post", { project: 1, branch: "agent-board", file: "tmp.md", text: "tmp\n" });
+  assert.deepEqual(call(c, "remoteBoard.delete", { project: 1, branch: "agent-board", file: "tmp.md" }), { branch: "agent-board", deleted: "tmp.md" });
 });
 
 test("TC-IPC-007 フォルダのないホワイトボードを開いても作らない", () => {
@@ -281,8 +288,8 @@ test("TC-IPC-010 使用中の記録の後回し・変化の目印・実行の列
 
   // 実行の列: 読み取りは read、通信を伴う変更は net、手元の変更は local
   assert.deepEqual(
-    ["worktrees.list", "dashboard.stamp", "fetch", "usage.use", "remoteBoard.post", "worktrees.add", "worktrees.assign", "localBoard.post"].map(commandLane),
-    ["read", "read", "net", "net", "net", "local", "local", "local"],
+    ["worktrees.list", "dashboard.stamp", "fetch", "usage.use", "remoteBoard.post", "remoteBoard.delete", "worktrees.add", "worktrees.assign", "localBoard.post"].map(commandLane),
+    ["read", "read", "net", "net", "net", "net", "local", "local", "local"],
   );
   for (const cmd of COMMANDS) assert.ok(["read", "net", "local"].includes(commandLane(cmd)));
 });

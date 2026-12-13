@@ -55,6 +55,7 @@ export const COMMANDS = [
   "remoteBoard.show",
   "remoteBoard.post",
   "remoteBoard.append",
+  "remoteBoard.delete",
   "orphans.list",
   "orphans.files",
   "orphans.show",
@@ -312,6 +313,11 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));
       return board.append(a.str("file"), a.str("text"), uiAuthor(a.optStr("author")));
     }
+    case "remoteBoard.delete": {
+      const board = open(ctx, a.id()).remoteBoard(a.optStr("branch"));
+      const deleted = board.delete(a.str("file"));
+      return { branch: board.branch, deleted };
+    }
     case "orphans.list":
       return open(ctx, a.id()).orphans();
     case "orphans.files":
@@ -361,6 +367,7 @@ export const NETWORK_COMMANDS = new Set<string>([
   "branches.delete",
   "remoteBoard.post",
   "remoteBoard.append",
+  "remoteBoard.delete",
   "usage.use",
   "usage.release",
 ]);

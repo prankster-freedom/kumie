@@ -242,6 +242,46 @@ export class RemoteBoard {
     return this.write(p, `board: append ${p}`, (cur) => appended(cur, header, text));
   }
 
+  /** コミット `commit` に `file` が存在するか（Blob の中身は取得しない） */
+  private hasFile(commit: string, file: string): boolean {
+    const out = this.project.git(["ls-tree", "-z", commit, "--", file]).stdout;
+    for (const e of out.split("\0")) {
+      const tab = e.indexOf("\t");
+      if (tab < 0) continue;
+      const [, kind] = e.slice(0, tab).split(" ");
+      if (e.slice(tab + 1) === file && kind === "blob") return true;
+    }
+    return false;
+  }
+
+  /** ファイルを削除してコミット・push する。存在しなければ NOT_FOUND。拒否されたら取得し直してやり直す（ARC-015） */
+  delete(name: string): string {
+    const p = boardName(name);
+    return this.project.repoLock(() => {
+      let last = "";
+      for (let i = 0; i <= PUSH_RETRIES; i++) {
+        const parent = this.fetch();
+        if (parent === undefined || !this.hasFile(parent, p)) {
+          throw KumieError.notFound(`リモートホワイトボード（${this.branch}）のファイルがありません: ${p}`);
+        }
+        const commit = this.commitRemove(parent, p, `board: delete ${p}`);
+        const r = this.project.gitAllow(["push", "origin", `${commit}:refs/heads/${this.branch}`]);
+        if (r.code === 0) {
+          this.project.git(["update-ref", this.tracking(), commit]);
+          return p;
+        }
+        if (!isRejected(r.stderr)) {
+          throw new KumieError(ErrorCode.GitFailed, `リモートホワイトボード（${this.branch}）へ push できません: ${r.stderr.trim()}`);
+        }
+        last = r.stderr;
+      }
+      throw new KumieError(
+        ErrorCode.GitFailed,
+        `リモートホワイトボード（${this.branch}）への push が ${PUSH_RETRIES + 1} 回拒否されました。時間をおいてやり直してください: ${last.trim()}`,
+      );
+    });
+  }
+
   /**
    * 取得し直して内容を作り、コミットして push する。拒否されたらやり直す（ARC-015）。
    * 作った内容が親の内容と同じなら、コミットも push もしない
@@ -291,6 +331,23 @@ export class RemoteBoard {
       const tree = git(["write-tree", "--missing-ok"], bare, io).stdout.trim();
       const args = ["commit-tree", tree, ...(parent === undefined ? [] : ["-p", parent]), "-m", message];
       return this.project.git(args).stdout.trim();
+    } finally {
+      fs.rmSync(index, { force: true });
+    }
+  }
+
+  /** `parent` のツリーから `file` を取り除いたコミットを作る（一時インデックスを使う） */
+  private commitRemove(parent: string, file: string, message: string): string {
+    const bare = this.project.bare;
+    fs.mkdirSync(this.project.metaDir, { recursive: true });
+    const index = path.join(this.project.metaDir, `remote-board-${process.pid}.index`);
+    fs.rmSync(index, { force: true });
+    const io = { env: { GIT_INDEX_FILE: index } };
+    try {
+      git(["read-tree", parent], bare, io);
+      git(["update-index", "--index-info"], bare, { ...io, input: Buffer.from(`0 0000000000000000000000000000000000000000\t${file}\n`, "utf8") });
+      const tree = git(["write-tree", "--missing-ok"], bare, io).stdout.trim();
+      return this.project.git(["commit-tree", tree, "-p", parent, "-m", message]).stdout.trim();
     } finally {
       fs.rmSync(index, { force: true });
     }

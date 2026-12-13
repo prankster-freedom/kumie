@@ -324,6 +324,8 @@ export const api = {
     call<BoardEntry>('remoteBoard.post', { project, branch, file, text }),
   remoteBoardAppend: (project: number, branch: string, file: string, text: string, author: string) =>
     call<BoardEntry>('remoteBoard.append', { project, branch, file, text, author }),
+  remoteBoardDelete: (project: number, branch: string, file: string) =>
+    call<{ branch: string; deleted: string }>('remoteBoard.delete', { project, branch, file }),
   orphans: (project: number) => call<OrphanBranch[]>('orphans.list', { project }),
   orphanFiles: (project: number, branch: string) => call<string[]>('orphans.files', { project, branch }),
   orphanShow: (project: number, branch: string, path: string) => call<{ text: string }>('orphans.show', { project, branch, path }),

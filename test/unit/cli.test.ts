@@ -203,11 +203,16 @@ test("TC-CLI-009 リモートホワイトボードと、両方のホワイトボ
   assert.equal(j.results.length, 1);
   assert.equal(j.warnings.length, 1);
   // board では書き込まず、書き先の指定を案内する
-  for (const sub of ["post", "append"]) {
+  for (const sub of ["post", "append", "delete"]) {
     const r4 = c.run(c.root, ["board", sub, "plan.md", "--text", "x"]);
     assert.equal(r4.code, 2, r4.stdout);
     assert.ok(r4.stderr.includes("local-board") && r4.stderr.includes("remote-board"), r4.stderr);
   }
+  // remote-board delete でファイルを削除して push できる
+  const del = c.json(c.root, ["remote-board", "delete", "plan.md"]);
+  assert.deepEqual(del, { branch: "remote-board", deleted: "plan.md" });
+  assert.deepEqual(c.json(c.root, ["remote-board", "list"]).entries, []);
+  assert.equal(c.run(c.root, ["remote-board", "delete", "plan.md"]).code, 4, "存在しないファイル");
   // 文脈ファイルは、board と言われたときの読み方・書き方を示す
   const md: string = c.json(c.wt(), ["context"]).markdown;
   assert.ok(md.includes("kumie board list") && md.includes("kumie remote-board append") && md.includes("どちらに書くか"), md);
