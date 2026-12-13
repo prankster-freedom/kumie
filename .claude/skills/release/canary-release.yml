@@ -1,22 +1,30 @@
 name: Canary Release
-# canary への push（検証済みの PR の FF 統合）ごとにビルドし、GitHub Release のプレリリース（タグ <単位名>-canary）を作る。
-# Canary の Release は 1 つだけを使い回し、push のたびに作り直す。プレリリースとし「Latest」にはしない。
-# 版の表記は X.Y.Z-canary (build id: <run_id>)（AGENTS.md 1.10）。配布形式は release スキルの「リリースの標準構成」。
-# 導入時は「導入時に置き換える」の箇所（単位名・ランナー・版の取得・ツールの準備・ビルド）をリポジトリに合わせる。
+# Canary の配布物を 1 回のビルドでまとめて作り、GitHub Release のプレリリース（タグ <単位名>-canary）に置く（ひな形）。
+# 規則: release スキルの versioning.md（版と識別子）と SKILL.md「リリースの標準構成」（流れ）。
+# - 版は X.Y.P（X.Y は main の正式版、P はビルド日時 JST の YYMMDDttt）。表示は X.Y.P-canary (build id: <run_id>)
+# - canary への push のほか、正式版の公開（Release の完了）の後にも main から作り、Canary の利用者を正式版の内容に追いつかせる
+# - Canary の Release は 1 つだけを使い回し、作るたびに作り直す。プレリリースとし「Latest」にはしない
+# - Web 版を持つリポジトリは、Web 版も同じビルドで作って Actions アーティファクトに置き、deploy.yml が使い回す
+# 導入時は「導入時に置き換える」の箇所（単位名・対象・ランナー・ツールの準備・ビルド）をリポジトリに合わせる。
 # Immutable releases を適用する前に、固定タグを作り直すこの方式を見直す（release スキル）。
-# ビルドのキャッシュを PR の CI と共有する場合は、別ジョブにして Release の公開を待たせない。
 on:
   push:
     branches: [ canary ]
+  workflow_run:
+    workflows: [ "Release" ]
+    types: [ completed ]
   workflow_dispatch:
 permissions:
   contents: write
-# 続けて push されたときは、古いビルドを取り消して最新だけを置く
+  actions: read
+  # id-token: write # 導入時に置き換える（ストアへ Trusted Publishing（OIDC）で出すリポジトリのみ有効にする）
+# 続けて起動されたときは、古いビルドを取り消して最新だけを置く
 concurrency:
   group: canary-release
   cancel-in-progress: true
 jobs:
   canary-release:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled' }}
     timeout-minutes: 45
     runs-on: ubuntu-latest # 導入時に置き換える
     defaults:
@@ -24,22 +32,57 @@ jobs:
         shell: bash
     env:
       UNIT: CHANGE_ME # 導入時に置き換える（単位名）
-      TARGET: CHANGE_ME # 導入時に置き換える（対象。例: windows-x64）
+      TARGET: "" # 導入時に置き換える（種別・対象を区別するときだけ指定。例: cli, windows-x64）
       EXT: zip
     steps:
+    # Release がタグ作成済みでスキップ終了したとき、または未統合の canary ブランチが進行中のときは main からの作り直しを行わない
+    - name: Check trigger
+      id: gate
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EVENT_NAME: ${{ github.event_name }}
+        RELEASE_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+      run: |
+        if [ "$EVENT_NAME" = "workflow_run" ]; then
+          STEP_RES="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RELEASE_RUN_ID}/jobs" \
+            --jq '[.jobs[].steps[] | select(.name == "Create tag and GitHub Release")][0].conclusion // empty')"
+          if [ "$STEP_RES" != "success" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Release（run ${RELEASE_RUN_ID}）で新規リリースが作られていないため（conclusion=${STEP_RES:-none}）、Canary を作り直しません。"
+            exit 0
+          fi
+        fi
+        echo "should_run=true" >> "$GITHUB_OUTPUT"
     - uses: actions/checkout@v7
+      if: steps.gate.outputs.should_run == 'true'
+      with:
+        # 正式版の後は main から作る
+        ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
     - name: Resolve version
       id: v
+      if: steps.gate.outputs.should_run == 'true'
+      env:
+        EVENT_NAME: ${{ github.event_name }}
       run: |
-        # 導入時に置き換える: 版の定義ファイルから X.Y.Z を VERSION に入れる。
-        # Canary の X.Y.Z は main（リリース済み）の版を 1 つ進めた版（release スキルの「版の表記」）
-        VERSION=""
-        [ -n "$VERSION" ] || { echo "::error::版の取得方法が未設定です。"; exit 1; }
+        git fetch origin main --depth=1
+        if [ "$EVENT_NAME" = "workflow_run" ] && git fetch origin canary --depth=50 2>/dev/null; then
+          if ! git merge-base --is-ancestor origin/canary origin/main 2>/dev/null; then
+            echo "active_canary=true" >> "$GITHUB_OUTPUT"
+            echo "未統合の変更を持つ canary ブランチが進行中のため、main による上書きを省略します。"
+            exit 0
+          fi
+        fi
+        echo "active_canary=false" >> "$GITHUB_OUTPUT"
+        MID="${TARGET:+-$TARGET}"
+        # 導入時に置き換える: 版の定義が package.json でなければ tools/version.cjs の readBaseVersion() を直す
+        VERSION="$(git show origin/main:package.json | node tools/version.cjs --canary -)"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "label=${VERSION}-canary (build id: ${{ github.run_id }})" >> "$GITHUB_OUTPUT"
-        echo "file=${UNIT}-${VERSION}-canary-${TARGET}.${EXT}" >> "$GITHUB_OUTPUT"
+        echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        echo "file=${UNIT}-canary${MID}-${VERSION}.${EXT}" >> "$GITHUB_OUTPUT"
     # 導入時に置き換える: 言語のツールチェーンの準備
     - name: Build and package
+      if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
       env:
         BUILD_VERSION: ${{ steps.v.outputs.label }}
         FILE: ${{ steps.v.outputs.file }}
@@ -47,21 +90,32 @@ jobs:
         # 導入時に置き換える:
         # 1. BUILD_VERSION を埋め込んでビルドする
         # 2. 成果物が表示する版が BUILD_VERSION と一致することを確かめる
-        # 3. 配布ファイルを "$FILE" の名前で作る
+        # 3. 配布ファイルを "$FILE" の名前で作る（Canary は別アプリ。VS Code 拡張なら拡張 ID を <単位名>-canary にする）
         [ -f "$FILE" ] || { echo "::error::配布ファイル $FILE がありません（ビルド手順が未設定です）。"; exit 1; }
     - name: Publish canary prerelease
+      if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
       env:
         GH_TOKEN: ${{ github.token }}
         LABEL: ${{ steps.v.outputs.label }}
+        SHA: ${{ steps.v.outputs.sha }}
         FILE: ${{ steps.v.outputs.file }}
       run: |
         TAG="${UNIT}-canary"
+        # 導入時に置き換える: 本文を tools/release-body.cjs で作るリポジトリはそれを呼ぶ
         printf '%s\n' \
-          "canary ブランチ（コミット ${GITHUB_SHA}）から作った検証用のプレリリースです。" \
-          "canary へ push するたびに作り直されます。普段の利用には正式版をお使いください。" \
+          "コミット ${SHA} から作った検証用のプレリリース（${LABEL}）です。" \
+          "作るたびに作り直されます。普段の利用には正式版をお使いください。" \
           > "$RUNNER_TEMP/body.md"
         # 前回の Canary の Release とタグを消してから、今回のコミットで作り直す
         gh release delete "$TAG" --cleanup-tag --yes || echo "前回の Canary の Release はありません。"
         git push origin ":refs/tags/$TAG" 2>/dev/null || true
-        gh release create "$TAG" "$FILE" --target "$GITHUB_SHA" --prerelease --latest=false \
+        gh release create "$TAG" "$FILE" --target "$SHA" --prerelease --latest=false \
           --title "${UNIT} Canary ${LABEL}" --notes-file "$RUNNER_TEMP/body.md"
+    # 導入時に置き換える（Web 版を持つリポジトリのみ）: Web 版を Actions アーティファクトに置き、deploy.yml が使い回す
+    # - uses: actions/upload-artifact@v7
+    #   if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
+    #   with:
+    #     name: <単位名>-web-canary
+    #     path: <Web 版の出力>
+    #     retention-days: 30
+    # 導入時に置き換える（ストアへ出すリポジトリのみ）: 版の重なりは黙って飛ばさず失敗させる（--skip-duplicate・continue-on-error を使わない）

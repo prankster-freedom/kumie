@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本リポジトリは Markdown ベースのナレッジ管理リポジトリである。本ファイルの記載は全作業の最優先事項とする。
+本ファイルの記載は全作業の最優先事項とする。
 
 ## 1. 最重要原則 (Core Principles)
 
@@ -123,7 +123,7 @@
   - **初期開発段階（`0.y.z`）**: ユーザーから `1.0.0` への指示があるまで `0.y.z` を保つ。この間は互換性のない変更（`!` / `BREAKING CHANGE:`）でも MINOR を上げ PATCH を 0 に戻す（コミットの型自体は通常どおり付け、リリースノートで非互換を明記）。
 - 版の上げ方は **Conventional Commits 1.0.0** に一致させる（詳細は `commit` スキル）。例外として Markdown ファイルの変更は型を常に `doc` とし版を上げない（ドキュメント自体をリリース対象に指定した場合のみ `release` スキルで版を決める）。
 - 版はコミットごとではなくリリース時に上げ、`README.md` のリリースノートへまとめる（手順は `release` スキル）。
-- ビルド成果物・画面のバージョン表記は、本番・配布版 `X.Y.Z (build id: <run_id>)`、Canary 版 `X.Y.Z-canary (build id: <run_id>)`、ローカル開発 `X.Y.Z` とする（`<run_id>` は GitHub Actions の `github.run_id` を CI ビルド時に注入し、`release/*` PR では版定義と `README.md` 等のみ更新）。
+- ビルド成果物・画面のバージョン表記は、本番・配布版 `X.Y.Z (build id: <run_id>)`、Canary 版 `X.Y.P-canary (build id: <run_id>)`、ローカル開発 `X.Y.Z` とする（`X.Y` は直前の正式版、`P` はビルド日時（JST）の `YYMMDDttt`。`<run_id>` は GitHub Actions の `github.run_id` を CI ビルド時に注入し、`run_number` は重なりうるため使わない。`release/*` PR では版定義と `README.md` 等のみ更新）。正式版と Canary はアプリの名称を分ける。詳細は `release` スキルの `versioning.md`。
 - **経緯と根拠の分離**: 変更の経緯（いつ・誰が・どうやり取りしたか）は文書本文に書かずコミット本文に残す。一方、仕様・設計の背景・根拠（なぜそうしたか、制約、採らなかった案と理由）はデグレ防止のため文書本文に残す。
 
 ## 2. スキル
