@@ -6,7 +6,7 @@ tags: ["kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 
 # kumie
 
-- **Version**: `0.3.0` (early development)
+- **Version**: `0.4.0` (early development)
 - **Language**: [日本語](README.md) | English
 
 > Structural branches that interlock parallel collaboration.
@@ -95,6 +95,17 @@ Run `kumie --help` for all commands. See the Japanese [README](README.md) for th
 
 The latest two versions are listed here. See [release-notes.en.md](release-notes.en.md) for all versions.
 
+### 0.4.0 (2026-12-14)
+
+- feat: Added substring filtering when selecting a remote branch
+- feat: Switch the VS Code workspace folder when selecting a project
+- feat: Added file deletion from the remote whiteboard and the orphan branch view
+- feat: Added a confirmation dialog when changing a branch assignee that conflicts with another environment
+- feat: Improved responsiveness by reflecting dashboard actions immediately and preventing network waits from blocking other operations
+- feat: Made the extension available via VS Code Marketplace and Open VSX Registry
+- fix: Ensured a newly added or cloned repository is reliably selected afterward
+- fix: Improved handling of worktrees whose folders or registrations were removed externally
+
 ### 0.3.0 (2026-12-09)
 
 - feat: Show an indeterminate state on parent folders in the sparse checkout tree when subfolders are selected
@@ -106,10 +117,6 @@ The latest two versions are listed here. See [release-notes.en.md](release-notes
 - fix: Clarified the size source label in the sparse checkout tree
 - fix: Keep in-progress entries when clearing the operation log
 - fix: Prevent duplicate PATH entries in CLI installation instructions
-
-### 0.2.1 (2026-12-08)
-
-- fix: Show a loading indicator instead of empty-state messages ("No branches" / "No worktrees") while loading the dashboard or switching projects
 
 ## License
 

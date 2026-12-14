@@ -2,6 +2,17 @@
 
 Release notes for every version of Kumie. The latest two versions are also listed in [README.en.md](README.en.md#release-notes). ([日本語](release-notes.md))
 
+## 0.4.0 (2026-12-14)
+
+- feat: Added substring filtering when selecting a remote branch
+- feat: Switch the VS Code workspace folder when selecting a project
+- feat: Added file deletion from the remote whiteboard and the orphan branch view
+- feat: Added a confirmation dialog when changing a branch assignee that conflicts with another environment
+- feat: Improved responsiveness by reflecting dashboard actions immediately and preventing network waits from blocking other operations
+- feat: Made the extension available via VS Code Marketplace and Open VSX Registry
+- fix: Ensured a newly added or cloned repository is reliably selected afterward
+- fix: Improved handling of worktrees whose folders or registrations were removed externally
+
 ## 0.3.0 (2026-12-09)
 
 - feat: Show an indeterminate state on parent folders in the sparse checkout tree when subfolders are selected
