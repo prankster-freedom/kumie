@@ -430,13 +430,13 @@ export class Kumie {
     return readUsageAsync(this.project);
   }
 
-  /** FR-036: 自分を使用中として記録する。この PC でそのブランチを使う Worktree があれば、名前と担当も記録する */
-  useBranch(branch: string): UsageList {
+  /** FR-036: 自分を使用中として記録する。この PC でそのブランチを使う Worktree があれば、名前と担当も記録する。`takeover` 指定時は他の使用者の記録を置き換える */
+  useBranch(branch: string, opts: { takeover?: boolean } = {}): UsageList {
     // 名前と担当だけが要るので、Git の状態（全 Worktree の status）は読まない
     const w = rawWorktrees(this.project).find((r) => r.branch === branch);
     const name = w ? path.basename(w.path) : undefined;
     const assignee = name ? this.meta.get(name).assignee : undefined;
-    writeUsage(this.project, branch, { worktree: name, assignee });
+    writeUsage(this.project, branch, { worktree: name, assignee }, opts);
     return this.usage();
   }
 

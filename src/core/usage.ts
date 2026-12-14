@@ -133,21 +133,28 @@ export async function readUsageAsync(p: Project): Promise<UsageList> {
   }
 }
 
-/** 自分の記録を加える・更新する（record あり）か消す（null）。他の人の記録は変えない */
-export function writeUsage(p: Project, branch: string, record: { worktree?: string; assignee?: string } | null): void {
+/** 自分の記録を加える・更新する（record あり）か消す（null）。`takeover` 指定時は他の使用者の記録も消して自分だけにする */
+export function writeUsage(
+  p: Project,
+  branch: string,
+  record: { worktree?: string; assignee?: string } | null,
+  opts: { takeover?: boolean } = {},
+): void {
   if (!branch || branch.startsWith("-") || p.gitAllow(["check-ref-format", `refs/heads/${branch}`]).code !== 0) {
     throw KumieError.invalid(`ブランチ名が不正です: ${branch}`);
   }
   const me = requireIdentity(p);
   const board = new RemoteBoard(p);
-  const message = `usage: ${record ? "use" : "release"} ${branch} (${me.user}@${me.host})`;
+  const takeover = Boolean(record && opts.takeover);
+  const action = takeover ? "takeover" : record ? "use" : "release";
+  const message = `usage: ${action} ${branch} (${me.user}@${me.host})`;
   const now = isoNow();
   board.write(USAGE_PATH, message, (cur) => {
     const file = cur === undefined ? { version: 1, branches: {} } : parse(cur);
     const mine = (r: UsageRecord): boolean => r.user === me.user && r.host === me.host;
     let list = file.branches[branch] ?? [];
     const since = list.find(mine)?.since;
-    list = list.filter((r) => !mine(r));
+    list = takeover ? [] : list.filter((r) => !mine(r));
     if (record) {
       list.push(orderedRecord({ user: me.user, host: me.host, worktree: record.worktree, assignee: record.assignee, since: since ?? now }));
       list.sort((a, b) => compareStr(a.since, b.since) || compareStr(who(a), who(b)));

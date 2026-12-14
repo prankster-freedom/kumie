@@ -302,7 +302,8 @@ export const api = {
   deleteBranch: (project: number, branch: string, opts: { local: boolean; remote: boolean; force: boolean }) =>
     call<{ deleted: string }>('branches.delete', { project, branch, ...opts }),
   usage: (project: number, opts?: { polling?: boolean }) => call<UsageList>('usage.list', { project }, opts),
-  useBranch: (project: number, branch: string) => call<UsageList>('usage.use', { project, branch }),
+  useBranch: (project: number, branch: string, opts?: { takeover?: boolean }) =>
+    call<UsageList>('usage.use', { project, branch, ...(opts?.takeover ? { takeover: true } : {}) }),
   releaseBranch: (project: number, branch: string) => call<UsageList>('usage.release', { project, branch }),
   assign: (project: number, name: string, meta: WorktreeMeta) => call<WorktreeInfo>('worktrees.assign', { project, name, meta }),
   context: (project: number, name: string) => call<WorktreeContext>('worktrees.context', { project, name }),

@@ -257,7 +257,7 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
     case "usage.list":
       return open(ctx, a.id()).usage();
     case "usage.use":
-      return open(ctx, a.id()).useBranch(a.str("branch"));
+      return open(ctx, a.id()).useBranch(a.str("branch"), { takeover: a.bool("takeover") });
     case "usage.release":
       return open(ctx, a.id()).releaseBranch(a.str("branch"));
     case "worktrees.assign": {

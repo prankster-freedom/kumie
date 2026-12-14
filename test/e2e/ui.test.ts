@@ -369,9 +369,18 @@ describe('UI（E2E）', () => {
     await page.getByTestId('filter-all').click();
     await page.getByTestId('open-orphans').click();
     await page.getByTestId('orphan-view').getByRole('button', { name: 'agent-board' }).click();
-    await page.getByTestId('orphan-view').getByRole('button', { name: 'notes.md' }).click();
+    await page.getByTestId('orphan-view').getByRole('button', { name: 'notes.md', exact: true }).click();
     await page.getByTestId('orphan-content').getByText('hello from orphan').waitFor();
     await page.screenshot({ path: join(SHOTS, '06-orphan.png') });
+    // Orphan ブランチ画面からもファイルを削除できる
+    f.cli(f.root, 'remote-board', 'post', 'orphan-temp.md', '--branch', 'agent-board', '--text', 'temp');
+    await page.getByTestId('orphan-view').getByRole('button', { name: 'remote-board' }).click();
+    await page.getByTestId('orphan-view').getByRole('button', { name: 'agent-board' }).click();
+    await page.getByTestId('orphan-delete-orphan-temp.md').click();
+    await page.getByTestId('orphan-delete-dialog').waitFor();
+    await page.getByTestId('orphan-delete-ok').click();
+    await page.getByTestId('toast').filter({ hasText: 'agent-board から orphan-temp.md を削除して push しました' }).waitFor();
+    await page.getByTestId('orphan-delete-orphan-temp.md').waitFor({ state: 'detached' });
     await page.getByRole('button', { name: '← Worktrees' }).click();
   });
 
@@ -385,6 +394,22 @@ describe('UI（E2E）', () => {
     await card.getByTestId('usage-badge').filter({ hasText: '使用中（この PC）' }).waitFor();
     const usage = f.json<{ branches: Record<string, { user: string; host: string; worktree?: string }[]> }>(f.root, 'usage');
     assert.deepEqual((usage.branches['feat/ui'] ?? []).map((r) => [r.user, r.host, r.worktree]), [['Kumie Test', 'PC-E2E', 'wt-ui']]);
+    // 競合時: 警告ダイアログを出した上で使用者を自分に変更できる
+    f.cliEnv({ GIT_AUTHOR_NAME: 'Other' }, f.root, 'use', 'feat/ui');
+    await page.getByTestId('inspector-close').click();
+    await page.getByTestId('inspector').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Fetch' }).click();
+    await card.getByTestId('usage-badge').filter({ hasText: /競合: Other@PC-E2E.*も使用中/ }).waitFor();
+    await card.click();
+    await page.getByTestId('tab-agent').click();
+    await page.getByTestId('usage-takeover').click();
+    await page.getByTestId('usage-takeover-dialog').getByText('Other@PC-E2E').waitFor();
+    await page.getByTestId('usage-takeover-ok').click();
+    await page.getByTestId('toast').filter({ hasText: '使用者を自分に変更しました: feat/ui' }).waitFor();
+    await card.getByTestId('usage-badge').filter({ hasText: '使用中（この PC）' }).waitFor();
+    assert.equal(await page.getByTestId('usage-takeover').count(), 0);
+    const afterTakeover = f.json<{ branches: Record<string, { user: string; host: string }[]> }>(f.root, 'usage');
+    assert.deepEqual((afterTakeover.branches['feat/ui'] ?? []).map((r) => r.user), ['Kumie Test']);
     await page.getByTestId('inspector-close').click();
     await page.getByTestId('inspector').waitFor({ state: 'detached' });
     // 別の使用者の記録は、リモートの作業環境の欄に「使用中」と出る

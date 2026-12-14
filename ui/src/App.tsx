@@ -1,4 +1,4 @@
-import { ArrowLeft, GitBranch, LoaderCircle, Plus, RefreshCw, ScrollText, X } from 'lucide-react';
+import { ArrowLeft, GitBranch, LoaderCircle, Plus, RefreshCw, ScrollText, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { IpcError, NOT_FOUND_EVENT, api, type BranchWork, type NewWorktree, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
 import { BoardPanel } from './BoardPanel';
@@ -8,7 +8,7 @@ import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import { Alert } from './components/ui/card';
 import { Checkbox } from './components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
 import { Input, NativeSelect } from './components/ui/input';
 import { Inspector, type Tab } from './Inspector';
 import { cn } from './lib/utils';
@@ -420,7 +420,7 @@ export function App() {
             </div>
           )
         ) : view === 'orphans' ? (
-          <OrphanView project={project} onBack={() => setView('worktrees')} />
+          <OrphanView project={project} onBack={() => setView('worktrees')} toast={toast} />
         ) : (
           <div className="min-h-0 flex-1 overflow-auto">
             {/* 版面（DTP-UI-002〜004）: 主幹 | 作業環境（リモート・帯・ローカル） | 光の線 | ホワイトボード */}
@@ -901,17 +901,22 @@ function EmptyState({ error }: { error: string }) {
   );
 }
 
-function OrphanView({ project, onBack }: { project: number; onBack: () => void }) {
+function OrphanView({ project, onBack, toast }: { project: number; onBack: () => void; toast: (m: string) => void }) {
   const [branches, setBranches] = useState<OrphanBranch[] | null>(null);
   const [branch, setBranch] = useState<string | null>(null);
   const [files, setFiles] = useState<string[]>([]);
   const [file, setFile] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
     api.orphans(project).then(setBranches, () => setBranches([]));
   }, [project]);
   useEffect(() => {
+    setDeleting(null);
     if (branch) api.orphanFiles(project, branch).then(setFiles, () => setFiles([]));
+    else setFiles([]);
   }, [project, branch]);
   useEffect(() => {
     if (branch && file)
@@ -920,7 +925,29 @@ function OrphanView({ project, onBack }: { project: number; onBack: () => void }
         (e: Error) => setText(e.message),
       );
   }, [project, branch, file]);
-  const item = (active: boolean) => cn('w-full truncate rounded px-2 py-1 text-left font-mono', active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted');
+
+  const confirmDelete = async () => {
+    if (!branch || !deleting) return;
+    const target = deleting;
+    setBusy(true);
+    try {
+      await api.remoteBoardDelete(project, branch, target);
+      setDeleting(null);
+      const next = await api.orphanFiles(project, branch).catch(() => []);
+      setFiles(next);
+      if (file === target) {
+        setFile(null);
+        setText('');
+      }
+      toast(`${branch} から ${target} を削除して push しました`);
+    } catch (e) {
+      toast(`削除できません: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const item = (active: boolean) => cn('min-w-0 flex-1 truncate rounded px-2 py-1 text-left font-mono', active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted');
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background" data-testid="orphan-view">
       <header className="flex items-center gap-3 border-b px-6 py-3">
@@ -928,12 +955,12 @@ function OrphanView({ project, onBack }: { project: number; onBack: () => void }
           <ArrowLeft />
           Worktrees
         </Button>
-        <h1 className="font-semibold text-primary">Orphan ブランチ（読み取り専用）</h1>
+        <h1 className="font-semibold text-primary">Orphan ブランチ</h1>
       </header>
-      <div className="grid min-h-0 flex-1 grid-cols-[220px_220px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[220px_240px_minmax(0,1fr)]">
         <ul className="overflow-auto border-r p-2 text-sm">
           {branches?.map((b) => (
-            <li key={b.branch}>
+            <li key={b.branch} className="flex items-center">
               <button
                 type="button"
                 onClick={() => {
@@ -951,10 +978,24 @@ function OrphanView({ project, onBack }: { project: number; onBack: () => void }
         </ul>
         <ul className="overflow-auto border-r p-2 text-xs">
           {files.map((f) => (
-            <li key={f}>
+            <li key={f} className="flex items-center gap-1">
               <button type="button" onClick={() => setFile(f)} className={item(file === f)}>
                 {f}
               </button>
+              {!f.startsWith('.kumie/') && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                  disabled={busy}
+                  aria-label={`${f} を削除`}
+                  title={`${f} を削除`}
+                  data-testid={`orphan-delete-${f}`}
+                  onClick={() => setDeleting(f)}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -970,6 +1011,27 @@ function OrphanView({ project, onBack }: { project: number; onBack: () => void }
           )}
         </div>
       </div>
+      {deleting && branch && (
+        <Dialog open onOpenChange={(open) => !open && !busy && setDeleting(null)}>
+          <DialogContent className={cn('max-w-md', busy && '[&>button]:hidden')} data-testid="orphan-delete-dialog">
+            <DialogHeader>
+              <DialogTitle>{busy ? `${deleting} を削除しています` : `${deleting} を削除しますか？`}</DialogTitle>
+              <DialogDescription>
+                {busy ? '終わるまでお待ちください。' : `origin / ${branch} から ${deleting} を削除して push します。`}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setDeleting(null)}>
+                やめる
+              </Button>
+              <Button variant="destructive" disabled={busy} onClick={confirmDelete} data-testid="orphan-delete-ok">
+                {busy && <LoaderCircle className="animate-spin" />}
+                {busy ? '削除中…' : '削除する'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

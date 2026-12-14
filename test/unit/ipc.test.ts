@@ -200,6 +200,20 @@ test("TC-IPC-009 ブランチ・使用中の記録・外部ツールで開く", 
   assert.equal(usage.branches["claude/fix-login"][0].worktree, "wt-login");
   assert.ok(!("claude/fix-login" in call(c, "usage.release", { project: 1, branch: "claude/fix-login" }).branches));
   assert.equal(call(c, "usage.use", { project: 1, branch: "feature/plain" }).branches["feature/plain"][0].user, "Kumie Test");
+  const prevAuthor = process.env.GIT_AUTHOR_NAME;
+  try {
+    process.env.GIT_AUTHOR_NAME = "Other";
+    call(c, "usage.use", { project: 1, branch: "feature/plain" });
+  } finally {
+    if (prevAuthor === undefined) delete process.env.GIT_AUTHOR_NAME;
+    else process.env.GIT_AUTHOR_NAME = prevAuthor;
+  }
+  assert.equal(call(c, "usage.list", { project: 1 }).branches["feature/plain"].length, 2);
+  const taken = call(c, "usage.use", { project: 1, branch: "feature/plain", takeover: true });
+  assert.deepEqual(
+    taken.branches["feature/plain"].map((r: { user: string }) => r.user),
+    ["Kumie Test"],
+  );
   // 一覧は使用中の記録を含む
   sh(bare, ["branch", "feature/plain", "refs/remotes/origin/feature/plain"]);
   const list = call(c, "branches.list", { project: 1 }) as J[];

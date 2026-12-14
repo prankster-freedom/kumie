@@ -1021,7 +1021,13 @@ test("TC-AGT-009 使用中の記録をリモートホワイトボードで共有
   f.k.project.fetch();
   assert.deepEqual(others(f.k.usage(), "claude/fix-login"), [`Other Person@${me.host}`]);
   assert.equal(branchOf(f, "feature/plain")?.usage[0]?.user, "Other Person");
-  // 削除で自分の記録だけを消す
+  // takeover で他の使用者の記録を消して自分のみにする（自分の since は維持）
+  const taken = f.k.useBranch("claude/fix-login", { takeover: true }).branches["claude/fix-login"] ?? [];
+  assert.equal(taken.length, 1);
+  assert.deepEqual([taken[0]?.user, taken[0]?.host, taken[0]?.since], [me.user, me.host, since]);
+  // 他の使用者が再度記録したあと、削除で自分の記録だけを消す
+  other.useBranch("claude/fix-login");
+  f.k.project.fetch();
   assert.equal(f.k.removeWithUsage(wt.name, false), undefined);
   const u = f.k.usage().branches["claude/fix-login"] ?? [];
   assert.equal(u.length, 1);

@@ -257,6 +257,13 @@ test("TC-CLI-010 ブランチ・使用中の記録・open のコマンド", () =
   assert.equal(c.run(c.wt(), ["release"]).code, 0);
   assert.ok(!("wt-a" in c.json(c.root, ["usage"]).branches));
   assert.equal(c.run(c.wt(), ["use"]).code, 0);
+  assert.equal(c.runIn(c.root, ["use", "wt-a"], undefined, { GIT_AUTHOR_NAME: "Other" }).code, 0);
+  assert.equal(c.json(c.root, ["usage"]).branches["wt-a"].length, 2);
+  assert.equal(c.run(c.wt(), ["use", "--takeover"]).code, 0);
+  assert.deepEqual(
+    c.json(c.root, ["usage"]).branches["wt-a"].map((r: { user: string }) => r.user),
+    ["Kumie Test"],
+  );
   assert.equal(c.run(c.root, ["use"]).code, 4, "Worktree の外");
   // branch list はローカルも出し、使用中の記録を合わせる
   sh(bare, ["branch", "feature/plain", "refs/remotes/origin/feature/plain"]);

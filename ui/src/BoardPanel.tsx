@@ -300,7 +300,7 @@ export function BoardPanel({
       {onOpenOrphans && (
         <Button variant="link" size="sm" className="h-6 justify-start px-0 text-xs" onClick={onOpenOrphans} data-testid="open-orphans">
           <GitFork />
-          Orphan ブランチを見る（読み取り専用）
+          Orphan ブランチを見る
         </Button>
       )}
       {deleting && (

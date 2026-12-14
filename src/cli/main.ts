@@ -57,7 +57,7 @@ Worktree
   branch list                   Worktree に紐づいていないローカル・リモートのブランチ（進み・遅れ、使用中の記録）
   branch pull <branch>          リモートの更新を早送りで取り込む（分岐していれば取り込まない）
   branch delete <branch> [--local] [--remote] [--force]   削除する（指定なしはローカルだけ）
-  use [branch] / release [branch]   自分を使用中として記録・解除する（リモートホワイトボードに push）
+  use [branch] [--takeover] / release [branch]   自分を使用中として記録（--takeover で他の使用者の記録を置き換え）・解除する（リモートホワイトボードに push）
   usage                         使用中の記録の一覧（Worktree の作成・削除で自動に記録・解除。KUMIE_NO_USAGE=1 で止める）
 
 エージェント向け（Worktree の中で実行すると名前を省略できる）
@@ -516,8 +516,15 @@ function run(a: Args): Out {
     case "release": {
       const k = kumie(a);
       const branch = branchOrHere(k, args[0]);
-      const list = cmd === "use" ? k.useBranch(branch) : k.releaseBranch(branch);
-      return out(list, `${cmd === "use" ? "使用中として記録しました" : "使用中の記録を解除しました"}: ${branch}`);
+      const takeover = cmd === "use" && a.flag("takeover");
+      const list = cmd === "use" ? k.useBranch(branch, { takeover }) : k.releaseBranch(branch);
+      const msg =
+        cmd === "release"
+          ? "使用中の記録を解除しました"
+          : takeover
+            ? "使用者を自分に変更しました"
+            : "使用中として記録しました";
+      return out(list, `${msg}: ${branch}`);
     }
     case "usage": {
       const list = kumie(a).usage();

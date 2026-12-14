@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input, NativeSelect, Textarea } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
+import { cn } from './lib/utils';
 import { SparseTree } from './SparseTree';
 import { AGENTS, AgentBadge, STATUSES, SectionTitle, StatusDot, UsageBadge, agentOf, copyText, splitUsage, timeAgo, type UsageMe } from './util';
 
@@ -140,7 +141,7 @@ function WorktreeActions({ project, wt, onChanged, toast }: { project: number; w
   );
 }
 
-/** 使用中の記録（FR-036）の表示と、登録・解除 */
+/** 使用中の記録（FR-036）の表示と、登録・解除・使用者変更 */
 function UsageSection({
   project,
   branch,
@@ -159,12 +160,28 @@ function UsageSection({
   toast: (m: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [confirmTakeover, setConfirmTakeover] = useState(false);
   const { mine, others } = splitUsage(usage, me);
-  const run = async (use: boolean) => {
+
+  useEffect(() => {
+    setConfirmTakeover(false);
+  }, [branch]);
+
+  const run = async (mode: 'use' | 'release' | 'takeover') => {
     setBusy(true);
     try {
-      const u = await (use ? api.useBranch(project, branch) : api.releaseBranch(project, branch));
-      toast(use ? `使用中として記録しました: ${branch}` : `使用中の記録を解除しました: ${branch}`);
+      const u =
+        mode === 'release'
+          ? await api.releaseBranch(project, branch)
+          : await api.useBranch(project, branch, mode === 'takeover' ? { takeover: true } : undefined);
+      setConfirmTakeover(false);
+      toast(
+        mode === 'release'
+          ? `使用中の記録を解除しました: ${branch}`
+          : mode === 'takeover'
+            ? `使用者を自分に変更しました: ${branch}`
+            : `使用中として記録しました: ${branch}`,
+      );
       onApply({ usage: u });
       onChanged();
     } catch (e) {
@@ -188,22 +205,71 @@ function UsageSection({
           ))}
         </ul>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {mine.length === 0 ? (
-          <Button size="sm" variant="outline" disabled={busy || !me} onClick={() => run(true)} data-testid="usage-use">
-            {busy && <LoaderCircle className="animate-spin" />}
+          <Button size="sm" variant="outline" disabled={busy || !me} onClick={() => run('use')} data-testid="usage-use">
+            {busy && !confirmTakeover && <LoaderCircle className="animate-spin" />}
             使用中として登録
           </Button>
         ) : (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(false)} data-testid="usage-release">
-            {busy && <LoaderCircle className="animate-spin" />}
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => run('release')} data-testid="usage-release">
+            {busy && !confirmTakeover && <LoaderCircle className="animate-spin" />}
             記録を解除
+          </Button>
+        )}
+        {others.length > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-amber-300 text-amber-800 hover:bg-amber-50 hover:text-amber-900"
+            disabled={busy || !me}
+            onClick={() => setConfirmTakeover(true)}
+            data-testid="usage-takeover"
+          >
+            使用者を自分に変更
           </Button>
         )}
       </div>
       <p className="text-[11px] text-muted-foreground">
         {me ? `自分: ${me.user}@${me.host}。` : 'Git の user.name が未設定のため記録できません。'}リモートホワイトボード（remote-board）に push して他の PC と共有します。他の PC の記録は Fetch で最新になります。
       </p>
+      {confirmTakeover && (
+        <Dialog open onOpenChange={(open) => !open && !busy && setConfirmTakeover(false)}>
+          <DialogContent className={cn('max-w-md', busy && '[&>button]:hidden')} data-testid="usage-takeover-dialog">
+            <DialogHeader>
+              <DialogTitle>{busy ? '使用者を変更しています' : '使用者を自分に変更しますか？'}</DialogTitle>
+              <DialogDescription>
+                {busy
+                  ? '終わるまでお待ちください。'
+                  : `現在、他の使用者が使用中として記録されています。変更すると他の使用者の記録を削除し、自分（${me ? `${me.user}@${me.host}` : ''}）のみを使用中として記録します。別の PC や他の人が作業中の場合は、変更が衝突するおそれがあります。`}
+              </DialogDescription>
+            </DialogHeader>
+            {!busy && others.length > 0 && (
+              <Alert>
+                <p className="mb-1 font-semibold">削除される他の使用者の記録</p>
+                <ul className="list-disc pl-4">
+                  {others.map((r) => (
+                    <li key={`${r.user}@${r.host}`}>
+                      {r.user}@{r.host}
+                      {r.worktree ? ` / ${r.worktree}` : ''}
+                      {r.assignee ? ` / ${agentOf(r.assignee).label}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirmTakeover(false)}>
+                やめる
+              </Button>
+              <Button variant="destructive" disabled={busy} onClick={() => run('takeover')} data-testid="usage-takeover-ok">
+                {busy && <LoaderCircle className="animate-spin" />}
+                {busy ? '変更中…' : '使用者を変更する'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </section>
   );
 }
