@@ -427,8 +427,20 @@ function cmdOrphan(a: Args, args: string[]): Out {
   throw KumieError.invalid(`不明なサブコマンド: orphan ${sub}`);
 }
 
-/** VS Code 拡張の識別子（`<publisher>.<name>`、package.json と同じ） */
-export const EXTENSION_ID = "prankster-freedom.kumie";
+/** 正式版 VS Code 拡張の識別子（`<publisher>.<name>`、package.json と同じ） */
+export const EXTENSION_ID = "miyabitones.kumie";
+/** Canary 版 VS Code 拡張の識別子 */
+export const CANARY_EXTENSION_ID = "miyabitones.kumie-canary";
+
+/**
+ * `kumie ui` が開く URI ハンドラーの宛先拡張 ID を解決する。
+ * 統合ターミナルから渡される `KUMIE_EXTENSION_ID` を優先し、未指定時は版表記に `-canary` が含まれるかで判定する。
+ */
+export function resolveExtensionId(envExtensionId: string | undefined = process.env.KUMIE_EXTENSION_ID, ver: string = version()): string {
+  const fromEnv = envExtensionId?.trim();
+  if (fromEnv) return fromEnv;
+  return ver.includes("-canary") ? CANARY_EXTENSION_ID : EXTENSION_ID;
+}
 
 /**
  * ダッシュボード（VS Code 拡張）を開く（FR-053、ARC-014）。`PATH` の VS Code に、拡張の URI を渡して起動する。
@@ -446,7 +458,7 @@ function cmdUi(a: Args): Out {
   if (!fs.existsSync(code)) throw new KumieError(ErrorCode.Unsupported, `VS Code が見つかりません: ${code}`);
   const scheme = (inEditor && !process.env.KUMIE_CODE ? process.env.KUMIE_URI_SCHEME : undefined) ?? "vscode";
   const query = root ? `?root=${encodeURIComponent(root)}` : "";
-  const uri = `${scheme}://${EXTENSION_ID}/open${query}`;
+  const uri = `${scheme}://${resolveExtensionId()}/open${query}`;
   spawnProgram(code, ["--open-url", "--", uri]);
   return out({ app: code, root, uri }, `Kumie のダッシュボードを開きます: ${uri}`);
 }

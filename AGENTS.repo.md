@@ -33,10 +33,12 @@
 
 ## 4. 版番号とリリース（`release` スキルの具体値）
 
-配布形式・ワークフロー構成・必須チェック名は `release` スキルの「リリースの標準構成」に従う。本リポジトリの具体値は次のとおりで、手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)、版の埋め込み方と配布の設計は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 4 章を参照する。
+版の規則・ワークフロー構成・VS Code 拡張公開は `release` スキル（`SKILL.md`・`versioning.md`・`vscode-publishing.md`）の標準に従う。本リポジトリの具体値は次のとおりで、手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)、版の埋め込み方と配布の設計は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 4 章を参照する。
 
-- 単位名は `kumie`。版管理ファイルは `package.json` の `version`（`package-lock.json` も追従）とし、`README.md`・`README.en.md` の Version 表記を合わせる。`release/*` ブランチではこれらと `release-notes.md`・`release-notes.en.md` のみを更新する。
-- 配布ファイルは VS Code 拡張 `kumie-<版>.vsix` と CLI `kumie-cli-<版>.zip`（Canary は `kumie-<版>-canary.vsix`・`kumie-cli-<版>-canary.zip`）。実行ファイル（exe）は配布しない（ウイルス対策ソフトの誤検知を避けるため。Issue #26）。GitHub Release 以外（VS Code Marketplace・Open VSX・npm 等）へは公開しない。
+- 単位名は `kumie`、版注入環境変数は `KUMIE_VERSION_OVERRIDE`、Publisher ID / Namespace は `miyabitones`（拡張 ID: 正式版 `miyabitones.kumie` / Canary `miyabitones.kumie-canary`）。
+- 版管理ファイルは `package.json` の `version`（`package-lock.json` も追従）とし、`README.md`・`README.en.md` の Version 表記と直近 2 版のリリースノート、`release-notes.md`・`release-notes.en.md` の全版リリースノートを合わせる。
+- 配布ファイルは VS Code 拡張 `kumie-<X.Y.Z>.vsix` と CLI `kumie-cli-<X.Y.Z>.zip`（Canary は `kumie-canary-<X.Y.P>.vsix`・`kumie-canary-cli-<X.Y.P>.zip`）。実行ファイル（exe）は配布しない（ウイルス対策ソフトの誤検知を避けるため。Issue #26）。
+- 公開先は GitHub Release・VS Code Marketplace・Open VSX（いずれも Trusted Publishing / OIDC）。Web 版および `deploy.yml`・npm 公開は行わない。
 
 ## 5. ブランチ運用（`branch-strategy` スキルの例外）
 

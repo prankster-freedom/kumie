@@ -3,7 +3,7 @@
 // - ダッシュボード: ui/dist を Webview に表示し、画面からの呼び出しをワーカースレッドのコアへ中継する
 // - 開く処理: VS Code の API（`vscode.openFolder`・`env.openExternal`）で開く。別のエディタはその実行ファイルを直接起動する
 // - CLI: 統合ターミナルの PATH に `kumie` を足す（拡張に同梱した bin/kumie.cmd。VS Code 同梱の Node.js で動かす）
-// - URI ハンドラー: `vscode://prankster-freedom.kumie/open?root=<dir>` でダッシュボードを開く（`kumie ui` が使う）
+// - URI ハンドラー: `vscode://miyabitones.kumie/open?root=<dir>` でダッシュボードを開く（`kumie ui` が使う）
 //
 // 実行ファイル（exe）を同梱・生成しない。ウイルス対策ソフトに未署名の実行ファイルとして止められないようにするため（ARC-019）
 
@@ -13,8 +13,11 @@ import { Worker } from "node:worker_threads";
 import * as vscode from "vscode";
 import { type App, type Launch, spawnProgram, versionLabel } from "../core/index.ts";
 import { buildOverride, packageVersion } from "../core/version.ts";
+import { conflictingExtensionId } from "./channel.ts";
 import type { CallMessage, WorkerInit, WorkerMessage } from "./protocol.ts";
 import { webviewHtml } from "./webview-html.ts";
+
+export { conflictingExtensionId };
 
 const VIEW_TYPE = "kumie.dashboard";
 
@@ -160,6 +163,15 @@ function workspaceRoot(): string | undefined {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+  // Canary 拡張が正式版と同時に有効なときは、コマンド・URI ハンドラー・PATH 登録の前に警告して中断する（vscode-publishing.md 1 章）
+  const formalId = conflictingExtensionId(context.extension.id);
+  if (formalId && vscode.extensions.getExtension(formalId)) {
+    void vscode.window.showWarningMessage(
+      "Kumie の正式版と Canary 版が同時に有効になっています。どちらか片方を無効にしてからウィンドウを再読み込みしてください。",
+    );
+    return;
+  }
+
   context.subscriptions.push(
     vscode.commands.registerCommand("kumie.openDashboard", () => Dashboard.show(context, workspaceRoot())),
     vscode.window.registerUriHandler({
@@ -177,6 +189,7 @@ export function activate(context: vscode.ExtensionContext): void {
   env.prepend("PATH", `${vscode.Uri.joinPath(context.extensionUri, "bin").fsPath}${path.delimiter}`);
   env.replace("KUMIE_NODE", process.execPath);
   env.replace("KUMIE_URI_SCHEME", vscode.env.uriScheme);
+  env.replace("KUMIE_EXTENSION_ID", context.extension.id);
 
   // プロジェクト切り替えによるウィンドウ再読み込み後なら、ダッシュボードを自動で開き直す
   const pending = context.globalState.get<PendingReopen>(PENDING_REOPEN_KEY);

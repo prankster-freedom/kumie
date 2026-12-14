@@ -1,20 +1,29 @@
 name: Canary Release
-# canary への push（検証済みの PR の FF 統合）ごとにビルドし、GitHub Release のプレリリース
-# 「Kumie Canary」（タグ kumie-canary）に kumie-<版>-canary.vsix と kumie-cli-<版>-canary.zip を置く（AGENTS.repo.md 4・5 章）。
-# Canary の Release は 1 つだけを使い回し、push のたびに作り直す（最新の canary だけを置く）。
-# 正式な配布物ではないため、プレリリースとし「Latest」にはしない。版の表記は X.Y.Z-canary (build id: <run_id>)（AGENTS.md 1.9）。
+# Canary の配布物を 1 回のビルドでまとめて作り、GitHub Release のプレリリース「Kumie Canary」（タグ kumie-canary）へ
+# kumie-canary-<X.Y.P>.vsix（別拡張 miyabitones.kumie-canary）と kumie-canary-cli-<X.Y.P>.zip を置き、
+# VS Code Marketplace・Open VSX へ Trusted Publishing（OIDC）で公開する（AGENTS.repo.md 4・5 章）。
+# - 版は X.Y.P（X.Y は main の正式版、P はビルド日時 JST の YYMMDDttt。tools/version.cjs）、表示は X.Y.P-canary (build id: <run_id>)
+# - Canary の Release は 1 つだけを使い回し、ビルドのたびに作り直す（プレリリースとし「Latest」にしない）
+# - canary への push のほか、正式版の公開（Release の完了）の後にも main から作り、Canary 利用者を正式版の内容に追いつかせる
 on:
   push:
     branches: [ canary ]
+  workflow_run:
+    workflows: [ "Release" ]
+    types: [ completed ]
   workflow_dispatch:
 permissions:
   contents: write
-# 続けて push されたときは、古いビルドを取り消して最新だけを置く
+  actions: read
+  # VS Code Marketplace・Open VSX の Trusted Publishing（OIDC）のため
+  id-token: write
+# 続けて起動されたときは、古いビルドを取り消して最新だけを置く
 concurrency:
   group: canary-release
   cancel-in-progress: true
 jobs:
   canary-release:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled' }}
     timeout-minutes: 20
     runs-on: windows-latest
     defaults:
@@ -23,19 +32,55 @@ jobs:
     env:
       TAG: kumie-canary
     steps:
-    - uses: actions/checkout@v7.0.1
-    - name: Resolve version
-      id: v
+    # Release がタグ作成済みスキップや republish_tag 実行で終わったときは main からの作り直しを行わない
+    - name: Check trigger
+      id: gate
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EVENT_NAME: ${{ github.event_name }}
+        RELEASE_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
       run: |
-        git fetch origin main --depth=1
-        VERSION="$(git show origin/main:package.json | node tools/version.cjs --canary -)"
-        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-        echo "label=${VERSION}-canary (build id: ${{ github.run_id }})" >> "$GITHUB_OUTPUT"
+        if [ "$EVENT_NAME" = "workflow_run" ]; then
+          STEP_RES="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RELEASE_RUN_ID}/jobs" \
+            --jq '[.jobs[].steps[] | select(.name == "Create tag and GitHub Release")][0].conclusion // empty')"
+          if [ "$STEP_RES" != "success" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Release（run ${RELEASE_RUN_ID}）で新規リリースが作られていないため（conclusion=${STEP_RES:-none}）、Canary を作り直しません。"
+            exit 0
+          fi
+        fi
+        echo "should_run=true" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v7.0.1
+      if: steps.gate.outputs.should_run == 'true'
+      with:
+        # 正式版の後は main から作る
+        ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
     - uses: actions/setup-node@v7.2.0
+      if: steps.gate.outputs.should_run == 'true'
       with:
         node-version: 26
         cache: npm
+    - name: Resolve version
+      id: v
+      if: steps.gate.outputs.should_run == 'true'
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        git fetch origin main --depth=1
+        if [ "$EVENT_NAME" = "workflow_run" ] && git fetch origin canary --depth=50 2>/dev/null; then
+          if ! git merge-base --is-ancestor origin/canary origin/main 2>/dev/null; then
+            echo "active_canary=true" >> "$GITHUB_OUTPUT"
+            echo "未統合の変更を持つ canary ブランチが進行中のため、main による上書きを省略します。"
+            exit 0
+          fi
+        fi
+        echo "active_canary=false" >> "$GITHUB_OUTPUT"
+        VERSION="$(git show origin/main:package.json | node tools/version.cjs --canary -)"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "label=${VERSION}-canary (build id: ${{ github.run_id }})" >> "$GITHUB_OUTPUT"
+        echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
     - name: Build
+      if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
       env:
         KUMIE_VERSION_OVERRIDE: ${{ steps.v.outputs.label }}
       run: |
@@ -45,20 +90,36 @@ jobs:
         echo "kumie --version: $actual"
         [ "$actual" = "$KUMIE_VERSION_OVERRIDE" ] || { echo "::error::版の表記が一致しません（$actual）。"; exit 1; }
     - name: Package
+      if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
       env:
+        KUMIE_VERSION_OVERRIDE: ${{ steps.v.outputs.label }}
         KUMIE_CANARY_VERSION: ${{ steps.v.outputs.version }}
       run: |
         node tools/package.ts --canary
-        ls -l kumie-*.vsix kumie-cli-*.zip
+        ls -l kumie-canary-*.vsix kumie-canary-cli-*.zip
     - name: Publish canary prerelease
+      if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
       env:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ steps.v.outputs.version }}
         LABEL: ${{ steps.v.outputs.label }}
+        SHA: ${{ steps.v.outputs.sha }}
       run: |
-        node tools/release-body.cjs "$VERSION" "$TAG" "${{ github.repository }}" "$RUNNER_TEMP/body.md" --canary "$LABEL" "${{ github.sha }}"
+        node tools/release-body.cjs "$VERSION" "$TAG" "${{ github.repository }}" "$RUNNER_TEMP/body.md" --canary "$LABEL" "$SHA"
         # 前回の Canary の Release とタグを消してから、今回のコミットで作り直す
         gh release delete "$TAG" --cleanup-tag --yes || echo "前回の Canary の Release はありません。"
         git push origin ":refs/tags/$TAG" 2>/dev/null || true
-        gh release create "$TAG" "kumie-${VERSION}-canary.vsix" "kumie-cli-${VERSION}-canary.zip" --target "${{ github.sha }}" --prerelease --latest=false \
-          --title "Kumie Canary ${VERSION}-canary (build id: ${{ github.run_id }})" --notes-file "$RUNNER_TEMP/body.md"
+        gh release create "$TAG" "kumie-canary-${VERSION}.vsix" "kumie-canary-cli-${VERSION}.zip" --target "$SHA" --prerelease --latest=false \
+          --title "Kumie Canary ${LABEL}" --notes-file "$RUNNER_TEMP/body.md"
+    # Canary は正式版と別の拡張（miyabitones.kumie-canary）として通常公開（preview: true）する。
+    # 版の重複や設定不備を握り潰さず顕在化させるため重複スキップや continue-on-error は使わず、片方が失敗しても他方を試みる。
+    - name: Publish Kumie Canary to VS Code Marketplace
+      if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
+      env:
+        VERSION: ${{ steps.v.outputs.version }}
+      run: node node_modules/@vscode/vsce/vsce publish --oidc --packagePath "kumie-canary-${VERSION}.vsix"
+    - name: Publish Kumie Canary to Open VSX
+      if: ${{ !cancelled() && steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false' }}
+      env:
+        VERSION: ${{ steps.v.outputs.version }}
+      run: npx --no-install ovsx publish "kumie-canary-${VERSION}.vsix" --trusted-publishing

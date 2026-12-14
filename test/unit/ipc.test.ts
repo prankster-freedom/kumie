@@ -270,14 +270,48 @@ test("TC-IPC-006 Webview の CSP と拡張の構成", () => {
   const root = path.resolve(import.meta.dirname, "../..");
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   assert.equal(pkg.name, "kumie");
+  assert.equal(pkg.publisher, "miyabitones");
   assert.equal(pkg.main, "./dist/extension.cjs");
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   assert.ok(!("dependencies" in pkg), "実行時の依存を持たない（すべてバンドルする）");
+  // Marketplace 向けの NLS ファイルが揃っていること
+  for (const nls of ["package.nls.json", "package.nls.ja.json"]) {
+    const data = JSON.parse(fs.readFileSync(path.join(root, nls), "utf8"));
+    assert.ok(data["extension.description"] && data["command.openDashboard.title"], nls);
+  }
   // 配布物に実行ファイル（exe）を入れない（ARC-019）
   const ignore = fs.readFileSync(path.join(root, ".vscodeignore"), "utf8");
   assert.ok(!/\.exe\b/i.test(ignore), ignore);
+  for (const req of ["!package.nls.json", "!package.nls.ja.json", "!CHANGELOG.md"]) {
+    assert.ok(ignore.includes(req), `${req} が .vscodeignore に含まれる`);
+  }
   for (const wf of ["release.yml", "canary-release.yml", "ci.yml"]) {
     const text = fs.readFileSync(path.join(root, ".github", "workflows", wf), "utf8");
     assert.ok(!/cargo|\.exe\b/.test(text), `${wf} は exe を作らない`);
   }
+  const relWf = fs.readFileSync(path.join(root, ".github", "workflows", "release.yml"), "utf8");
+  assert.ok(
+    relWf.includes("id-token: write") &&
+      relWf.includes("vsce publish --oidc") &&
+      relWf.includes("ovsx publish") &&
+      relWf.includes("--trusted-publishing") &&
+      relWf.includes("republish_tag") &&
+      relWf.includes("id: publish_release") &&
+      !relWf.includes("--skip-duplicate") &&
+      !relWf.includes("OVSX_PAT"),
+    "release.yml が Marketplace・Open VSX の両方へ OIDC 公開し、republish_tag と publish_release ID を備える",
+  );
+  const canaryWf = fs.readFileSync(path.join(root, ".github", "workflows", "canary-release.yml"), "utf8");
+  assert.ok(
+    canaryWf.includes("id-token: write") &&
+      canaryWf.includes("vsce publish --oidc") &&
+      canaryWf.includes("ovsx publish") &&
+      canaryWf.includes("--trusted-publishing") &&
+      canaryWf.includes("kumie-canary-") &&
+      canaryWf.includes("workflow_run:") &&
+      !canaryWf.includes("--pre-release") &&
+      !canaryWf.includes("--skip-duplicate") &&
+      !canaryWf.includes("OVSX_PAT"),
+    "canary-release.yml が別拡張 kumie-canary を OIDC 公開し、--pre-release や OVSX_PAT を使わない",
+  );
 });

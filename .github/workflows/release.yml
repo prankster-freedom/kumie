@@ -1,9 +1,10 @@
 name: Release
 # main の package.json の版に対応するタグ（kumie-vX.Y.Z）がまだなければ、ビルドして
 # kumie-<版>.vsix（VS Code 拡張）と kumie-cli-<版>.zip（CLI）を作り、
-# 注釈付きタグの作成・GitHub Release の公開を行う（手順: doc/9.運用資料_リリース手順.md）。
+# 注釈付きタグの作成・GitHub Release の公開・両ストアへの OIDC 公開を行う（手順: doc/9.運用資料_リリース手順.md）。
 # release/vX.Y.Z の PR は self-approve.yml が Actions のトークンで main へ進める。その更新では push のワークフローが
 # 起動しないため、Self Approve の完了を起動のきっかけにする。canary の昇格（Canary Auto Merge）ではリリースしない。
+# 完了後に canary-release.yml が main から Canary を作り直す。
 # Immutable releases は版が 1.0.0 に達するまで有効にしない（release スキルの「リリースの標準構成」）。
 on:
   workflow_run:
@@ -13,8 +14,19 @@ on:
     branches: [ main ]
     paths: [ "package.json" ]
   workflow_dispatch:
+    inputs:
+      republish_tag:
+        description: "ストア公開だけやり直す既存のタグ（例: kumie-v0.4.0。通常リリース時は空欄）"
+        required: false
+        default: ""
+      republish_store:
+        description: "republish_tag 指定時の公開先（both / marketplace / openvsx）"
+        required: false
+        default: "both"
 permissions:
   contents: write
+  # VS Code Marketplace・Open VSX の Trusted Publishing（OIDC）で、Secrets を置かずに短命の公開用トークンを得るため
+  id-token: write
 concurrency:
   group: release
   cancel-in-progress: false
@@ -32,29 +44,55 @@ jobs:
         ref: main
         fetch-depth: 0
         fetch-tags: true
+    - uses: actions/setup-node@v7.2.0
+      with:
+        node-version: 26
+        cache: npm
     - name: Check if tag already exists
       id: check
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPUBLISH_TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.republish_tag || '' }}
+        REPUBLISH_STORE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.republish_store || 'both' }}
       run: |
+        if [ -n "$REPUBLISH_TAG" ]; then
+          case "$REPUBLISH_STORE" in
+            both|marketplace|openvsx) ;;
+            *) echo "::error::republish_store は both / marketplace / openvsx のいずれかを指定してください: $REPUBLISH_STORE"; exit 1 ;;
+          esac
+          VERSION="${REPUBLISH_TAG#kumie-v}"
+          [ "$REPUBLISH_TAG" = "kumie-v${VERSION}" ] || { echo "::error::republish_tag は kumie-vX.Y.Z の形式で指定してください: $REPUBLISH_TAG"; exit 1; }
+          printf '{"version":"%s"}\n' "$VERSION" | node tools/version.cjs - > /dev/null
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$REPUBLISH_TAG" >> "$GITHUB_OUTPUT"
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+          # 再ビルドせず GitHub Release 上の既存の .vsix（同じ build id）を取得して、失敗したストアだけ公開し直す
+          gh release download "$REPUBLISH_TAG" --pattern "kumie-*.vsix" --clobber
+          test -f "kumie-${VERSION}.vsix" || { echo "::error::kumie-${VERSION}.vsix が見つかりません。"; exit 1; }
+          npm ci --ignore-scripts
+          [ "$REPUBLISH_STORE" != "openvsx" ] && echo "publish_marketplace=true" >> "$GITHUB_OUTPUT" || echo "publish_marketplace=false" >> "$GITHUB_OUTPUT"
+          [ "$REPUBLISH_STORE" != "marketplace" ] && echo "publish_openvsx=true" >> "$GITHUB_OUTPUT" || echo "publish_openvsx=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         VERSION="$(node tools/version.cjs)"
         TAG="kumie-v${VERSION}"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "tag=$TAG" >> "$GITHUB_OUTPUT"
         if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
           echo "exists=true" >> "$GITHUB_OUTPUT"
+          echo "publish_marketplace=false" >> "$GITHUB_OUTPUT"
+          echo "publish_openvsx=false" >> "$GITHUB_OUTPUT"
           echo "タグ ${TAG} は作成済みのため、リリースしない。"
         else
           echo "exists=false" >> "$GITHUB_OUTPUT"
+          echo "publish_marketplace=true" >> "$GITHUB_OUTPUT"
+          echo "publish_openvsx=true" >> "$GITHUB_OUTPUT"
           echo "タグ ${TAG} がないため、リリースする。"
         fi
     # リリースノートの書き忘れを、ビルドの前に止める
     - name: Check release notes
       if: steps.check.outputs.exists == 'false'
       run: node tools/release-body.cjs "${{ steps.check.outputs.version }}" "${{ steps.check.outputs.tag }}" "${{ github.repository }}" "$RUNNER_TEMP/release-body.md"
-    - uses: actions/setup-node@v7.2.0
-      if: steps.check.outputs.exists == 'false'
-      with:
-        node-version: 26
-        cache: npm
     - name: Build
       if: steps.check.outputs.exists == 'false'
       env:
@@ -73,6 +111,7 @@ jobs:
         node tools/package.ts
         ls -l kumie-*.vsix kumie-cli-*.zip
     - name: Create tag and GitHub Release
+      id: publish_release
       if: steps.check.outputs.exists == 'false'
       env:
         GH_TOKEN: ${{ github.token }}
@@ -89,3 +128,16 @@ jobs:
         git tag -a "$TAG" HEAD -F "$RUNNER_TEMP/tag-message.txt"
         git push origin "$TAG"
         gh release create "$TAG" "kumie-${VERSION}.vsix" "kumie-cli-${VERSION}.zip" --verify-tag --title "Kumie ${VERSION}" --notes-file "$RUNNER_TEMP/release-body.md"
+    # VS Code Marketplace・Open VSX へ Trusted Publishing（OIDC）で公開する（vscode-publishing.md 2 章）。
+    # 版の重複や設定不備を握り潰さず顕在化させるため重複スキップや continue-on-error は使わず、片方が失敗しても他方の公開を試みる。
+    # canary-release.yml は前段の Create tag and GitHub Release ステップの成功を見て起動するため、ストア障害に巻き込まれない。
+    - name: Publish to VS Code Marketplace
+      if: steps.check.outputs.publish_marketplace == 'true'
+      env:
+        VERSION: ${{ steps.check.outputs.version }}
+      run: node node_modules/@vscode/vsce/vsce publish --oidc --packagePath "kumie-${VERSION}.vsix"
+    - name: Publish to Open VSX
+      if: ${{ !cancelled() && steps.check.outputs.publish_openvsx == 'true' }}
+      env:
+        VERSION: ${{ steps.check.outputs.version }}
+      run: npx --no-install ovsx publish "kumie-${VERSION}.vsix" --trusted-publishing

@@ -4,7 +4,7 @@
 //   release-notes.en.md・release-notes.md の該当版の節を添える。日本語の節がなければ失敗する（書き忘れを公開前に止める）。
 // - Canary 版（.github/workflows/canary-release.yml）: `--canary` を付けると、リリースノートの代わりに
 //   検証用であることとビルド元のコミットを示す（リリースノートは求めない）。
-// 配布ファイルは VS Code 拡張（kumie-<版>.vsix）と CLI だけの zip（kumie-cli-<版>.zip）。Canary は版に `-canary` を付ける。
+// 配布ファイルは VS Code 拡張（正式版 kumie-<版>.vsix / Canary kumie-canary-<版>.vsix）と CLI だけの zip（正式版 kumie-cli-<版>.zip / Canary kumie-canary-cli-<版>.zip）。
 // 使い方: node tools/release-body.cjs <版> <タグ> <owner/repo> <出力ファイル> [--canary <版の表記> <コミット>]
 const fs = require('node:fs');
 
@@ -15,9 +15,8 @@ if (!version || !tag || !repo || !out || (mode && !canary) || (canary && (!canar
   process.exit(2);
 }
 
-const suffix = canary ? `${version}-canary` : version;
-const vsix = `kumie-${suffix}.vsix`;
-const cli = `kumie-cli-${suffix}.zip`;
+const vsix = canary ? `kumie-canary-${version}.vsix` : `kumie-${version}.vsix`;
+const cli = canary ? `kumie-canary-cli-${version}.zip` : `kumie-cli-${version}.zip`;
 const label = canary ? canaryLabel : `${version} (build id: <run_id>)`;
 const dir = `$env:LOCALAPPDATA\\Programs\\Kumie`;
 const url = (file) => `https://github.com/${repo}/releases/download/${tag}/${file}`;
@@ -36,8 +35,16 @@ let ja = '';
 let en = '';
 if (canary) {
   const commit = `[\`${canarySha.slice(0, 7)}\`](https://github.com/${repo}/commit/${canarySha})`;
-  en = ['## About this build', '', `Pre-release build from the \`canary\` branch (commit ${commit}) for verification. It is replaced by every push to \`canary\`. Use the official release for regular work.`].join('\n');
-  ja = ['## このビルドについて', '', `\`canary\` ブランチ（コミット ${commit}）から作った検証用のプレリリースです。\`canary\` へ push するたびに作り直されます。普段の作業には正式版をお使いください。`].join('\n');
+  en = [
+    '## About this build',
+    '',
+    `Verification pre-release build (commit ${commit}) generated on every push to \`canary\` and after each official release. Use the official release for regular work. In VS Code, do not enable **Kumie Canary** (\`miyabitones.kumie-canary\`) at the same time as the stable **Kumie** extension (\`miyabitones.kumie\`).`,
+  ].join('\n');
+  ja = [
+    '## このビルドについて',
+    '',
+    `\`canary\` ブランチへの push および正式版リリース後に作成される検証用のプレリリースです（コミット ${commit}）。普段の作業には正式版をお使いください。VS Code では **Kumie Canary**（\`miyabitones.kumie-canary\`）と正式版の **Kumie**（\`miyabitones.kumie\`）を同時に有効にしないでください。`,
+  ].join('\n');
 } else {
   ja = section('release-notes.md');
   if (!ja) {

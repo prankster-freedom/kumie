@@ -1,0 +1,5 @@
+{
+  "extension.description": "Git worktree orchestrator for humans and AI agents (VS Code extension and Node.js CLI)",
+  "command.openDashboard.title": "Kumie: Open Dashboard",
+  "capabilities.untrustedWorkspaces.description": "Kumie runs git against the folder's Git repository (which may trigger hooks). It only runs in trusted workspaces."
+}

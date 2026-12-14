@@ -1,6 +1,9 @@
 **
 !package.json
+!package.nls.json
+!package.nls.ja.json
 !README.md
+!CHANGELOG.md
 !LICENSE
 !assets/icon.png
 !bin/kumie.cmd
