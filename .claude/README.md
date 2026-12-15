@@ -46,6 +46,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
         ├── skill-refactor/               # ルール・スキル改定時の構造の最適化
         ├── structurizr/                  # Structurizr / C4 参照ガイド
         ├── swe1/ swe2/ swe3/ test/       # ソフトウェア開発工程
+        ├── visual-design-style-director/ # /visual-design-style-director
         └── work-planning/                # 作業計画・引き継ぎ・非同期監視
 ```
 
@@ -70,7 +71,7 @@ flowchart LR
   R["原則<br/>AGENTS.md・AGENTS.repo.md"]
   P["進め方<br/>modern-dev-style・work-planning・cost-management"]
   W["工程・手順<br/>swe1〜swe3・test・dtp・cr・doc・commit・release・branch-strategy・pi・skill-refactor・knowledge-intake・devenv・devtools-update"]
-  K["知識<br/>markdown・mermaid・plantuml・structurizr・control-system-documentation・design-craft・color-image・devtools"]
+  K["知識<br/>markdown・mermaid・plantuml・structurizr・control-system-documentation・design-craft・color-image・visual-design-style-director・devtools"]
   W --> P
   W --> K
   P --> R
@@ -79,7 +80,7 @@ flowchart LR
 ```
 
 - 各スキルの層は `SKILL.md` の frontmatter の `metadata.layer`（`process`＝進め方、`workflow`＝工程・手順、`knowledge`＝知識）を正とし、向きの違反・循環・サイズ・リンク切れは `agents-support-tools/skill-lint/` で検査する。ルール・スキルの改定時の整理の手順は `skill-refactor` スキル。
-- 進め方の中は `modern-dev-style` → `work-planning` → `cost-management`、知識の中は `design-craft` → `color-image`、`mermaid` → `control-system-documentation` の片方向とする。
+- 進め方の中は `modern-dev-style` → `work-planning` → `cost-management`、知識の中は `visual-design-style-director` → `design-craft` → `color-image`（`visual-design-style-director` → `color-image` も可）、`mermaid` → `control-system-documentation` の片方向とする。
 - 工程・手順どうしでは、`cr` が各工程を呼び出し、`release` が `branch-strategy`・`commit` を使う。工程から変更要求の起票へ戻るときは `AGENTS.md` 2 章を経由し、`cr` を直接参照しない。
 - 下の層（進め方・知識）が工程の名前に触れる必要がある場合は「呼び出し元の作業」「手順の範囲外」などと書き、スキル名で参照しない。
 - `settings.local.json` は個人環境設定のため git 管理外（`.claude/.gitignore`）。
@@ -132,6 +133,7 @@ flowchart LR
 | structurizr                  | Structurizr（C4 モデル）と DSL 公式一次情報の参照指針・要点                | 1.0.0 |
 | design-craft                 | 伝わるデザインの考え方と 7 つ道具（要件整理・6 ステップ・要素設計）        | 1.0.0 |
 | color-image                  | 伝えたい感情・イメージから配色を導く方法と配色見本                         | 1.0.0 |
+| visual-design-style-director | スタイル選定とデザイン指示書・画像生成プロンプトの作成                     | 1.0.0 |
 
 ### frontmatter キー
 
@@ -153,6 +155,7 @@ flowchart LR
 
 #### 未リリース
 
+- doc: スタイル選定とデザイン指示書・画像生成プロンプトを作る知識スキル `visual-design-style-director` を追加し、`AGENTS.md` 2 章と `dtp` から参照する
 - doc: ルール・スキルの改定を指示されたら、続けて全体の構造を最適化し同期・コミットまで行う `skill-refactor` スキルと、構成の検査スクリプト `agents-support-tools/skill-lint/` を追加し、各スキルに `metadata.layer` を付ける
 - doc: `AGENTS.md` を原則とポインタに絞り、計画・引き継ぎ・監視の手順を `work-planning` スキルへ、トークン費用の共通事項を `cost-management` スキルへ移す
 - doc: スキルを進め方・工程・知識の 3 層に分け、参照の循環（`release`↔`branch-strategy`、`design-craft`↔`color-image`、`devtools`↔`devtools-update`、`test`・`dtp`↔`cr` など）と下の層から上の層への参照を解消する
