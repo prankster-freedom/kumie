@@ -159,11 +159,7 @@ flowchart LR
 - doc: `commit` スキルの名義の確認に、名義をコマンドごとの `-c` ではなくリポジトリの設定で固定する規則（`rebase` 等がコミッターを上書きするため）と、push 前に範囲内の Author / Committer を確かめる手順を加える
 - doc: `test` スキルに、不合格を「既存の失敗」「環境由来」で済ませず実測値と仕様から「ソフトウェアの修正」か「テストシナリオの修正」かを決めて対策する規則と、しきい値の両側を確かめるテストの入力に余裕（目安 10% 以上）を持たせる規則を加える
 - doc: `knowledge-intake` の画像形式を JXL 既定（SVG・WebP は適切な場合のみ）に改め、人向けの見本画像集の決まり（定義と分けて置く、実例の調査、3 枚程度、パブリックドメインとオリジナルの使い分け、見本から定義の文章へ戻す）を 4.1 節に加える
-
-- doc: `visual-design-style-director` からロシア構成主義を外す
-- doc: `visual-design-style-director` の定義に「代表事例」を加え、graphic-historical の見本を実作品（パブリックドメイン）とオリジナルの JXL 各 3 枚に差し替え、調査に基づき視覚特徴を補う
-- doc: `visual-design-style-director` の各カテゴリファイルから、スタイルごとの見本画像（オリジナルの SVG）を載せた見本集 `references/samples/` へリンクする（人向け。エージェントは通常開かない）
-- doc: スタイル選定とデザイン指示書・画像生成プロンプトを作る知識スキル `visual-design-style-director` を追加し、`AGENTS.md` 2 章と `dtp` から参照する
+- doc: スタイル選定とデザイン指示書・画像生成プロンプトを作る知識スキル `visual-design-style-director` を追加し、`AGENTS.md` 2 章と `dtp` から参照する（各カテゴリファイルから人向けの見本集 `references/samples/` へリンクする）
 - doc: ルール・スキルの改定を指示されたら、続けて全体の構造を最適化し同期・コミットまで行う `skill-refactor` スキルと、構成の検査スクリプト `agents-support-tools/skill-lint/` を追加し、各スキルに `metadata.layer` を付ける
 - doc: `AGENTS.md` を原則とポインタに絞り、計画・引き継ぎ・監視の手順を `work-planning` スキルへ、トークン費用の共通事項を `cost-management` スキルへ移す
 - doc: スキルを進め方・工程・知識の 3 層に分け、参照の循環（`release`↔`branch-strategy`、`design-craft`↔`color-image`、`devtools`↔`devtools-update`、`test`・`dtp`↔`cr` など）と下の層から上の層への参照を解消する
