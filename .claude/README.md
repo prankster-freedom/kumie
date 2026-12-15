@@ -155,6 +155,8 @@ flowchart LR
 
 #### 未リリース
 
+- doc: `knowledge-intake` の画像形式を JXL 既定（SVG・WebP は適切な場合のみ）に改め、人向けの見本画像集の決まり（定義と分けて置く、実例の調査、3 枚程度、パブリックドメインとオリジナルの使い分け、見本から定義の文章へ戻す）を 4.1 節に加える
+
 - doc: `visual-design-style-director` からロシア構成主義を外す
 - doc: `visual-design-style-director` の定義に「代表事例」を加え、graphic-historical の見本を実作品（パブリックドメイン）とオリジナルの JXL 各 3 枚に差し替え、調査に基づき視覚特徴を補う
 - doc: `visual-design-style-director` の各カテゴリファイルから、スタイルごとの見本画像（オリジナルの SVG）を載せた見本集 `references/samples/` へリンクする（人向け。エージェントは通常開かない）
