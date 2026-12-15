@@ -34,6 +34,8 @@ metadata:
 3. **署名の名義の確認**: コミットする前に、`git config user.name` と `git config user.email` が、ユーザー本人の名義になっているかを確かめる（`AGENTS.md` 1.7）。
    - AI・ボットの名義（例: `Claude`、`noreply@anthropic.com`、`*[bot]`）や、作業環境の既定の名義になっている場合は、コミットしない。ユーザーに名義（名前とメールアドレス。公開してよいもの）を確かめてから、そのリポジトリに `git config user.name` / `user.email` で設定する。
    - 作業環境が新しくなったとき（クラウドの作業環境の作り直しなど）は、設定が消えていることがあるため、毎回確かめる。
+   - 名義はコマンドごとの指定（`git -c user.name=… commit`）で済ませず、リポジトリの設定で固定する。`rebase`・`cherry-pick`・`commit --amend` はコミットを作り直し、そのときの設定の名義でコミッターを上書きするため、`commit` だけに指定すると後の `rebase` で既定の名義に戻る。
+   - push の前に、push する範囲（例: `git log --format='%h %an <%ae> / %cn <%ce>' origin/<ブランチ>..HEAD`）の Author と Committer がすべてユーザー名義であることを確かめる。
    - 作業環境が書き込みのたびに署名を付け直し、エージェント側で消せない場合は、その PR や Issue をユーザーに報告し、ユーザーが手で消す。
 4. 変更をコミット単位に分割し、下記「コミットメッセージ規約」に従って `git commit` を実行する。
 5. 作成したコミットをレビューする（`git log`, `git show --stat` など）。
