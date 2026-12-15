@@ -3,6 +3,7 @@ name: plantuml
 description: PlantUML（ユースケース図・シーケンス図・コンポーネント図等）作成時の典型的な構文エラー回避と設計記法の注意点。PlantUML を含む文書作成・修正時に参照する。
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # plantuml（PlantUML 記法の典型的な注意点）

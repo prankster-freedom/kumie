@@ -3,6 +3,7 @@ name: work-planning
 description: 作業計画の 4 点セット（範囲・規模・キャッシュ戦略・タイムボックス）、停止ライン、成果の永続化、離席・切替時の引き継ぎ、CI 等の非同期監視の手順。複数工程の着手前・中断・完了時に使用。
 metadata:
   version: "1.0.0"
+  layer: process
 ---
 
 # work-planning（作業計画・引き継ぎ・監視）

@@ -4,6 +4,7 @@ description: "ソフトウェア開発工程 1（SWE.1: 要求分析）。全体
 argument-hint: "[対象プロジェクト・要求の概要]"
 metadata:
   version: "2.0.0"
+  layer: workflow
 ---
 
 # swe1（SWE.1: ソフトウェア要求分析）

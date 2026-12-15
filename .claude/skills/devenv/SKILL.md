@@ -6,6 +6,7 @@ argument-hint: "[start | stop]（省略時は start）"
 allowed-tools: Bash(npm run:*)
 metadata:
   version: "2.0.0"
+  layer: workflow
 ---
 
 # devenv（ローカル開発環境の起動・停止）

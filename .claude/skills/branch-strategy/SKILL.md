@@ -4,6 +4,7 @@ description: Canary / Official 2 段階リリースのブランチ戦略（直�
 argument-hint: "[確認・設定する項目 / フェーズ]"
 metadata:
   version: "1.0.0"
+  layer: workflow
 ---
 
 # branch-strategy（ブランチ戦略）
@@ -19,6 +20,7 @@ Canary リリースおよび Official リリースの 2 段階運用を前提と
 | ファイル                                                                             | 内容                         |
 | :----------------------------------------------------------------------------------- | :--------------------------- |
 | [references/history-cleanup.md](references/history-cleanup.md)                       | Phase 2 の詳細（履歴整理、非対話実行パターン、ツリー完全一致検証、`main` 昇格前の総合チェック） |
+| [references/official-release.md](references/official-release.md)                     | Phase 4 の詳細（リリースブランチ作成、Official 版更新、PR とマージ） |
 | [github.md](github.md)                                                               | GitHub の設定と手順          |
 | [canary-auto-merge.yml](canary-auto-merge.yml)・[self-approve.yml](self-approve.yml) | マージ用ワークフローのひな形 |
 
@@ -97,27 +99,7 @@ git branch -d canary
 
 ### Phase 4: Official リリース準備と PR 作成
 
-`canary` が統合された `main` からリリースブランチを作成し、オフィシャル化のためのメタデータ更新を行って PR を作成する。
-
-1. **リリースブランチの作成**
-
-   ```bash
-   git switch main
-   git pull --ff-only
-   git switch -c release/vX.Y.Z
-   ```
-
-2. **オフィシャルバージョン向けの更新**: 版定義・`README.md`・リリースノートを Official バージョン（`vX.Y.Z`）に更新し（更新内容は本スキルの範囲外。対象ファイルは `AGENTS.repo.md` に従う）、1 つのクリーンなコミット（例: `chore(release): <単位名> vX.Y.Z`）として `origin` へ Push する。
-
-   ```bash
-   git commit -F <メッセージファイル>
-   git push -u origin release/vX.Y.Z
-   ```
-
-3. **Pull Request の作成とリリース**
-   - `release/vX.Y.Z` から `main` 向けの Pull Request を作成する（`gh pr create --base main --head release/vX.Y.Z`）。
-   - レビュー・承認後、**マージコミットを作らない方式（Rebase and merge / Fast-Forward）** で `main` にマージされることで Official URL へのデプロイ（およびタグ・GitHub Release 作成）が実行される。
-   - マージ後、`release/vX.Y.Z` ブランチをリモートおよびローカルから削除する。
+`canary` が統合された最新の `main` から `release/vX.Y.Z` を作成し、版定義・`README.md`・リリースノートを 1 つのクリーンなコミットで Official 版へ更新して push する。`main` 向け PR を作成し、承認後に **Rebase and merge / Fast-Forward**（マージコミットなし）で統合してから `release/vX.Y.Z` を削除する。コマンドを含む詳細は [references/official-release.md](references/official-release.md)。
 
 ## 4. ホスティングサービスごとの設定
 

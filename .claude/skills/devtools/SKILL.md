@@ -3,6 +3,7 @@ name: devtools
 description: 開発ツール（PC に導入するツール）の一覧管理と、確認・導入・更新の手順。リポジトリのツールを使う前の確認、ツールの未導入・版不足、一覧にないツールを導入したいときに参照する。
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # devtools（開発ツールの管理と導入・更新手順）

@@ -3,6 +3,7 @@ name: markdown
 description: GitHub Flavored Markdown（GFM）執筆時の典型的な注意点（見出し階層、コードブロックのネスト、表、エスケープ、リンク、不可視文字）。Markdown 文書の作成・修正時に参照する。
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # markdown（GFM 執筆の典型的な注意点）

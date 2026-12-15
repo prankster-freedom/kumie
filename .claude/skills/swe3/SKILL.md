@@ -4,6 +4,7 @@ description: "ソフトウェア開発工程 3（SWE.3: 詳細設計と実装）
 argument-hint: "[対象の機能・ファイル]"
 metadata:
   version: "2.0.0"
+  layer: workflow
 ---
 
 # swe3（SWE.3: ソフトウェア詳細設計と実装）

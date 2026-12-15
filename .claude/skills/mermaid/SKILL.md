@@ -3,6 +3,7 @@ name: mermaid
 description: Mermaid 図表（flowchart・sequenceDiagram・classDiagram 等）作成時の典型的な構文エラー回避と描画品質の注意点。Mermaid を含む文書作成・修正時に参照する。
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # mermaid（Mermaid 記法の典型的な注意点）

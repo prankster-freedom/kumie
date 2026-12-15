@@ -4,6 +4,7 @@ description: ユーザーが書籍の写真・テキスト・指示などのノ�
 argument-hint: "[取り込むノウハウの分野や、今回の依頼の概要]"
 metadata:
   version: "1.0.0"
+  layer: workflow
 ---
 
 # knowledge-intake（ノウハウの取り込み）

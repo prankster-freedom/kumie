@@ -4,6 +4,7 @@ description: "ソフトウェア開発工程 2（SWE.2: アーキテクチャ設
 argument-hint: "[対象プロジェクト・設計の観点]"
 metadata:
   version: "2.0.0"
+  layer: workflow
 ---
 
 # swe2（SWE.2: ソフトウェアアーキテクチャ設計とブランチ作成）

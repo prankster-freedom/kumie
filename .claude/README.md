@@ -43,6 +43,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
         ├── pi/                           # /pi
         ├── plantuml/                     # PlantUML 記法の注意点
         ├── release/                      # /release
+        ├── skill-refactor/               # ルール・スキル改定時の構造の最適化
         ├── structurizr/                  # Structurizr / C4 参照ガイド
         ├── swe1/ swe2/ swe3/ test/       # ソフトウェア開発工程
         └── work-planning/                # 作業計画・引き継ぎ・非同期監視
@@ -68,7 +69,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 flowchart LR
   R["原則<br/>AGENTS.md・AGENTS.repo.md"]
   P["進め方<br/>modern-dev-style・work-planning・cost-management"]
-  W["工程・手順<br/>swe1〜swe3・test・dtp・cr・doc・commit・release・branch-strategy・pi・knowledge-intake・devenv・devtools-update"]
+  W["工程・手順<br/>swe1〜swe3・test・dtp・cr・doc・commit・release・branch-strategy・pi・skill-refactor・knowledge-intake・devenv・devtools-update"]
   K["知識<br/>markdown・mermaid・plantuml・structurizr・control-system-documentation・design-craft・color-image・devtools"]
   W --> P
   W --> K
@@ -77,6 +78,7 @@ flowchart LR
   K --> R
 ```
 
+- 各スキルの層は `SKILL.md` の frontmatter の `metadata.layer`（`process`＝進め方、`workflow`＝工程・手順、`knowledge`＝知識）を正とし、向きの違反・循環・サイズ・リンク切れは `agents-support-tools/skill-lint/` で検査する。ルール・スキルの改定時の整理の手順は `skill-refactor` スキル。
 - 進め方の中は `modern-dev-style` → `work-planning` → `cost-management`、知識の中は `design-craft` → `color-image`、`mermaid` → `control-system-documentation` の片方向とする。
 - 工程・手順どうしでは、`cr` が各工程を呼び出し、`release` が `branch-strategy`・`commit` を使う。工程から変更要求の起票へ戻るときは `AGENTS.md` 2 章を経由し、`cr` を直接参照しない。
 - 下の層（進め方・知識）が工程の名前に触れる必要がある場合は「呼び出し元の作業」「手順の範囲外」などと書き、スキル名で参照しない。
@@ -102,6 +104,7 @@ flowchart LR
 | doc              | 可   | ドキュメントの整合確認・修正、格納先・ID 体系の定義                            | 2.0.0 |
 | knowledge-intake | 可   | 分割共有される書籍・ノウハウの受け取り・保管・テキスト/SVG 化とスキル反映      | 1.0.0 |
 | pi               | 不可 | プロセス改善（振り返り・改定案提示・反映）                                     | 2.0.0 |
+| skill-refactor   | 可   | ルール・スキルの改定指示に続けて全体の構造を最適化し、同期・コミットまで行う   | 1.0.0 |
 | release          | 不可 | 版番号決定・更新、リリースノート記載、リリース PR と公開確認                   | 2.0.0 |
 
 ### ソフトウェア開発の工程（`dtp → swe1 → swe2 → swe3 → test → dtp → commit`）
@@ -132,14 +135,15 @@ flowchart LR
 
 ### frontmatter キー
 
-| キー                       | 用途                                                                |
-| :------------------------- | :------------------------------------------------------------------ |
-| `name`                     | スキル名（ディレクトリ名と一致）                                    |
-| `description`              | 自動呼び出しの判断材料（常時読込のため 100〜150 字程度で簡潔に）    |
-| `argument-hint`            | `/name` 入力時の引数ヒント（本文では `$ARGUMENTS` で参照）          |
-| `allowed-tools`            | 承認なしで使えるツール（Claude Code 用）                            |
-| `disable-model-invocation` | `true` で自動呼び出しを禁止し明示呼び出しのみにする                 |
-| `metadata.version`         | スキルの版番号（SemVer 2.0.0。詳細は `AGENTS.md` 1.10 / `release`） |
+| キー                       | 用途                                                                     |
+| :------------------------- | :----------------------------------------------------------------------- |
+| `name`                     | スキル名（ディレクトリ名と一致）                                         |
+| `description`              | 自動呼び出しの判断材料（常時読込のため 100〜150 字程度で簡潔に）         |
+| `argument-hint`            | `/name` 入力時の引数ヒント（本文では `$ARGUMENTS` で参照）               |
+| `allowed-tools`            | 承認なしで使えるツール（Claude Code 用）                                 |
+| `disable-model-invocation` | `true` で自動呼び出しを禁止し明示呼び出しのみにする                      |
+| `metadata.version`         | スキルの版番号（SemVer 2.0.0。詳細は `AGENTS.md` 1.10 / `release`）      |
+| `metadata.layer`           | スキルの層（`process` / `workflow` / `knowledge`。「粒度と依存の向き」） |
 
 ## リリースノート
 
@@ -149,9 +153,10 @@ flowchart LR
 
 #### 未リリース
 
+- doc: ルール・スキルの改定を指示されたら、続けて全体の構造を最適化し同期・コミットまで行う `skill-refactor` スキルと、構成の検査スクリプト `agents-support-tools/skill-lint/` を追加し、各スキルに `metadata.layer` を付ける
 - doc: `AGENTS.md` を原則とポインタに絞り、計画・引き継ぎ・監視の手順を `work-planning` スキルへ、トークン費用の共通事項を `cost-management` スキルへ移す
 - doc: スキルを進め方・工程・知識の 3 層に分け、参照の循環（`release`↔`branch-strategy`、`design-craft`↔`color-image`、`devtools`↔`devtools-update`、`test`・`dtp`↔`cr` など）と下の層から上の層への参照を解消する
-- doc: 大きなスキル（`release`・`branch-strategy`・`doc`・`commit`・`swe2`）の場面限定の詳細を `references/` 等へ分け、表の書き方を `doc` から `markdown` へ移す
+- doc: 大きなスキル（`release`・`branch-strategy`・`doc`・`commit`・`swe2`）の場面限定の詳細を `references/` 等へ分け（`release` の置き場所とリリースノート形式は `notes-standard.md`、`branch-strategy` の Phase 4 は `references/official-release.md`）、表の書き方を `doc` から `markdown` へ移す。長すぎる `release`・`structurizr` の `description` を短くする
 - doc: `release` スキルの Canary を版付きタグ `<単位名>-canary-v<版>` の方式（Immutable Releases 対応）に統一し、ひな形の `gh --jq` への `--arg` 指定の誤りを直す
 
 #### 2.0.0（2026-10-28）

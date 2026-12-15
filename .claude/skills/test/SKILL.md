@@ -4,6 +4,7 @@ description: ソフトウェア開発工程 4（テスト）。feature 単位の
 argument-hint: "[対象の機能（feature 名）]"
 metadata:
   version: "2.0.0"
+  layer: workflow
 ---
 
 # test（工程 4: テスト）

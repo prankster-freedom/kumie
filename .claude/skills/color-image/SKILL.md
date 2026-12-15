@@ -4,6 +4,7 @@ description: 伝えたい感情・雰囲気・キャラクターから配色を�
 argument-hint: "[伝えたい感情・雰囲気・キャラクターと、配色する対象]"
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # color-image（配色のイメージ）

@@ -3,6 +3,7 @@ name: modern-dev-style
 description: アジャイル・MVP 開発を前提とした開発スタイル（承認ベースの進行、工程順序、トレーサビリティ、Issue・PR の書き方）。別指定がない限り全作業で参照する。
 metadata:
   version: "1.0.0"
+  layer: process
 ---
 
 # モダン開発スタイル

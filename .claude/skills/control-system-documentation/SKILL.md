@@ -3,6 +3,7 @@ name: control-system-documentation
 description: 制御系のブロック線図を SVG（既定）や Mermaid で描く際の慣例的なお作法（直角配線、白丸の加え合せ点と極性、黒丸の引き出し点、矢印脇ラベル、帰還路の配置）。制御系ドキュメント作成時に参照する。
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # control-system-documentation（制御系ブロック線図のお作法）

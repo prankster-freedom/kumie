@@ -3,6 +3,7 @@ name: cost-management
 description: 利用中の AI ツール（Claude Code・Antigravity・GitHub Copilot）と契約形態に応じたトークン費用・プロンプトキャッシュ最適化ルール。AGENTS.repo.md の指定に応じて該当ツールのみ参照する。
 metadata:
   version: "1.0.0"
+  layer: process
 ---
 
 # cost-management（ツール固有のコスト・キャッシュ管理）

@@ -4,6 +4,7 @@ description: 伝わるデザインの考え方と道具（要件整理・6 ス�
 argument-hint: "[デザインの対象（ページ・スライド・画面など）と、伝えたいこと]"
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # design-craft（伝わるデザインの考え方と道具）

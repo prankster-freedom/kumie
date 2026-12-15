@@ -1,9 +1,10 @@
 ---
 name: structurizr
-description: Structurizr（C4 モデル）および Structurizr DSL の仕様確認・パーサー拡張・ビュー解決・スタイル/テーマ実装・サンプル作成を行うための知識スキル。公式一次情報（structurizr.com / docs.structurizr.com / github.com/structurizr/structurizr）を状況に応じて参照し、推測ではなく一次仕様に基づいて設計・実装・検証する。
+description: Structurizr（C4 モデル）・Structurizr DSL の仕様確認、パーサー拡張、ビュー解決、スタイル/テーマ実装、サンプル作成の知識。推測でなく公式一次情報に基づいて設計・実装・検証するときに参照する。
 argument-hint: "[確認・実装したい Structurizr DSL 構文や機能]"
 metadata:
   version: "1.0.0"
+  layer: knowledge
 ---
 
 # structurizr（Structurizr / C4 モデル公式仕様参照ガイド）

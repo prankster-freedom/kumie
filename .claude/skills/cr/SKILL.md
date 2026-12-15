@@ -4,6 +4,7 @@ description: 既存ソフトウェアへの変更要求（CR）を分析し、Gi
 argument-hint: "[変更要求の内容（指摘・フィードバック・依頼）]"
 metadata:
   version: "1.1.0"
+  layer: workflow
 ---
 
 # cr（変更要求）

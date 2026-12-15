@@ -5,6 +5,7 @@ disable-model-invocation: true
 argument-hint: "[ツール名 ...]（省略時は一覧のすべて）"
 metadata:
   version: "1.0.0"
+  layer: workflow
 ---
 
 # devtools-update（開発環境の更新）

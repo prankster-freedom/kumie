@@ -4,6 +4,7 @@ description: 出版・エディトリアルデザイン工程（基本フォー�
 argument-hint: "[対象プロジェクト・feature 名・フェーズ（設計 / 校正）]"
 metadata:
   version: "1.0.0"
+  layer: workflow
 ---
 
 # dtp（DTP・エディトリアルデザイン設計と校正）

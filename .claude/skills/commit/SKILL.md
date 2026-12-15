@@ -5,6 +5,7 @@ argument-hint: "[対象パスや補足指示]"
 allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*)
 metadata:
   version: "2.0.0"
+  layer: workflow
 ---
 
 # commit
