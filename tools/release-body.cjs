@@ -3,7 +3,8 @@
 // - 正式版（.github/workflows/release.yml）: 英語・日本語の使い方（配布ファイルのダウンロードとインストール）に、
 //   release-notes.en.md・release-notes.md の該当版の節を添える。日本語の節がなければ失敗する（書き忘れを公開前に止める）。
 // - Canary 版（.github/workflows/canary-release.yml）: `--canary` を付けると、リリースノートの代わりに
-//   検証用であることとビルド元のコミットを示す（リリースノートは求めない）。
+//   検証用であることとビルド元のコミット、古い Canary が自動で消えることを示す（リリースノートは求めない）。
+//   タグは版付きの kumie-canary-v<版>（ダウンロード URL に使う）。
 // 配布ファイルは VS Code 拡張（正式版 kumie-<版>.vsix / Canary kumie-canary-<版>.vsix）と CLI だけの zip（正式版 kumie-cli-<版>.zip / Canary kumie-canary-cli-<版>.zip）。
 // 使い方: node tools/release-body.cjs <版> <タグ> <owner/repo> <出力ファイル> [--canary <版の表記> <コミット>]
 const fs = require('node:fs');
@@ -38,12 +39,12 @@ if (canary) {
   en = [
     '## About this build',
     '',
-    `Verification pre-release build (commit ${commit}) generated on every push to \`canary\` and after each official release. Use the official release for regular work. In VS Code, do not enable **Kumie Canary** (\`miyabitones.kumie-canary\`) at the same time as the stable **Kumie** extension (\`miyabitones.kumie\`).`,
+    `Verification pre-release build (commit ${commit}) generated on every push to \`canary\` and after each official release. Older Canary pre-releases are deleted automatically when a new one is published. Use the official release for regular work. In VS Code, do not enable **Kumie Canary** (\`miyabitones.kumie-canary\`) at the same time as the stable **Kumie** extension (\`miyabitones.kumie\`).`,
   ].join('\n');
   ja = [
     '## このビルドについて',
     '',
-    `\`canary\` ブランチへの push および正式版リリース後に作成される検証用のプレリリースです（コミット ${commit}）。普段の作業には正式版をお使いください。VS Code では **Kumie Canary**（\`miyabitones.kumie-canary\`）と正式版の **Kumie**（\`miyabitones.kumie\`）を同時に有効にしないでください。`,
+    `\`canary\` ブランチへの push および正式版リリース後に作成される検証用のプレリリースです（コミット ${commit}）。新しい Canary が公開されると古いプレリリースは自動で削除されます。普段の作業には正式版をお使いください。VS Code では **Kumie Canary**（\`miyabitones.kumie-canary\`）と正式版の **Kumie**（\`miyabitones.kumie\`）を同時に有効にしないでください。`,
   ].join('\n');
 } else {
   ja = section('release-notes.md');

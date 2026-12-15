@@ -377,10 +377,13 @@ test("TC-IPC-006 Webview の CSP と拡張の構成", () => {
       canaryWf.includes("ovsx publish") &&
       canaryWf.includes("--trusted-publishing") &&
       canaryWf.includes("kumie-canary-") &&
+      canaryWf.includes('TAG="${UNIT}-canary-v${VERSION}"') &&
+      canaryWf.includes("gh release list") &&
+      !canaryWf.includes("--cleanup-tag") &&
       canaryWf.includes("workflow_run:") &&
       !canaryWf.includes("--pre-release") &&
       !canaryWf.includes("--skip-duplicate") &&
       !canaryWf.includes("OVSX_PAT"),
-    "canary-release.yml が別拡張 kumie-canary を OIDC 公開し、--pre-release や OVSX_PAT を使わない",
+    "canary-release.yml が別拡張 kumie-canary を OIDC 公開し、版付きタグで作って旧 Canary を消し、--pre-release や OVSX_PAT を使わない",
   );
 });

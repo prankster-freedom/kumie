@@ -1,9 +1,11 @@
 name: Canary Release
-# Canary の配布物を 1 回のビルドでまとめて作り、GitHub Release のプレリリース「Kumie Canary」（タグ kumie-canary）へ
+# Canary の配布物を 1 回のビルドでまとめて作り、GitHub Release のプレリリース「Kumie Canary」（版付きタグ kumie-canary-v<X.Y.P>）へ
 # kumie-canary-<X.Y.P>.vsix（別拡張 miyabitones.kumie-canary）と kumie-canary-cli-<X.Y.P>.zip を置き、
 # VS Code Marketplace・Open VSX へ Trusted Publishing（OIDC）で公開する（AGENTS.repo.md 4・5 章）。
+# 規則: release スキルの versioning.md（版と識別子）と standard-setup.md（流れ）。
 # - 版は X.Y.P（X.Y は main の正式版、P はビルド日時 JST の YYMMDDttt。tools/version.cjs）、表示は X.Y.P-canary (build id: <run_id>)
-# - Canary の Release は 1 つだけを使い回し、ビルドのたびに作り直す（プレリリースとし「Latest」にしない）
+# - Canary の Release は版付きタグで毎回新しく作り、古い Canary のプレリリース（旧固定タグ kumie-canary を含む）を消して最新 1 件だけを残す。
+#   プレリリースとし「Latest」にはしない。Immutable releases では消したリリースのタグ名を再利用できないため、固定タグを作り直す方式は採らない
 # - canary への push のほか、正式版の公開（Release の完了）の後にも main から作り、Canary 利用者を正式版の内容に追いつかせる
 on:
   push:
@@ -30,7 +32,7 @@ jobs:
       run:
         shell: bash
     env:
-      TAG: kumie-canary
+      UNIT: kumie
     steps:
     # Release がタグ作成済みスキップや republish_tag 実行で終わったときは main からの作り直しを行わない
     - name: Check trigger
@@ -105,12 +107,17 @@ jobs:
         LABEL: ${{ steps.v.outputs.label }}
         SHA: ${{ steps.v.outputs.sha }}
       run: |
+        TAG="${UNIT}-canary-v${VERSION}"
         node tools/release-body.cjs "$VERSION" "$TAG" "${{ github.repository }}" "$RUNNER_TEMP/body.md" --canary "$LABEL" "$SHA"
-        # 前回の Canary の Release とタグを消してから、今回のコミットで作り直す
-        gh release delete "$TAG" --cleanup-tag --yes || echo "前回の Canary の Release はありません。"
-        git push origin ":refs/tags/$TAG" 2>/dev/null || true
-        gh release create "$TAG" "kumie-canary-${VERSION}.vsix" "kumie-canary-cli-${VERSION}.zip" --target "$SHA" --prerelease --latest=false \
+        # Immutable Releases 環境では同一タグを再利用できないため、版付きタグで新規作成し、古い Canary リリースを削除して一覧を最新 1 件に保つ
+        gh release create "$TAG" "${UNIT}-canary-${VERSION}.vsix" "${UNIT}-canary-cli-${VERSION}.zip" --target "$SHA" --prerelease --latest=false \
           --title "Kumie Canary ${LABEL}" --notes-file "$RUNNER_TEMP/body.md"
+        # gh の --jq は --arg を受け付けないため、出力を jq に渡して単位名を引数で与える（旧固定タグ kumie-canary も対象）
+        for old_tag in $(gh release list --limit 30 --json tagName,isPrerelease | jq -r --arg u "${UNIT}-canary" '.[] | select(.isPrerelease and (.tagName == $u or (.tagName | startswith($u + "-v")))) | .tagName' | tr -d '\r'); do
+          if [ "$old_tag" != "$TAG" ]; then
+            gh release delete "$old_tag" --yes || echo "旧 Canary リリース（${old_tag}）の削除をスキップしました。"
+          fi
+        done
     # Canary は正式版と別の拡張（miyabitones.kumie-canary）として通常公開（preview: true）する。
     # 版の重複や設定不備を握り潰さず顕在化させるため重複スキップや continue-on-error は使わず、片方が失敗しても他方を試みる。
     - name: Publish Kumie Canary to VS Code Marketplace
