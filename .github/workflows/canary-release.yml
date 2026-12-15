@@ -77,7 +77,15 @@ jobs:
           fi
         fi
         echo "active_canary=false" >> "$GITHUB_OUTPUT"
-        VERSION="$(git show origin/main:package.json | node tools/version.cjs --canary -)"
+        # 版の刻み（86.4 秒）の中で 2 回目の Canary を作ると、同じ版のタグ・Open VSX の版と重複して公開に失敗する。
+        # 同じ版のタグが既にあれば、次の刻みまで待って版を付け直す（versioning.md「同じ刻みの中での再ビルド」）
+        for attempt in 1 2 3; do
+          VERSION="$(git show origin/main:package.json | node tools/version.cjs --canary -)"
+          git ls-remote --exit-code --tags origin "refs/tags/kumie-canary-v${VERSION}" >/dev/null || break
+          [ "$attempt" = 3 ] && { echo "::error::同じ版のタグ kumie-canary-v${VERSION} があり、版を付け直せませんでした。"; exit 1; }
+          echo "同じ版のタグ kumie-canary-v${VERSION} があるため、次の刻みまで待って版を付け直します。"
+          sleep 87
+        done
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "label=${VERSION}-canary (build id: ${{ github.run_id }})" >> "$GITHUB_OUTPUT"
         echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
