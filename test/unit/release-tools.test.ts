@@ -89,7 +89,7 @@ test("tools/release-body.cjs: 正式版の日本語節必須・英語節連結�
   const outCanary = path.join(dir, "canary.md");
   const canary = runNode(releaseBodyScript, [
     "0.3.261213375",
-    "kumie-canary",
+    "kumie-canary-v0.3.261213375",
     "prankster-freedom/kumie",
     outCanary,
     "--canary",
@@ -103,6 +103,10 @@ test("tools/release-body.cjs: 正式版の日本語節必須・英語節連結�
   assert.ok(canaryBody.includes("miyabitones.kumie-canary"));
   assert.ok(canaryBody.includes("miyabitones.kumie"));
   assert.ok(canaryBody.includes("0.3.261213375-canary (build id: 12345)"));
+  // 版付きタグのダウンロード URL と、古い Canary が自動で消える旨を示す
+  assert.ok(canaryBody.includes("/releases/download/kumie-canary-v0.3.261213375/kumie-canary-0.3.261213375.vsix"));
+  assert.ok(canaryBody.includes("古いプレリリースは自動で削除されます"));
+  assert.ok(canaryBody.includes("Older Canary pre-releases are deleted automatically"));
 });
 
 test("conflictingExtensionId: Canary 拡張のみ正式版 ID を返し、正式版は null を返す", () => {
