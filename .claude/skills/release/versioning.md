@@ -19,7 +19,7 @@
 | 表示名                           | `<製品名>`                            | `<製品名> Canary`                                      |
 | VS Code 拡張 ID（`package.json` の `name`） | `<単位名>`                 | `<単位名>-canary`                                      |
 | Marketplace・Open VSX の公開種別 | 通常の公開                            | 通常の公開（Pre-release の印は付けず、manifest に `"preview": true` を付ける） |
-| GitHub Release                   | 注釈付きタグ `<単位名>-v<版>`         | プレリリース。タグ `<単位名>-canary` を作るたびに作り直す |
+| GitHub Release                   | 注釈付きタグ `<単位名>-v<版>`         | プレリリース。版付きタグ `<単位名>-canary-v<版>` で作成し、旧 Canary リリースを自動削除して一覧を最新 1 件に保つ（Immutable Releases 対応） |
 | 配布ファイル名                   | `<単位名>[-<種別・対象>]-<版>.<形式>` | `<単位名>-canary[-<種別・対象>]-<版>.<形式>`           |
 | Web 版                           | 公開用 URL                            | テスト用 URL（検索エンジンに載せない）                 |
 
@@ -73,7 +73,7 @@
   - 表示用の版表記（`X.Y.Z (build id: <run_id>)` / `X.Y.P-canary (build id: <run_id>)`）はソースにコミットせず、CI ビルド時に環境変数（既定 `<単位名大文字>_VERSION_OVERRIDE`。ハイフンは `_` に置換）で注入する。環境変数が未指定のローカル開発・PR 検証ビルドでは版定義の `X.Y.Z` をそのまま表示する。
   - 正式版の注釈付きタグ `<単位名>-v<版>` の注釈本文には、埋め込んだ版表記（`X.Y.Z (build id: <run_id>)`）をそのまま記録する（アーティファクト期限切れ時に同じ版表記で Web 版等を再ビルドするための復元元になる）。
 - **重複公開の禁止**: 配布先への公開で版が既にあれば、黙って飛ばさず失敗させる（`--skip-duplicate` や恒久的な `continue-on-error` を使わない）。
-- **手動更新確認のチャネル分離（標準）**: スタンドアロン配布物や CLI 等に手動の更新確認機能を設ける場合、正式版は GitHub Releases API の最新正式版（`releases/latest`）を、Canary はプレリリースタグ（`releases/tags/<単位名>-canary`）をそれぞれ参照する。正式版（`X.Y.Z`）と Canary（`X.Y.P`）は別アプリ・別採番体系のため、互いのチャネル内で新しい版を比較する。
+- **手動更新確認のチャネル分離（標準）**: スタンドアロン配布物や CLI 等に手動の更新確認機能を設ける場合、正式版は GitHub Releases API の最新正式版（`releases/latest`）を、Canary はリリース一覧 API（`releases?per_page=10` 等）から最新のプレリリース（タグ `<単位名>-canary-v*`）をそれぞれ参照する（Immutable Releases で固定タグを再利用できないため）。正式版（`X.Y.Z`）と Canary（`X.Y.P`）は別アプリ・別採番体系のため、互いのチャネル内で新しい版を比較する。
 
 ## 5. 制約と設計根拠
 

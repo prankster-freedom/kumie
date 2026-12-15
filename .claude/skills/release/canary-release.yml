@@ -1,5 +1,5 @@
 name: Canary Release
-# Canary の配布物を 1 回のビルドでまとめて作り、GitHub Release のプレリリース（タグ <単位名>-canary）に置く（ひな形）。
+# Canary の配布物を 1 回のビルドでまとめて作り、GitHub Release のプレリリース（版付きタグ <単位名>-canary-v<X.Y.P>）に置く（ひな形）。
 # 規則: release スキルの versioning.md（版と識別子）と SKILL.md「リリースの標準構成」（流れ）。
 # - 版は X.Y.P（X.Y は main の正式版、P はビルド日時 JST の YYMMDDttt）。表示は X.Y.P-canary (build id: <run_id>)
 # - canary への push のほか、正式版の公開（Release の完了）の後にも main から作り、Canary の利用者を正式版の内容に追いつかせる
@@ -96,21 +96,25 @@ jobs:
       if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
       env:
         GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ steps.v.outputs.version }}
         LABEL: ${{ steps.v.outputs.label }}
         SHA: ${{ steps.v.outputs.sha }}
         FILE: ${{ steps.v.outputs.file }}
       run: |
-        TAG="${UNIT}-canary"
+        TAG="${UNIT}-canary-v${VERSION}"
         # 導入時に置き換える: 本文を tools/release-body.cjs で作るリポジトリはそれを呼ぶ
         printf '%s\n' \
           "コミット ${SHA} から作った検証用のプレリリース（${LABEL}）です。" \
-          "作るたびに作り直されます。普段の利用には正式版をお使いください。" \
+          "新しい Canary が公開されると古いプレリリースは自動で削除されます。普段の利用には正式版をお使いください。" \
           > "$RUNNER_TEMP/body.md"
-        # 前回の Canary の Release とタグを消してから、今回のコミットで作り直す
-        gh release delete "$TAG" --cleanup-tag --yes || echo "前回の Canary の Release はありません。"
-        git push origin ":refs/tags/$TAG" 2>/dev/null || true
+        # Immutable Releases 環境では同一タグを再利用できないため、版付きタグで新規作成し、古い Canary リリースを削除して一覧を最新 1 件に保つ
         gh release create "$TAG" "$FILE" --target "$SHA" --prerelease --latest=false \
           --title "${UNIT} Canary ${LABEL}" --notes-file "$RUNNER_TEMP/body.md"
+        for old_tag in $(gh release list --limit 30 --json tagName,isPrerelease --jq --arg u "${UNIT}-canary" '.[] | select(.isPrerelease and (.tagName == $u or (.tagName | startswith($u + "-v")))) | .tagName'); do
+          if [ "$old_tag" != "$TAG" ]; then
+            gh release delete "$old_tag" --yes || echo "旧 Canary リリース（${old_tag}）の削除をスキップしました。"
+          fi
+        done
     # 導入時に置き換える（Web 版を持つリポジトリのみ）: Web 版を Actions アーティファクトに置き、deploy.yml が使い回す
     # - uses: actions/upload-artifact@v7
     #   if: steps.gate.outputs.should_run == 'true' && steps.v.outputs.active_canary == 'false'
