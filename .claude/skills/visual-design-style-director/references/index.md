@@ -32,7 +32,6 @@
 | アール・ヌーヴォー   | Art Nouveau       | `graphic-historical.md`       | 有機的曲線、植物モチーフ、優美な装飾枠       |
 | ポップアート         | Pop Art           | `graphic-historical.md`       | 網点、高彩度コントラスト、大衆文化・衝撃     |
 | メンフィスデザイン   | Memphis Design    | `graphic-historical.md`       | 80年代幾何学パターン、遊び心、大胆な配色     |
-| ロシア構成主義       | Russian Constructivism | `graphic-historical.md`  | 斜め構図、力強いタイポグラフィ、赤・黒・白   |
 | サイバーパンク       | Cyberpunk         | `aesthetics-dark-cultural.md` | ネオンと暗闇、ハイテク・ローライフ、SF都市   |
 | シンセウェイヴ       | Synthwave         | `aesthetics-dark-cultural.md` | 80年代レトロSF、グリッド地平線、マゼンタ×シアン |
 | カセット・フューチャリズム | Cassette Futurism | `aesthetics-dark-cultural.md` | 70-80年代アナログ計器・CRT感、重厚SF   |
