@@ -110,7 +110,8 @@ jobs:
         # Immutable Releases 環境では同一タグを再利用できないため、版付きタグで新規作成し、古い Canary リリースを削除して一覧を最新 1 件に保つ
         gh release create "$TAG" "$FILE" --target "$SHA" --prerelease --latest=false \
           --title "${UNIT} Canary ${LABEL}" --notes-file "$RUNNER_TEMP/body.md"
-        for old_tag in $(gh release list --limit 30 --json tagName,isPrerelease --jq --arg u "${UNIT}-canary" '.[] | select(.isPrerelease and (.tagName == $u or (.tagName | startswith($u + "-v")))) | .tagName'); do
+        # gh の --jq は --arg を受け付けないため、出力を jq に渡して単位名を引数で与える
+        for old_tag in $(gh release list --limit 30 --json tagName,isPrerelease | jq -r --arg u "${UNIT}-canary" '.[] | select(.isPrerelease and (.tagName == $u or (.tagName | startswith($u + "-v")))) | .tagName'); do
           if [ "$old_tag" != "$TAG" ]; then
             gh release delete "$old_tag" --yes || echo "旧 Canary リリース（${old_tag}）の削除をスキップしました。"
           fi
