@@ -1,6 +1,7 @@
 name: Canary Auto Merge
-# release/* 以外の main 向け PR（履歴整理済みの canary 昇格 PR や通常 PR。リポジトリ所有者作成・非 Draft）について、
-# CI 通過後に自動で main へ fast-forward し、マージ済みブランチを削除する。
+# 履歴整理済みの canary → main 昇格 PR（リポジトリ所有者作成・非 Draft）のみを対象に、
+# CI 通過後に自動で main へ fast-forward し、マージ済み canary ブランチを削除する。
+# feature/*・fix/* 等から誤って main へ直接 PR が出された場合や release/* PR は自動マージせずスキップする。
 # workflow_run は main にある定義で動くため、PR の中でこのファイルを書き換えても条件は緩められない。
 # PR のコードは実行しないこと（contents: write の権限で動くため）。
 on:
@@ -54,7 +55,7 @@ jobs:
         branch=$(printf '%s' "$pr_json" | jq -r '.head.ref')
         head=$(printf '%s' "$pr_json" | jq -r '.head.sha')
 
-        # 3. 自動マージの対象かを判定する（所有者作成・オープン・非 Draft・main 向け・release/* 以外）。対象外は正常終了する
+        # 3. 自動マージの対象かを判定する（所有者作成・オープン・非 Draft・canary → main のみ）。対象外は正常終了する
         if [ "$author" != "$OWNER" ]; then
           echo "PR #$PR author ($author) is not owner ($OWNER). Skipping auto-merge."
           exit 0
@@ -67,12 +68,10 @@ jobs:
           echo "PR #$PR targets $base, not main. Skipping."
           exit 0
         fi
-        case "$branch" in
-          release/*)
-            echo "PR #$PR ($branch) is a release PR; waiting for /self-approve."
-            exit 0
-            ;;
-        esac
+        if [ "$branch" != "canary" ]; then
+          echo "PR #$PR ($branch -> main) is not a canary promotion PR; skipping auto-merge."
+          exit 0
+        fi
 
         # 4. 必須チェックの結果を確かめる（lint は成功、test は成功またはスキップ）
         lint_res=$(gh api "$api/commits/$head/check-runs?check_name=lint" \
