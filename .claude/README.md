@@ -44,7 +44,8 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
         ├── plantuml/                     # PlantUML 記法の注意点
         ├── release/                      # /release
         ├── structurizr/                  # Structurizr / C4 参照ガイド
-        └── swe1/ swe2/ swe3/ test/       # ソフトウェア開発工程
+        ├── swe1/ swe2/ swe3/ test/       # ソフトウェア開発工程
+        └── visual-design-style-director/ # /visual-design-style-director
 ```
 
 - 各スキルはディレクトリ単位で `SKILL.md` を必須とし、詳細リファレンス・ひな形・素材は同ディレクトリ配下（`references/`, `assets/`, `template.md` 等）に分離してオンデマンド読み込みする（Progressive Disclosure）。
@@ -96,6 +97,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 | structurizr                  | Structurizr（C4 モデル）と DSL 公式一次情報の参照指針・要点          | 1.0.0 |
 | design-craft                 | 伝わるデザインの考え方と 7 つ道具（要件整理・6 ステップ・要素設計）  | 1.0.0 |
 | color-image                  | 伝えたい感情・イメージから配色を導く方法と配色見本                   | 1.0.0 |
+| visual-design-style-director | スタイル選定とデザイン指示書・画像生成プロンプトの作成               | 1.0.0 |
 
 ### frontmatter キー
 

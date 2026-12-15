@@ -134,6 +134,7 @@
 - 開発工程: `swe1 → swe2 → swe3 → test → commit`（デザインを伴う場合は `dtp（設計） → swe1 → swe2 → swe3 → test → dtp（校正） → commit`）。
 - 既存ソフトウェアの変更要求は `cr`、文書整合は `doc`、プロセス改善は `pi` を使用する。
 - 技術文書・図表作成時は用途に応じて `markdown`・`mermaid`・`plantuml`・`control-system-documentation`・`structurizr` を参照する。
+- デザインの判断は用途に応じて `design-craft`（伝わるデザインの考え方）・`color-image`（印象からの配色）・`visual-design-style-director`（スタイル選定、デザイン指示書・画像生成プロンプト）を参照する。
 
 ## 3. AI ツール間の共有
 
