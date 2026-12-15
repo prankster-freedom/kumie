@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Art Deco sample">
-<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7E29C"/><stop offset=".5" stop-color="#C9A227"/><stop offset="1" stop-color="#8C6D1F"/></linearGradient></defs>
-<rect width="320" height="200" fill="#0E0E0E"/>
-<g stroke="url(#g)" stroke-width="2"><path d="M160 160L-17.26539554219744 128.74332801995251" /><path d="M160 160L-9.144671741463497 98.4363742013796" /><path d="M160 160L4.115427318801039 69.99999999999999" /><path d="M160 160L22.11200023858396 44.29823025642291" /><path d="M160 160L44.29823025642294 22.11200023858396" /><path d="M160 160L70.00000000000001 4.115427318801039" /><path d="M160 160L98.43637420137964 -9.144671741463526" /><path d="M160 160L128.74332801995254 -17.26539554219744" /><path d="M160 160L160 -20" /><path d="M160 160L191.25667198004746 -17.26539554219744" /><path d="M160 160L221.56362579862036 -9.144671741463526" /><path d="M160 160L250 4.115427318801039" /><path d="M160 160L275.7017697435771 22.11200023858396" /><path d="M160 160L297.88799976141604 44.29823025642291" /><path d="M160 160L315.88457268119896 69.99999999999999" /><path d="M160 160L329.1446717414635 98.4363742013796" /><path d="M160 160L337.26539554219744 128.74332801995251" /></g>
-<path d="M110 200v-40h20v-20h20v-20h20v20h20v20h20v40z" fill="#0F5C4C" stroke="url(#g)" stroke-width="2"/>
-<rect x="8" y="8" width="304" height="184" fill="none" stroke="url(#g)" stroke-width="2"/><rect x="14" y="14" width="292" height="172" fill="none" stroke="url(#g)" stroke-width=".8"/>
-<path d="M14 40h20v-26M306 40h-20v-26M14 160h20v26M306 160h-20v26" fill="none" stroke="url(#g)" stroke-width="2"/>
-<text x="160" y="58" text-anchor="middle" font-family="Didot, Georgia, serif" font-size="22" letter-spacing="8" fill="#F3E9CF">GRAND</text>
-</svg>
