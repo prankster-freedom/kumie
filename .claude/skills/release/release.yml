@@ -1,6 +1,6 @@
 name: Release
 # main の版に対応するタグ（<単位名>-vX.Y.Z）がまだなければ、正式版の配布物を 1 回のビルドでまとめて作り、
-# 注釈付きタグと GitHub Release を作る（ひな形）。規則: release スキルの versioning.md と SKILL.md「リリースの標準構成」。
+# 注釈付きタグと GitHub Release を作る（ひな形）。規則: release スキルの versioning.md と standard-setup.md。
 # - 版は人が決めた X.Y.Z。表示は X.Y.Z (build id: <run_id>)。タグの注釈に表示の版を書く（作り直すときに build id をそろえるため）
 # - release/vX.Y.Z の PR は self-approve.yml が Actions のトークンで main へ進める。その更新では push のワークフローが
 #   起動しないため、Self Approve の完了を起動のきっかけにする。canary の昇格（Canary Auto Merge）ではリリースしない

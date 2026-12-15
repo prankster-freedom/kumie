@@ -44,10 +44,42 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
         ├── plantuml/                     # PlantUML 記法の注意点
         ├── release/                      # /release
         ├── structurizr/                  # Structurizr / C4 参照ガイド
-        └── swe1/ swe2/ swe3/ test/       # ソフトウェア開発工程
+        ├── swe1/ swe2/ swe3/ test/       # ソフトウェア開発工程
+        └── work-planning/                # 作業計画・引き継ぎ・非同期監視
 ```
 
-- 各スキルはディレクトリ単位で `SKILL.md` を必須とし、詳細リファレンス・ひな形・素材は同ディレクトリ配下（`references/`, `assets/`, `template.md` 等）に分離してオンデマンド読み込みする（Progressive Disclosure）。
+- 各スキルはディレクトリ単位で `SKILL.md` を必須とし、詳細リファレンス・ひな形・素材は同ディレクトリ配下（`references/`, `assets/`, `template.md` 等）に分離してオンデマンド読み込みする（Progressive Disclosure）。`SKILL.md` には毎回必要な手順の骨子と「参照ファイル」の表だけを置き、特定の場面でしか使わない詳細は分ける。
+
+## 粒度と依存の向き
+
+トークン消費と保守性のため、規則は次の粒度で置く（`AGENTS.md` 2 章）。
+
+| 置き場所                  | 読み込み               | 置くもの                                               |
+| :------------------------ | :--------------------- | :----------------------------------------------------- |
+| `AGENTS.md`               | 常時（全ツール・全リポジトリ共通） | 全作業に共通する原則と、詳細の置き場所へのポインタ |
+| `AGENTS.repo.md`          | 常時（リポジトリ固有） | 共通の標準に対する具体値・例外と、詳細文書へのポインタ |
+| スキルの `description`    | 常時                   | 自動呼び出しの判断に必要な用途だけ                     |
+| スキルの `SKILL.md`       | 呼び出し時             | その作業で毎回使う手順の骨子                           |
+| スキルの `references/` 等 | 必要時                 | 特定の場面でだけ使う詳細・例・ひな形                   |
+
+スキルの層と依存の向きは次のとおり。矢印は「参照してよい向き」を示し、逆向きの参照と循環は作らない。工程・手順どうしは片方向に限り参照してよい。
+
+```mermaid
+flowchart LR
+  R["原則<br/>AGENTS.md・AGENTS.repo.md"]
+  P["進め方<br/>modern-dev-style・work-planning・cost-management"]
+  W["工程・手順<br/>swe1〜swe3・test・dtp・cr・doc・commit・release・branch-strategy・pi・knowledge-intake・devenv・devtools-update"]
+  K["知識<br/>markdown・mermaid・plantuml・structurizr・control-system-documentation・design-craft・color-image・devtools"]
+  W --> P
+  W --> K
+  P --> R
+  W --> R
+  K --> R
+```
+
+- 進め方の中は `modern-dev-style` → `work-planning` → `cost-management`、知識の中は `design-craft` → `color-image`、`mermaid` → `control-system-documentation` の片方向とする。
+- 工程・手順どうしでは、`cr` が各工程を呼び出し、`release` が `branch-strategy`・`commit` を使う。工程から変更要求の起票へ戻るときは `AGENTS.md` 2 章を経由し、`cr` を直接参照しない。
+- 下の層（進め方・知識）が工程の名前に触れる必要がある場合は「呼び出し元の作業」「手順の範囲外」などと書き、スキル名で参照しない。
 - `settings.local.json` は個人環境設定のため git 管理外（`.claude/.gitignore`）。
 
 ## 承認工程の書き方
@@ -67,7 +99,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 | cr               | 可   | 変更要求（CR）の分析、GitHub Issue 起票・分類、影響工程からの対応と追跡        | 1.1.0 |
 | devenv           | 不可 | ローカル開発サーバー（npm）の起動・再起動・停止（承認工程なし）                | 2.0.0 |
 | devtools-update  | 不可 | リポジトリのツール一覧に挙げた開発ツールの確認・導入・更新の実行               | 1.0.0 |
-| doc              | 可   | ドキュメントの整合確認・修正、格納先・表整形・ID 体系の定義                    | 2.0.0 |
+| doc              | 可   | ドキュメントの整合確認・修正、格納先・ID 体系の定義                            | 2.0.0 |
 | knowledge-intake | 可   | 分割共有される書籍・ノウハウの受け取り・保管・テキスト/SVG 化とスキル反映      | 1.0.0 |
 | pi               | 不可 | プロセス改善（振り返り・改定案提示・反映）                                     | 2.0.0 |
 | release          | 不可 | 版番号決定・更新、リリースノート記載、リリース PR と公開確認                   | 2.0.0 |
@@ -84,28 +116,29 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 
 ### 知識系（タスクに応じて自動参照）
 
-| スキル                       | 説明                                                                 | 版    |
-| :--------------------------- | :------------------------------------------------------------------- | :---- |
-| cost-management              | ツール・契約形態に応じたトークン費用・プロンプトキャッシュ最適化     | 1.0.0 |
-| modern-dev-style             | アジャイル・MVP 開発スタイル（承認・工程順序・Issue/PR）             | 1.0.0 |
-| devtools                     | 開発ツールの一覧管理、承認の範囲、ツール別の確認・導入・更新手順     | 1.0.0 |
-| markdown                     | GFM 執筆時の典型的な注意点（見出し・コードブロック・表・エスケープ） | 1.0.0 |
-| mermaid                      | Mermaid 図表作成時の構文エラー回避と視認性の注意点                   | 1.0.0 |
-| plantuml                     | PlantUML 作成時の構文エラー回避と設計記法の注意点                    | 1.0.0 |
-| control-system-documentation | 制御系ブロック線図の慣例的なお作法（SVG 既定・Mermaid 簡易図近似）   | 1.0.0 |
-| structurizr                  | Structurizr（C4 モデル）と DSL 公式一次情報の参照指針・要点          | 1.0.0 |
-| design-craft                 | 伝わるデザインの考え方と 7 つ道具（要件整理・6 ステップ・要素設計）  | 1.0.0 |
-| color-image                  | 伝えたい感情・イメージから配色を導く方法と配色見本                   | 1.0.0 |
+| スキル                       | 説明                                                                       | 版    |
+| :--------------------------- | :------------------------------------------------------------------------- | :---- |
+| cost-management              | ツール・契約形態に応じたトークン費用・プロンプトキャッシュ最適化           | 1.0.0 |
+| modern-dev-style             | アジャイル・MVP 開発スタイル（承認・工程順序・Issue/PR）                   | 1.0.0 |
+| work-planning                | 作業計画の 4 点セット、停止ライン、永続化、引き継ぎ、非同期監視            | 1.0.0 |
+| devtools                     | 開発ツールの一覧管理、承認の範囲、ツール別の確認・導入・更新手順           | 1.0.0 |
+| markdown                     | GFM 執筆時の典型的な注意点（見出し・コードブロック・表と整形・エスケープ） | 1.0.0 |
+| mermaid                      | Mermaid 図表作成時の構文エラー回避と視認性の注意点                         | 1.0.0 |
+| plantuml                     | PlantUML 作成時の構文エラー回避と設計記法の注意点                          | 1.0.0 |
+| control-system-documentation | 制御系ブロック線図の慣例的なお作法（SVG 既定・Mermaid 簡易図近似）         | 1.0.0 |
+| structurizr                  | Structurizr（C4 モデル）と DSL 公式一次情報の参照指針・要点                | 1.0.0 |
+| design-craft                 | 伝わるデザインの考え方と 7 つ道具（要件整理・6 ステップ・要素設計）        | 1.0.0 |
+| color-image                  | 伝えたい感情・イメージから配色を導く方法と配色見本                         | 1.0.0 |
 
 ### frontmatter キー
 
-| キー                       | 用途                                                               |
-| :------------------------- | :----------------------------------------------------------------- |
-| `name`                     | スキル名（ディレクトリ名と一致）                                   |
-| `description`              | 自動呼び出しの判断材料（常時読込のため 100〜150 字程度で簡潔に）   |
-| `argument-hint`            | `/name` 入力時の引数ヒント（本文では `$ARGUMENTS` で参照）         |
-| `allowed-tools`            | 承認なしで使えるツール（Claude Code 用）                           |
-| `disable-model-invocation` | `true` で自動呼び出しを禁止し明示呼び出しのみにする                |
+| キー                       | 用途                                                                |
+| :------------------------- | :------------------------------------------------------------------ |
+| `name`                     | スキル名（ディレクトリ名と一致）                                    |
+| `description`              | 自動呼び出しの判断材料（常時読込のため 100〜150 字程度で簡潔に）    |
+| `argument-hint`            | `/name` 入力時の引数ヒント（本文では `$ARGUMENTS` で参照）          |
+| `allowed-tools`            | 承認なしで使えるツール（Claude Code 用）                            |
+| `disable-model-invocation` | `true` で自動呼び出しを禁止し明示呼び出しのみにする                 |
 | `metadata.version`         | スキルの版番号（SemVer 2.0.0。詳細は `AGENTS.md` 1.10 / `release`） |
 
 ## リリースノート
@@ -113,6 +146,13 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 各スキルの 2.0.0 は SemVer・Conventional Commits を導入し複数リポジトリ共有を始めた版である（それ以前は `git log` 参照）。
 
 ### 全スキル共通
+
+#### 未リリース
+
+- doc: `AGENTS.md` を原則とポインタに絞り、計画・引き継ぎ・監視の手順を `work-planning` スキルへ、トークン費用の共通事項を `cost-management` スキルへ移す
+- doc: スキルを進め方・工程・知識の 3 層に分け、参照の循環（`release`↔`branch-strategy`、`design-craft`↔`color-image`、`devtools`↔`devtools-update`、`test`・`dtp`↔`cr` など）と下の層から上の層への参照を解消する
+- doc: 大きなスキル（`release`・`branch-strategy`・`doc`・`commit`・`swe2`）の場面限定の詳細を `references/` 等へ分け、表の書き方を `doc` から `markdown` へ移す
+- doc: `release` スキルの Canary を版付きタグ `<単位名>-canary-v<版>` の方式（Immutable Releases 対応）に統一し、ひな形の `gh --jq` への `--arg` 指定の誤りを直す
 
 #### 2.0.0（2026-10-28）
 

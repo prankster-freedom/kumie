@@ -28,7 +28,7 @@ CR の進め方に固有の改善（分類・票の項目・手順の見直し�
 2. **CR 票（任意・リポジトリの方針による）**: `<プロジェクト>/doc/6.change_request/<サービス>/CR-<SVC>-<nnn>_<件名>.md`。リポジトリ側でファイルベースの CR 管理を併用する場合に作成する。ひな形は [template.md](template.md) の「CR 票」。
 3. **CR 一覧（任意・リポジトリの方針による）**: `<プロジェクト>/doc/6.change_request/README.md`。ID・件名・分類・状態・優先度・Issue 番号・対応する PR を載せる。ひな形は [template.md](template.md) の「CR 一覧」。
 
-格納先と ID 体系は doc スキルの「ソフトウェアプロジェクトのドキュメント」「ID 体系」に従う。リポジトリ固有の格納先は `AGENTS.repo.md` を優先する。
+格納先と ID 体系は `doc` スキルの [格納先](../doc/references/storage.md)・[ID 体系](../doc/references/id-scheme.md) に従う。リポジトリ固有の格納先は `AGENTS.repo.md` を優先する。
 
 ## 分類と GitHub Issue の Type・ラベル
 

@@ -1,6 +1,6 @@
 # VS Code 拡張の包装・ストア公開の標準
 
-VS Code 拡張を配布し、VS Code Marketplace・Open VSX へ公開するリポジトリの標準を定める（`AGENTS.repo.md` で個別指定がない場合の既定）。版の規則は [versioning.md](versioning.md)、全体の流れは [SKILL.md](SKILL.md)「リリースの標準構成」に従う。
+VS Code 拡張を配布し、VS Code Marketplace・Open VSX へ公開するリポジトリの標準を定める（`AGENTS.repo.md` で個別指定がない場合の既定）。版の規則は [versioning.md](versioning.md)、全体の流れは [standard-setup.md](standard-setup.md) に従う。
 
 ## 1. 正式版と Canary の包装
 

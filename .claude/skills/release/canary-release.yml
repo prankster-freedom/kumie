@@ -1,12 +1,12 @@
 name: Canary Release
 # Canary の配布物を 1 回のビルドでまとめて作り、GitHub Release のプレリリース（版付きタグ <単位名>-canary-v<X.Y.P>）に置く（ひな形）。
-# 規則: release スキルの versioning.md（版と識別子）と SKILL.md「リリースの標準構成」（流れ）。
+# 規則: release スキルの versioning.md（版と識別子）と standard-setup.md（流れ）。
 # - 版は X.Y.P（X.Y は main の正式版、P はビルド日時 JST の YYMMDDttt）。表示は X.Y.P-canary (build id: <run_id>)
 # - canary への push のほか、正式版の公開（Release の完了）の後にも main から作り、Canary の利用者を正式版の内容に追いつかせる
-# - Canary の Release は 1 つだけを使い回し、作るたびに作り直す。プレリリースとし「Latest」にはしない
+# - Canary の Release は版付きタグで毎回新しく作り、古い Canary のプレリリースを消して最新 1 件だけを残す。プレリリースとし「Latest」にはしない
 # - Web 版を持つリポジトリは、Web 版も同じビルドで作って Actions アーティファクトに置き、deploy.yml が使い回す
 # 導入時は「導入時に置き換える」の箇所（単位名・対象・ランナー・ツールの準備・ビルド）をリポジトリに合わせる。
-# Immutable releases を適用する前に、固定タグを作り直すこの方式を見直す（release スキル）。
+# Immutable releases では消したリリースのタグ名を再利用できないため、固定タグを作り直す方式は採らない（release スキル standard-setup.md）。
 on:
   push:
     branches: [ canary ]

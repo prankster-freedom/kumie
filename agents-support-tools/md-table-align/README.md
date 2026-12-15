@@ -1,6 +1,6 @@
 # md-table-align
 
-Markdown ファイル内の表を、プレーンテキストを等幅フォントで表示したときに読みやすいように整形する。規則は doc スキルの「表の書き方」に従う。
+Markdown ファイル内の表を、プレーンテキストを等幅フォントで表示したときに読みやすいように整形する。規則は markdown スキルの「3. 表（Table）」に従う。
 
 - 全角文字を半角 2 文字分として列の位置（`|` の位置）を揃える
 - 1 行が半角 120 文字を超える場合は、長いセルを例外として残りのセル同士で揃える
@@ -23,4 +23,4 @@ node agents-support-tools/md-table-align/align-tables.cjs AGENTS.md .claude/READ
 
 ## 呼び出し元
 
-- doc スキル（「表の書き方」）
+- markdown スキル（「3. 表（Table）」）

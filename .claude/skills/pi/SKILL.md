@@ -23,5 +23,6 @@ metadata:
 ## 改定時の注意
 
 - `AGENTS.md` には全作業に共通する原則だけを書く。特定のスキルにだけ関係するルールはそのスキルに書き、`AGENTS.md` の肥大化を防ぐ。`CLAUDE.md` には原則を書かない。
+- 規則の置き場所の粒度（常時読み込み・`SKILL.md`・`references/`）とスキルの層・依存の向きは `.claude/README.md`「粒度と依存の向き」に従い、改定で参照の循環や下の層から上の層への参照を作らない。
 - `AGENTS.md` は全 AI エージェント（Claude Code・Cursor・GitHub Copilot・Antigravity 等）共通の唯一の定義元であり、他ファイルに複製しない（`AGENTS.md` 3 章）。また、Antigravity の単一ルール上限（24,000 bytes）に余裕を持たせるため **20 KB 以下**に保つ。
 - 承認が必要な工程には【承認】を付ける（書き方は `.claude/README.md` の「承認工程の書き方」）。

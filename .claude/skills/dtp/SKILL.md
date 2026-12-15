@@ -22,7 +22,7 @@ metadata:
 
 ## Work Product と素材のライフサイクル
 
-格納先（`doc/DTP/`, `assets/`, `work/dtp_review/`）および ID 体系（`DTP-<FEAT>-<nnn>`, `RGH-<nnn>`, `AST-<nnn>`）は `doc` スキルに従う（リポジトリ固有の置き場所は `AGENTS.repo.md` 優先）。製品同梱素材（`assets/`）と非公開ストック・仕様（`doc/DTP/`）を分離し、`doc/` と `work/` を除外するだけで未採用素材が本番混入しない構成とする。
+格納先（`doc/DTP/`, `assets/`, `work/dtp_review/`）および ID 体系（`DTP-<FEAT>-<nnn>`, `RGH-<nnn>`, `AST-<nnn>`）は `doc` スキルの [格納先](../doc/references/storage.md)・[ID 体系](../doc/references/id-scheme.md) に従う（リポジトリ固有の置き場所は `AGENTS.repo.md` 優先）。製品同梱素材（`assets/`）と非公開ストック・仕様（`doc/DTP/`）を分離し、`doc/` と `work/` を除外するだけで未採用素材が本番混入しない構成とする。
 
 1. **検討・収集時**: 候補素材は `doc/DTP/assets/stock/`（元データは `sources/`）に置き、`doc/DTP/assets/README.md` に `AST-<nnn>` で登録。
 2. **採用決定時（昇格）**: 採用素材（状態: `使用中`）のみ最適化したファイルを `<プロジェクト>/assets/` に配置。製品コードは `<プロジェクト>/assets/` のみ参照する。
@@ -47,4 +47,4 @@ metadata:
 3. **赤字指示書の記録**: `work/dtp_review/yyyy-mm-dd-<feature名>.md`（git 管理外）に各 `DTP` ID・観点ごとの判定（`校了（OK）` / `赤字（要修正）` / `所見（将来改善）`）と修正指示を記録。再校正は同ファイルに「再校」節を追記。
 4. **【承認】レビューと校了判定**:
    - **赤字あり**: 修正方針の承認を得て `swe3` 等へ差し戻し、修正・`test` 再実施後に再校。
-   - **赤字解消**: ユーザーの明示的承認をもって「校了」とし完了。軽微な所見は合意のうえ `roughs/stock/`・`cr` スキル・単位の `README.md` へ記録。
+   - **赤字解消**: ユーザーの明示的承認をもって「校了」とし完了。軽微な所見は合意のうえ `roughs/stock/`・変更要求（`AGENTS.md` 2 章）・単位の `README.md` へ記録。

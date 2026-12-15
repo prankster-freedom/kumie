@@ -24,7 +24,7 @@ GitHub の PR のマージ操作は、マージコミット、Squash、Rebase �
 
 - 導入するときは、[canary-auto-merge.yml](canary-auto-merge.yml) を `.github/workflows/` に置き、CI のワークフロー名と必須チェックのジョブ名（`lint`・`test`）を合わせる。`workflow_run` は既定のブランチにある定義で動く
 - 所有者の `canary` → `main` 昇格 PR（非 Draft）のみ、CI の成功後に承認なしで `main` へ fast-forward される。`feature/*`・`fix/*` 等から誤って `main` 向け PR を出しても自動マージされない（フェイルセーフ）。導入するかは `AGENTS.repo.md` の承認の定めに合わせる
-- `canary` への push で Canary を配布する場合は、`release` スキルの [canary-release.yml](../release/canary-release.yml) を併せて使う
+- `canary` への push で Canary を配布するワークフロー（配布物の作り方）は本スキルの範囲外とし、リリースの標準構成側で定める
 
 ### 他の開発者を追加するとき
 

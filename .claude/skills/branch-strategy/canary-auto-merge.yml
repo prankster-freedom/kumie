@@ -2,7 +2,7 @@ name: Canary Auto Merge
 # 履歴整理済みの canary → main 昇格 PR（リポジトリ所有者作成・非 Draft）のみを対象に、
 # CI 通過後に自動で main へ fast-forward し、マージ済みの canary ブランチを削除する。
 # feature/*・fix/* 等から誤って main へ直接 PR が出された場合や release/* PR は自動マージせずスキップする。
-# 導入時は、workflows の名前を CI のワークフロー名に合わせる。必須チェックのジョブ名は lint と test（release スキル）。
+# 導入時は、workflows の名前を CI のワークフロー名に合わせる。必須チェックのジョブ名は lint と test（変えない）。
 # workflow_run は main にある定義で動くため、PR の中でこのファイルを書き換えても条件は緩められない。
 # PR のコードは実行しないこと（contents: write の権限で動くため）。
 on:
