@@ -33,7 +33,7 @@
 
 ## 4. 版番号とリリース（`release` スキルの具体値）
 
-版の規則・ワークフロー構成・VS Code 拡張公開は `release` スキル（`SKILL.md`・`versioning.md`・`vscode-publishing.md`）の標準に従う。本リポジトリの具体値は次のとおりで、手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)、版の埋め込み方と配布の設計は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 4 章を参照する。
+版の規則・ワークフロー構成・VS Code 拡張公開は `release` スキル（`SKILL.md`・`standard-setup.md`・`versioning.md`・`vscode-publishing.md`）の標準に従う。本リポジトリの具体値は次のとおりで、手順は [doc/9.運用資料_リリース手順.md](doc/9.運用資料_リリース手順.md)、版の埋め込み方と配布の設計は [doc/2.ARCHITECTURE.md](doc/2.ARCHITECTURE.md) 4 章を参照する。
 
 - 単位名は `kumie`、版注入環境変数は `KUMIE_VERSION_OVERRIDE`、Publisher ID / Namespace は `miyabitones`（拡張 ID: 正式版 `miyabitones.kumie` / Canary `miyabitones.kumie-canary`）。
 - 版管理ファイルは `package.json` の `version`（`package-lock.json` も追従）とし、`README.md`・`README.en.md` の Version 表記と直近 2 版のリリースノート、`release-notes.md`・`release-notes.en.md` の全版リリースノートを合わせる。
