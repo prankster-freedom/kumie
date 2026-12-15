@@ -2,6 +2,8 @@
 
 特定の世界観・雰囲気（Aesthetics）、ダークトーン、文化背景に基づくスタイルの定義集です。
 
+見本画像: [samples/aesthetics-dark-cultural.md](samples/aesthetics-dark-cultural.md)（人が雰囲気を確かめる用。エージェントは通常開かない）
+
 ## サイバーパンク (Cyberpunk)
 - **概要**: 高度なテクノロジーと退廃的な都市環境が交錯する近未来SF世界観。
 - **視覚特徴**: 雨に濡れたアスファルトの反射、ネオンサイン、ホログラムUI、高密度な都市レイヤー。

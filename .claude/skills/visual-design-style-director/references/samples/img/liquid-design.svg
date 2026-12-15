@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Liquid Design sample">
+<defs>
+<linearGradient id="i" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7CF7E4"/><stop offset=".35" stop-color="#8E7CFF"/><stop offset=".7" stop-color="#FF7CD6"/><stop offset="1" stop-color="#FFE29A"/></linearGradient>
+<linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#9AA3B5"/><stop offset=".55" stop-color="#3A4256"/><stop offset="1" stop-color="#C9D1E0"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+</defs>
+<rect width="320" height="200" fill="#12131C"/>
+<path d="M-10 120C40 60 90 150 150 100S250 20 330 70V210H-10Z" fill="url(#i)"/>
+<path d="M-10 150C60 110 120 190 190 140S280 110 330 130V210H-10Z" fill="url(#c)" opacity=".9"/>
+<path d="M20 108C60 80 90 120 140 100" fill="none" stroke="url(#h)" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="236" cy="54" rx="34" ry="26" fill="url(#i)" transform="rotate(-20 236 54)"/>
+<ellipse cx="228" cy="44" rx="14" ry="6" fill="#fff" opacity=".6" transform="rotate(-20 228 44)"/>
+</svg>

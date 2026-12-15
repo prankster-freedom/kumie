@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Glitch Art sample">
+<defs><pattern id="sl" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#fff" opacity=".07"/></pattern>
+<clipPath id="a"><rect y="0" width="320" height="100"/></clipPath><clipPath id="b2"><rect y="100" width="320" height="9"/></clipPath><clipPath id="c"><rect y="109" width="320" height="100"/></clipPath></defs>
+<rect width="320" height="200" fill="#0A0A0F"/>
+<g font-family="monospace" font-size="54" font-weight="700" text-anchor="middle">
+<g clip-path="url(#a)"><text x="155" y="122" fill="#00F0FF" opacity=".85">GLITCH</text><text x="165" y="122" fill="#FF00C8" opacity=".85">GLITCH</text><text x="160" y="122" fill="#fff">GLITCH</text></g>
+<g clip-path="url(#b2)"><text x="182" y="122" fill="#C6FF00">GLITCH</text></g>
+<g clip-path="url(#c)"><text x="148" y="122" fill="#00F0FF" opacity=".85">GLITCH</text><text x="158" y="122" fill="#FF00C8" opacity=".85">GLITCH</text><text x="153" y="122" fill="#fff">GLITCH</text></g>
+</g>
+<rect x="30" y="40" width="90" height="4" fill="#FF00C8"/><rect x="210" y="150" width="70" height="3" fill="#00F0FF"/><rect x="250" y="56" width="40" height="6" fill="#C6FF00"/>
+<g fill="#fff" opacity=".6"><rect x="60" y="150" width="6" height="6"/><rect x="72" y="150" width="6" height="6"/><rect x="66" y="156" width="6" height="6"/><rect x="230" y="30" width="6" height="6"/></g>
+<rect width="320" height="200" fill="url(#sl)"/>
+</svg>

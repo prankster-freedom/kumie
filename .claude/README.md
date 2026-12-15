@@ -155,6 +155,7 @@ flowchart LR
 
 #### 未リリース
 
+- doc: `visual-design-style-director` の各カテゴリファイルから、スタイルごとの見本画像（オリジナルの SVG）を載せた見本集 `references/samples/` へリンクする（人向け。エージェントは通常開かない）
 - doc: スタイル選定とデザイン指示書・画像生成プロンプトを作る知識スキル `visual-design-style-director` を追加し、`AGENTS.md` 2 章と `dtp` から参照する
 - doc: ルール・スキルの改定を指示されたら、続けて全体の構造を最適化し同期・コミットまで行う `skill-refactor` スキルと、構成の検査スクリプト `agents-support-tools/skill-lint/` を追加し、各スキルに `metadata.layer` を付ける
 - doc: `AGENTS.md` を原則とポインタに絞り、計画・引き継ぎ・監視の手順を `work-planning` スキルへ、トークン費用の共通事項を `cost-management` スキルへ移す

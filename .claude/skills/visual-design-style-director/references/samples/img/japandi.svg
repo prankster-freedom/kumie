@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Japandi sample">
+<defs><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.08 0"/></filter><linearGradient id="wall" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#EFE7DA"/><stop offset="1" stop-color="#E4D9C6"/></linearGradient></defs>
+<rect width="320" height="200" fill="url(#wall)"/>
+<rect x="200" y="0" width="80" height="140" fill="#F7F2EA"/><path d="M200 0v140M240 0v140M200 46h80M200 92h80" stroke="#C9B9A0" stroke-width="2"/>
+<rect y="150" width="320" height="50" fill="#D7C6A8"/>
+<rect x="40" y="128" width="150" height="10" rx="2" fill="#C49A6C"/><rect x="50" y="138" width="8" height="24" fill="#A87D52"/><rect x="172" y="138" width="8" height="24" fill="#A87D52"/>
+<path d="M44 131h140M44 134h120" stroke="#A87D52" stroke-width=".8" opacity=".6"/>
+<path d="M80 128c-6-6-6-24 6-30h14c12 6 12 24 6 30z" fill="#3F3F3D"/>
+<path d="M93 98c0-20-8-40-20-56M93 98c4-20 18-34 28-40" stroke="#6E7F5E" stroke-width="2" fill="none"/>
+<ellipse cx="74" cy="44" rx="8" ry="4" fill="#8A9A78" transform="rotate(-40 74 44)"/><ellipse cx="120" cy="58" rx="8" ry="4" fill="#8A9A78" transform="rotate(-20 120 58)"/>
+<ellipse cx="150" cy="124" rx="18" ry="4" fill="#E9E1D3"/><rect x="134" y="112" width="32" height="12" rx="4" fill="#F2EDE4"/>
+<rect width="320" height="200" filter="url(#n)"/>
+</svg>

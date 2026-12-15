@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Cassette Futurism sample">
+<defs>
+<pattern id="scan" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="3" height="1" fill="#000" opacity=".35"/></pattern>
+<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<radialGradient id="crt" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#2A1E0A"/><stop offset="1" stop-color="#0D0904"/></radialGradient>
+</defs>
+<rect width="320" height="200" fill="#3A3A38"/>
+<rect x="12" y="12" width="296" height="176" rx="6" fill="#D8CDB4" stroke="#A89E86" stroke-width="2"/>
+<rect x="24" y="24" width="180" height="120" rx="18" fill="#8E8670"/>
+<rect x="32" y="32" width="164" height="104" rx="14" fill="url(#crt)"/>
+<g font-family="monospace" font-size="10" fill="#FFB000" filter="url(#glow)"><text x="44" y="54">&gt; SYS CHECK ..... OK</text><text x="44" y="70">&gt; NAV  047.22  NE</text><text x="44" y="86">&gt; O2   98.1%</text><text x="44" y="102">&gt; LINK ESTABLISHED</text><text x="44" y="118">&gt; _</text></g>
+<rect x="32" y="32" width="164" height="104" rx="14" fill="url(#scan)"/>
+<g fill="#3A3A38"><rect x="220" y="30" width="18" height="30" rx="2"/><rect x="244" y="30" width="18" height="30" rx="2"/><rect x="268" y="30" width="18" height="30" rx="2"/></g>
+<g fill="#D35400"><rect x="222" y="32" width="14" height="10"/></g><g fill="#E6E0D0"><rect x="246" y="46" width="14" height="12"/><rect x="270" y="46" width="14" height="12"/></g>
+<circle cx="236" cy="96" r="16" fill="#5A5A56" stroke="#2A2A28" stroke-width="2"/><path d="M236 96l8-10" stroke="#E6E0D0" stroke-width="3"/>
+<circle cx="278" cy="96" r="5" fill="#FF3B1F"/><circle cx="278" cy="116" r="5" fill="#3B3B38"/>
+<rect x="24" y="156" width="272" height="20" rx="3" fill="#BDB298"/><g fill="#8E8670"><rect x="32" y="160" width="18" height="12"/><rect x="54" y="160" width="18" height="12"/><rect x="76" y="160" width="18" height="12"/><rect x="98" y="160" width="18" height="12"/><rect x="120" y="160" width="60" height="12"/></g>
+</svg>

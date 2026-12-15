@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Claymorphism sample">
+<defs>
+<radialGradient id="p" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFD6EC"/><stop offset=".7" stop-color="#F7A1CF"/><stop offset="1" stop-color="#E98BBE"/></radialGradient>
+<radialGradient id="m" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#D2FFF0"/><stop offset=".7" stop-color="#8EE6C9"/><stop offset="1" stop-color="#6ACFAE"/></radialGradient>
+<radialGradient id="y" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFF6CC"/><stop offset=".7" stop-color="#FFD966"/><stop offset="1" stop-color="#F2C23D"/></radialGradient>
+<radialGradient id="v" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#E9E0FF"/><stop offset=".7" stop-color="#B9A3FF"/><stop offset="1" stop-color="#9D82F2"/></radialGradient>
+<filter id="s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#8A5CC2" flood-opacity=".3"/></filter>
+</defs>
+<rect width="320" height="200" fill="#F3EEFF"/>
+<rect x="28" y="34" width="150" height="132" rx="36" fill="url(#v)" filter="url(#s)"/>
+<rect x="46" y="54" width="70" height="14" rx="7" fill="#fff" fill-opacity=".85"/><rect x="46" y="76" width="110" height="10" rx="5" fill="#fff" fill-opacity=".55"/>
+<rect x="46" y="118" width="80" height="30" rx="15" fill="url(#p)" filter="url(#s)"/>
+<circle cx="236" cy="66" r="34" fill="url(#y)" filter="url(#s)"/>
+<rect x="198" y="118" width="96" height="50" rx="25" fill="url(#m)" filter="url(#s)"/>
+<circle cx="225" cy="143" r="12" fill="#fff" fill-opacity=".8"/>
+</svg>

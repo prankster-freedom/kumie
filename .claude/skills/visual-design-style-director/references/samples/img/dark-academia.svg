@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Dark Academia sample">
+<defs><radialGradient id="glow" cx=".78" cy=".55" r=".5"><stop offset="0" stop-color="#E0B45C" stop-opacity=".55"/><stop offset="1" stop-color="#E0B45C" stop-opacity="0"/></radialGradient></defs>
+<rect width="320" height="200" fill="#2A1C14"/>
+<rect x="14" y="14" width="200" height="172" fill="#1E140E" stroke="#4A3324" stroke-width="4"/>
+<rect x="14" y="96" width="200" height="6" fill="#4A3324"/>
+<g><rect x="22" y="34" width="14" height="62" fill="#6B1F2A"/><rect x="38" y="40" width="12" height="56" fill="#2F4A35"/><rect x="52" y="30" width="16" height="66" fill="#5A3A22"/><rect x="70" y="44" width="10" height="52" fill="#7A2633"/><rect x="82" y="36" width="14" height="60" fill="#243B2C"/><rect x="100" y="50" width="40" height="10" fill="#6B4A2E" transform="rotate(-12 120 55)"/><rect x="146" y="38" width="12" height="58" fill="#4E3520"/><rect x="160" y="34" width="16" height="62" fill="#6B1F2A"/><rect x="178" y="42" width="12" height="54" fill="#2F4A35"/><rect x="192" y="36" width="14" height="60" fill="#5A3A22"/>
+<rect x="22" y="118" width="16" height="68" fill="#2F4A35"/><rect x="40" y="112" width="12" height="74" fill="#6B1F2A"/><rect x="54" y="122" width="14" height="64" fill="#5A3A22"/><rect x="70" y="116" width="16" height="70" fill="#243B2C"/><rect x="88" y="120" width="12" height="66" fill="#7A2633"/><rect x="102" y="114" width="14" height="72" fill="#4E3520"/><rect x="118" y="124" width="12" height="62" fill="#2F4A35"/></g>
+<g fill="#B8913E"><rect x="22" y="44" width="14" height="2"/><rect x="52" y="40" width="16" height="2"/><rect x="82" y="46" width="14" height="2"/><rect x="160" y="44" width="16" height="2"/><rect x="40" y="124" width="12" height="2"/><rect x="70" y="128" width="16" height="2"/><rect x="102" y="126" width="14" height="2"/></g>
+<rect width="320" height="200" fill="url(#glow)"/>
+<rect x="236" y="150" width="70" height="36" fill="#3A2618"/><rect x="242" y="140" width="56" height="10" fill="#E9DDC0"/><path d="M270 140v10" stroke="#B8A57E"/>
+<rect x="250" y="96" width="10" height="44" fill="#EFE4C8"/><path d="M255 96c-5-8 0-16 0-20 0 4 6 12 0 20z" fill="#FFB547"/>
+<text x="230" y="40" font-family="Georgia, serif" font-style="italic" font-size="15" fill="#C9A45C">Lux et</text><text x="246" y="60" font-family="Georgia, serif" font-style="italic" font-size="15" fill="#C9A45C">Veritas</text>
+</svg>

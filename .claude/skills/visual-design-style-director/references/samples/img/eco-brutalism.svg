@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Eco Brutalism sample">
+<defs><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.35 0"/></filter>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3F0E6"/><stop offset="1" stop-color="#E2DBC8"/></linearGradient></defs>
+<rect width="320" height="200" fill="url(#sky)"/>
+<rect x="40" y="40" width="110" height="160" fill="#9A9893"/><rect x="150" y="80" width="140" height="120" fill="#86847F"/><rect x="40" y="40" width="250" height="16" fill="#A8A6A0"/>
+<g fill="#6E6C68"><rect x="60" y="76" width="30" height="34"/><rect x="104" y="76" width="30" height="34"/><rect x="170" y="100" width="40" height="30"/><rect x="226" y="100" width="40" height="30"/></g>
+<rect width="320" height="200" filter="url(#n)"/>
+<g fill="#4F7942"><path d="M40 56c-10 20-30 30-36 60 20-8 30-30 36-60z"/><path d="M150 56c10 18 4 40 14 56-14-8-18-34-14-56z"/><path d="M290 56c14 24 30 30 30 60-18-10-28-30-30-60z"/></g>
+<g fill="#6B8F4E"><ellipse cx="70" cy="40" rx="40" ry="14"/><ellipse cx="140" cy="36" rx="34" ry="12"/><ellipse cx="230" cy="38" rx="46" ry="14"/><ellipse cx="200" cy="80" rx="30" ry="9"/></g>
+<g stroke="#4F7942" stroke-width="2" fill="none"><path d="M80 110c-4 20 6 40 0 60"/><path d="M196 130c6 16-4 30 2 50"/></g>
+<rect y="186" width="320" height="14" fill="#C9B994"/>
+</svg>
