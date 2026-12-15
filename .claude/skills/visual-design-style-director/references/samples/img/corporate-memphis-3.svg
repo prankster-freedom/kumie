@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400"><rect width="640" height="400" fill="#ffffff"/>
+<text x="40" y="120" font-family="Inter,Arial" font-weight="800" font-size="40" fill="#1f2a5a">Work better,</text>
+<text x="40" y="166" font-family="Inter,Arial" font-weight="800" font-size="40" fill="#1f2a5a">together.</text>
+<text x="40" y="204" font-family="Inter,Arial" font-size="13" fill="#555">Plans, chats and files in one friendly place.</text>
+<rect x="40" y="232" width="140" height="42" rx="21" fill="#3d5afe"/><text x="110" y="258" text-anchor="middle" font-family="Inter,Arial" font-weight="700" font-size="13" fill="#fff">Get started</text>
+<text x="200" y="258" font-family="Inter,Arial" font-weight="600" font-size="13" fill="#3d5afe">See how it works →</text>
+<path d="M360 320 C330 260 360 150 450 130 C540 110 620 170 610 260 C600 340 420 380 360 320Z" fill="#ffe9e2"/>
+<circle cx="590" cy="110" r="18" fill="#3ec7a1"/><rect x="380" y="70" width="28" height="28" rx="4" fill="#ffc93c" transform="rotate(-15 394 84)"/>
+<path d="M470 230 C460 280 440 320 420 360" fill="none" stroke="#ff9ec7" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M486 230 C506 280 530 320 556 350" fill="none" stroke="#ff9ec7" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M404 356 h44 v12 h-52z" fill="#1f2a5a"/><path d="M548 344 h44 v12 h-52z" fill="#1f2a5a"/>
+<path d="M446 150 C476 136 516 146 512 190 C508 226 496 240 470 238 C444 236 432 214 436 186Z" fill="#7b61ff"/>
+<rect x="520" y="70" width="16" height="190" rx="3" fill="#ffc93c" transform="rotate(24 528 165)"/><path d="M482.1 248.5 L496.7 255.1 L479.2 274.6Z" fill="#ffd9a0"/><path d="M482.6 266 L486 268 L479.2 274.6Z" fill="#1f2a5a"/>
+<path d="M506 170 C530 160 540 140 548 120" fill="none" stroke="#ff9ec7" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path d="M444 176 C420 200 410 220 412 240" fill="none" stroke="#ff9ec7" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="478" cy="122" r="19" fill="#ff9ec7"/><path d="M459 120 A19 19 0 0 1 497 120 C485.6 112.5 474.2 118.2 459 120Z" fill="#1f2a5a"/>
+<path d="M380 300 l14 -24 l14 24z" fill="#ff6b5b"/>
+</svg>

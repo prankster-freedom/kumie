@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Swiss Style sample">
-<rect width="320" height="200" fill="#fff"/>
-<g stroke="#E6E6E6"><path d="M20 0v200M80 0v200M140 0v200M200 0v200M260 0v200M0 40h320M0 100h320M0 160h320"/></g>
-<rect x="200" y="0" width="120" height="100" fill="#E30613"/>
-<text x="20" y="96" font-family="Helvetica, Arial, sans-serif" font-size="64" font-weight="700" letter-spacing="-3" fill="#111">Grid</text>
-<text x="20" y="150" font-family="Helvetica, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-2" fill="#111">System</text>
-<g fill="#111"><rect x="200" y="112" width="54" height="3"/><rect x="200" y="120" width="50" height="3"/><rect x="200" y="128" width="54" height="3"/><rect x="200" y="136" width="40" height="3"/><rect x="260" y="112" width="54" height="3"/><rect x="260" y="120" width="48" height="3"/><rect x="260" y="128" width="54" height="3"/></g>
-<text x="20" y="186" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#111">International Typographic Style</text>
-</svg>
