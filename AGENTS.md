@@ -79,11 +79,11 @@
 作業別の手順・知識は `.claude/skills/` に定義する（一覧・層の割り当て・リリースノートは `.claude/README.md`）。
 
 - `commit` / `release` / `branch-strategy`（設定変更）はユーザー指示時のみ実施する。
-- 開発工程: `swe1 → swe2 → swe3 → test → commit`（デザインを伴う場合は `dtp（設計） → swe1 → swe2 → swe3 → test → dtp（校正） → commit`）。
+- 開発工程: `swe1 → swe2 → swe3 → test → commit`。
 - 既存ソフトウェアの変更要求は `cr`、文書整合は `doc`、プロセス改善は `pi` を使用する。
-- 技術文書・図表作成時は用途に応じて `markdown`・`mermaid`・`plantuml`・`control-system-documentation`・`structurizr` を参照する。
-- デザインの判断は用途に応じて `design-craft`（伝わるデザインの考え方）・`color-image`（印象からの配色）・`visual-design-style-director`（スタイル選定、デザイン指示書・画像生成プロンプト）を参照する。
-- **層と依存の向き**: スキルは「進め方」（`modern-dev-style`・`work-planning`・`cost-management`）、「工程・手順」（`swe1`〜`swe3`・`test`・`dtp`・`cr`・`doc`・`commit`・`release`・`branch-strategy` 等）、「知識」（`markdown`・`mermaid`・`design-craft`・`devtools` 等）の 3 層に分ける。工程・手順は進め方と知識を参照してよいが、進め方と知識は工程・手順を参照しない。同じ層の参照は片方向とし、循環させない。詳細は参照先にだけ書き、参照元に重複して書かない。どのスキルも根拠として原則（本ファイル・`AGENTS.repo.md`）の章を示してよい。層の割り当ては `.claude/README.md` に示す。
+- 技術文書・図表を作成する作業では `.claude/docs-diagrams.md` を参照する。
+- UI・UX・デザインを伴うプロジェクトや作業では `.claude/ui-ux.md` を参照する（不要なプロジェクトでは読まない）。
+- **層と依存の向き**: スキルは「進め方」「工程・手順」「知識」の 3 層に分ける。工程・手順は進め方と知識を参照してよいが、進め方と知識は工程・手順を参照しない。同じ層の参照は片方向とし、循環させない。詳細は参照先にだけ書き、参照元に重複して書かない。どのスキルも根拠として原則（本ファイル・`AGENTS.repo.md`）の章を示してよい。層の割り当ては `.claude/README.md` に示す。
 
 ## 3. AI ツール間の共有
 

@@ -20,8 +20,10 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 ├── .agent/                   # Antigravity 向けの入口（rules/agents.md, skills.json）
 └── .claude/
     ├── README.md             # 本ファイル
+    ├── docs-diagrams.md      # 技術文書・図表ガイド（必要時のみ参照）
     ├── models.md             # モデルの区分と具体的なモデル名の対応（AGENTS.md 1.2）
     ├── settings.json         # チーム共有の Claude Code 設定
+    ├── ui-ux.md              # UI・UX・デザインガイド（必要時のみ参照）
     ├── hooks/                # Claude Code フックスクリプト
     └── skills/
         ├── branch-strategy/              # /branch-strategy
@@ -60,6 +62,7 @@ AI エージェント向け設定の構成と各スキルの役割を説明す�
 | :------------------------ | :--------------------- | :----------------------------------------------------- |
 | `AGENTS.md`               | 常時（全ツール・全リポジトリ共通） | 全作業に共通する原則と、詳細の置き場所へのポインタ |
 | `AGENTS.repo.md`          | 常時（リポジトリ固有） | 共通の標準に対する具体値・例外と、詳細文書へのポインタ |
+| `.claude/*.md`（領域別）  | 該当作業時のみ         | UI・UX や技術文書・図表など特定領域の工程・スキル案内  |
 | スキルの `description`    | 常時                   | 自動呼び出しの判断に必要な用途だけ                     |
 | スキルの `SKILL.md`       | 呼び出し時             | その作業で毎回使う手順の骨子                           |
 | スキルの `references/` 等 | 必要時                 | 特定の場面でだけ使う詳細・例・ひな形                   |
@@ -155,6 +158,7 @@ flowchart LR
 
 #### 未リリース
 
+- doc: `AGENTS.md` 2 章から UI・UX・デザイン（`dtp` の工程展開、`design-craft`・`color-image`・`visual-design-style-director`）および技術文書・図表（`markdown`・`mermaid`・`plantuml`・`control-system-documentation`・`structurizr`）の個別スキル列挙を外し、必要時のみ参照する領域別ガイド（`.claude/ui-ux.md`・`.claude/docs-diagrams.md`）へ分離する
 - doc: `modern-dev-style` 3 章に、変更のたびにトレーサビリティを辿って影響するテストを洗い出し、期待結果・判定基準が成り立つかを実装・テストの実行前に確かめる規則を加え、`test` スキルに影響分析の手順（洗い出し・分類）、影響するテストを先に部分実行してから全体の回帰テストを行う順序、長いテストの途中の失敗に即座に着手する規則を加える。`work-planning` 5 章に、長い処理の途中の失敗も検知して知らせを受け、検知時と見込み超過時に報告する規則と、監視の仕組み自体のエラーも異常として監視を止めて報告する規則を加える
 - doc: `release` スキルの Canary の版に「同じ刻みの中での再ビルド」の規則（同じ版のタグがあれば次の刻みまで待って版を付け直す。旧リリースを消してもタグは残す）を加え、ひな形 `canary-release.yml` に実装する
 - doc: `commit` スキルの名義の確認に、名義をコマンドごとの `-c` ではなくリポジトリの設定で固定する規則（`rebase` 等がコミッターを上書きするため）と、push 前に範囲内の Author / Committer を確かめる手順を加える
