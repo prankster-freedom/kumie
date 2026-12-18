@@ -59,6 +59,7 @@ jobs:
       if: steps.gate.outputs.should_run == 'true'
       with:
         node-version: 26
+        check-latest: true
         cache: npm
     - name: Resolve version
       id: v
