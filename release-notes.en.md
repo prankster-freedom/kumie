@@ -2,6 +2,10 @@
 
 Release notes for every version of Kumie. The latest two versions are also listed in [README.en.md](README.en.md#release-notes). ([日本語](release-notes.md))
 
+## 0.4.1 (2026-12-18)
+
+- ci: Builds and tests now always use the latest Node.js 26.x (26.15.1 or later), which fixes the vulnerability CVE-2026-143945
+
 ## 0.4.0 (2026-12-14)
 
 - feat: Added substring filtering when selecting a remote branch

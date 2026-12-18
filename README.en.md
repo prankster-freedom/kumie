@@ -6,7 +6,7 @@ tags: ["kumie", "Git", "Worktree", "AI agents", "sparse checkout"]
 
 # kumie
 
-- **Version**: `0.4.0` (early development)
+- **Version**: `0.4.1` (early development)
 - **Language**: [日本語](README.md) | English
 
 > Structural branches that interlock parallel collaboration.
@@ -95,6 +95,10 @@ Run `kumie --help` for all commands. See the Japanese [README](README.md) for th
 
 The latest two versions are listed here. See [release-notes.en.md](release-notes.en.md) for all versions.
 
+### 0.4.1 (2026-12-18)
+
+- ci: Builds and tests now always use the latest Node.js 26.x (26.15.1 or later), which fixes the vulnerability CVE-2026-143945
+
 ### 0.4.0 (2026-12-14)
 
 - feat: Added substring filtering when selecting a remote branch
@@ -105,18 +109,6 @@ The latest two versions are listed here. See [release-notes.en.md](release-notes
 - feat: Made the extension available via VS Code Marketplace and Open VSX Registry
 - fix: Ensured a newly added or cloned repository is reliably selected afterward
 - fix: Improved handling of worktrees whose folders or registrations were removed externally
-
-### 0.3.0 (2026-12-09)
-
-- feat: Show an indeterminate state on parent folders in the sparse checkout tree when subfolders are selected
-- feat: Run worktree creation and removal in the background so the dashboard remains usable during operations
-- feat: Organized remote work environments into a dropdown selector and hid missing projects from the project switcher
-- feat: Sped up initial dashboard loading and sparse checkout tree rendering
-- fix: Use an anonymous ID or explicit label instead of raw hostnames in branch usage records
-- fix: Fixed empty directories remaining after worktree removal and corrected the display of removed worktrees
-- fix: Clarified the size source label in the sparse checkout tree
-- fix: Keep in-progress entries when clearing the operation log
-- fix: Prevent duplicate PATH entries in CLI installation instructions
 
 ## License
 
