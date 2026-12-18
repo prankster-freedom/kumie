@@ -49,6 +49,7 @@ jobs:
     - uses: actions/setup-node@v7.2.0
       with:
         node-version: 26
+        check-latest: true
     - id: filter
       env:
         BASE: ${{ github.event.pull_request.base.sha }}
@@ -78,6 +79,7 @@ jobs:
       if: ${{ needs.changes.outputs.test != 'false' }}
       with:
         node-version: 26
+        check-latest: true
         cache: npm
     # 依存のインストールスクリプトは不要
     - name: Install dependencies
