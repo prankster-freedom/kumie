@@ -21,10 +21,13 @@ Worktree ごとに次を保存する（`.kumie/metadata.json`、NFR-006）。
 | task        | Issue/PR 番号（`#12`）または URL。GitHub のリポジトリなら番号から URL を組み立てて表示する |
 | status      | `active`・`review`（確認待ち）・`blocked`・`idle`                                          |
 | note        | 指示概要・引き継ぎメモ（自由文）                                                           |
+| formationId | 所属するマルチエージェント構成の ID（FR-037。未所属なら省く）                              |
+| role        | 構成内での役割（例: `lead`・`worker`・`maker`・`checker`・`shard`・`reducer`・`judge` 等） |
+| roleOrder   | 構成内での並び順（Handoff の引き継ぎ順等、0 始まりの整数）                                 |
 | updatedAt   | 最終更新日時（自動）                                                                       |
 
 - どの属性も省ける。assignee がない状態を「未指定」と呼び、`human` とは区別する（作成時の決め方は FR-011、未指定の Worktree への提案は FR-035）。
-- `kumie assign <name> [--assignee ..] [--env ..] [--task ..] [--status ..] [--note ..]` で更新する。空文字を指定した属性は消す。
+- `kumie assign <name> [--assignee ..] [--env ..] [--task ..] [--status ..] [--note ..] [--formation ..] [--role ..]` で更新する。空文字を指定した属性は消す。
 - **背景・根拠（未指定）**: 担当が分からない Worktree を `human` と記録すると、人が作業していないものが人の作業として扱われる（Issue #13）。保存済みの `human` は変えない。
 
 ### FR-031 エージェントからの状態申告
@@ -35,8 +38,9 @@ Worktree ごとに次を保存する（`.kumie/metadata.json`、NFR-006）。
 
 ### FR-032 作業文脈の提供
 
-- Worktree 作成時と、割り当て・スパース対象の変更時に、Worktree のルートへ文脈ファイル `.kumie-context.md` を生成する。内容は次のとおり。
+- Worktree 作成時と、割り当て・スパース対象・構成（FR-037）の変更時に、Worktree のルートへ文脈ファイル `.kumie-context.md` を生成する。内容は次のとおり。
   - Worktree 名・ブランチ・担当・タスク（URL）・状態・メモ
+  - 所属するマルチエージェント構成がある場合: パターン名、構成の目的、自分の役割と協調ルール、他ロールの一覧、パターン固有の制約（Maker-checker の合格基準、Handoff の最大ホップ数・フォールバック先、Debate の論点等）、連携用ホワイトボードファイル名
   - 見えているディレクトリ（スパース対象）と、それ以外は意図的に除外されていること
   - ローカルホワイトボードの絶対パスと、状態申告・ホワイトボード（ローカル・リモート）の CLI コマンド例
   - 単に「ボード（board）」と指示されたときの扱い: 読むときは両方（`kumie board`）、書くときはローカルとリモートのどちらに書くかを指示した人に確認する（FR-092）
@@ -67,7 +71,7 @@ Worktree ごとに次を保存する（`.kumie/metadata.json`、NFR-006）。
 
 ### FR-034 機械可読な出力
 
-- 参照系のコマンド（`list`・`status`・`context`・`remote`・`branch list`・`usage`・`sparse tree`・`local-board list`・`remote-board list`・`board list`・`projects` 等）は `--json` で JSON を出力する。エラーも `--json` 時は `{"error": {...}}` で返す。
+- 参照系のコマンド（`list`・`status`・`context`・`remote`・`branch list`・`usage`・`formation list`・`formation show`・`sparse tree`・`local-board list`・`remote-board list`・`board list`・`projects` 等）は `--json` で JSON を出力する。エラーも `--json` 時は `{"error": {...}}` で返す。
 
 ### FR-035 担当の推測と提案
 
@@ -129,6 +133,33 @@ Worktree ごとに次を保存する（`.kumie/metadata.json`、NFR-006）。
 - **背景・根拠（ホワイトボードと別のファイル）**: 機械が読み書きする記録を、人が追記する Markdown と混ぜると、追記で壊れる。ローカルのメタデータ（FR-030）と同じく JSON にする。
 - **背景・根拠（使用者を user と host で表し、生のホスト名を出さない）**: 同じ人が複数の PC で作業することがあり、`user.name` だけでは、どの PC で使っているかが分からない。ただし `remote-board` はリモートに共有されるため、メールアドレスや生の PC 名（`COMPUTERNAME` 等）は記録せず、明示指定されたラベルまたは短い匿名 ID で識別する。
 - **採らなかった案**: 使用中を排他的なロックにする案。オフラインの PC や消し忘れでブランチが使えなくなるため、記録と表示にとどめ、削除（FR-062）だけを保護する。
+
+### FR-037 マルチエージェント構成パターン（Formation）
+
+6 つのマルチエージェント構成パターンに沿って、複数の Worktree・役割・作業文脈・ホワイトボード初期テンプレートを一括でセットアップおよび管理する（Issue #67）。大前提として「まずは 1 エージェントから始め、作業が明確に分割できるときにだけマルチエージェント化する」方針を案内する。
+
+| パターン ID     | 区分       | フロー                   | 既定ロール                          | 必須・重要な固有設定と注意点 |
+| :-------------- | :--------- | :----------------------- | :---------------------------------- | :--------------------------- |
+| `orchestrator`  | 統括役あり | `SPLIT / DELEGATE / MERGE` | `lead`, `search`, `code`, `tests` | 各ワーカーは独立コンテキストで動き、短いサマリーのみ返す |
+| `maker-checker` | 統括役あり | `MAKE / CHECK / REDO`    | `maker`, `checker`                  | **合格基準（`criteria`）必須**。未指定だとチェッカーが何でも承認してしまう |
+| `map-reduce`    | 統括役あり | `SHARD / SCAN / COMBINE` | `shard-1`, `shard-2`, `reducer`     | 各シャードの担当範囲と集約手順を明記する |
+| `handoff`       | 統括役なし | `NO BOSS / PASS CONTROL` | `triage`, `specialist-1`, `specialist-2` | 同時稼働 1 エージェント。**最大ホップ数（`maxHops`、既定 5、1 以上）**とフォールバック先を設定する |
+| `shared-board`  | 統括役なし | `READ / WRITE / REACT`   | `ui`, `api`, `db`, `logs`           | 中央ボードを読み書きして自律反応する |
+| `debate`        | 統括役なし | `ARGUE / JUDGE`          | `debater-a`, `debater-b`, `judge`   | 論点（`topic`）を設定。**トークンコストが数倍になる注意**を明示する |
+
+- 構成定義は `.kumie/metadata.json` の `formations`（`Record<string, Formation>`）に保存する（後方互換を保つ）。1 プロジェクト内に複数の構成を並行して持てる。
+- セットアップ実行時に次を一括で行う。
+  1. 指定した各ロールについて、新規 Worktree の作成（または既存 Worktree の紐づけ）とメタデータ（`formationId`・`role`・`roleOrder`・`assignee`・`task`・`note`）の保存。
+  2. 全所属 Worktree の `.kumie-context.md` を、パターン・自分の役割・他ロール一覧・協調ルール・制約・連携用ホワイトボードファイル名付きで生成する。
+  3. 連携用ホワイトボード（ローカル `.shared-board/` またはリモートホワイトボード）に、パターン別の初期テンプレートファイルを作成する（既に同名のファイルがあれば上書きせず保持する）。
+- 構成の解除（`remove`）は構成定義と各 Worktree の `formationId` / `role` / `roleOrder` を外して `.kumie-context.md` を再生成する（Worktree 本体やボードファイルは消さない。非破壊 NFR-005）。
+- CLI 操作:
+  - `kumie formation list [--json]`: 構成の一覧と所属 Worktree を表示する。
+  - `kumie formation show <id> [--json]`: 指定構成の詳細を表示する。
+  - `kumie formation setup <pattern> --name <名前> [--id <id>] [--base <ref>] [--goal <目的>] [--criteria <合格基準>] [--max-hops <数>] [--fallback <先>] [--topic <論点>] [--board <ファイル名>] [--board-source local|remote] [--roles <ロール定義JSON>] [--json]`: パターンに沿って構成と Worktree 群を一括作成する。
+  - `kumie formation remove <id> [--json]`: 構成を解除する（Worktree は保持する）。
+- **背景・根拠**: パターンごとに Worktree・文脈・ボードを手動で毎回準備すると設定漏れ（特に Maker-checker の合格基準漏れ、Handoff のホップ上限漏れ）が起きやすい。コアにパターン定義を一元化することで CLI とダッシュボードの挙動を一致させる。
+
 
 ## 2. BRD: コミュニケーション・ハブ
 
