@@ -705,6 +705,38 @@ describe('UI（E2E）', () => {
     }
   });
 
+  test('TC-UI-021 マルチエージェント構成パターンをセットアップ・可視化・解除できる', async () => {
+    await page.getByTestId('setup-formation').click();
+    await page.getByTestId('formation-wizard').waitFor();
+    for (const p of ['orchestrator', 'maker-checker', 'map-reduce', 'handoff', 'shared-board', 'debate']) {
+      await page.getByTestId(`pattern-card-${p}`).waitFor();
+    }
+    await page.getByTestId('pattern-card-maker-checker').click();
+    await page.getByTestId('formation-next-1').click();
+    await page.getByTestId('formation-name').fill('品質ゲート');
+    // 合格基準が空のときは進めずエラーが出る
+    await page.getByTestId('formation-next-2').click();
+    await page.getByTestId('formation-wizard-error').waitFor();
+    await page.getByTestId('formation-criteria').fill('全テスト合格');
+    await page.getByTestId('formation-next-2').click();
+    await page.getByTestId('formation-submit').click();
+    await page.getByTestId('formation-wizard').waitFor({ state: 'detached' });
+
+    const group = page.getByTestId('formation-group-maker-checker');
+    await group.waitFor();
+    await page.getByTestId('formation-diagram-maker-checker').waitFor();
+    // 関係図のノードクリックで詳細引き出しが開く
+    await page.getByTestId('diagram-node-checker').click();
+    await page.getByTestId('inspector').waitFor();
+    await page.getByTestId('inspector-close').click();
+    await page.getByTestId('inspector').waitFor({ state: 'detached' });
+
+    // 構成を解除しても Worktree 自体は残る
+    await page.getByTestId('formation-remove-maker-checker').click();
+    await page.getByTestId('formation-remove-confirm-maker-checker').click();
+    await group.waitFor({ state: 'detached' });
+  });
+
   test('TC-UI-008 画面の操作中にコンソールエラーがない', () => {
     assert.deepEqual(errors, []);
   });
