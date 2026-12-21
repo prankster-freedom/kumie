@@ -423,6 +423,7 @@ function AgentTab({
         task: form.task ?? '',
         status: form.status ?? '',
         note: form.note ?? '',
+        ...(wt.meta.formationId ? { role: form.role ?? '' } : {}),
       });
       toast('割り当てを保存しました');
       onApply({ worktree: updated });
@@ -435,9 +436,10 @@ function AgentTab({
   };
   const copyContext = async (full: boolean) => {
     try {
+      const roleHint = wt.meta.formationId && wt.meta.role ? `（構成: ${wt.meta.formationId} / 役割: ${wt.meta.role}）` : '';
       const text = full
         ? (await api.context(project, wt.name)).markdown
-        : `作業を始める前に ${wt.contextFile} を読み、割り当て・見えている範囲・ローカルホワイトボードの使い方に従ってください。作業場所: ${wt.path}`;
+        : `作業を始める前に ${wt.contextFile} を読み、割り当て${roleHint}・見えている範囲・ホワイトボードの使い方に従ってください。作業場所: ${wt.path}`;
       toast((await copyText(text)) ? 'コピーしました' : 'コピーできませんでした');
     } catch (e) {
       toast(`コピーできません: ${(e as Error).message}`);
@@ -447,6 +449,17 @@ function AgentTab({
   return (
     <div className="flex flex-col gap-5">
       <section className="grid gap-3">
+        {wt.meta.formationId && (
+          <div className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+            <div className="mb-1.5 font-medium text-primary">
+              所属構成: <span className="font-mono">{wt.meta.formationId}</span>
+            </div>
+            <Label className="text-xs">
+              役割（ロール）
+              <Input value={form.role ?? ''} onChange={(e) => set('role', e.target.value)} placeholder="lead / checker / judge など" data-testid="meta-role" />
+            </Label>
+          </div>
+        )}
         <Label>
           作業主体
           <NativeSelect
