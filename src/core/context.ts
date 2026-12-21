@@ -2,8 +2,15 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { type FormationMemberInfo, renderFormationContextSection } from "./formation.ts";
 import { DEFAULT_BRANCH } from "./remote-board.ts";
-import { CONTEXT_FILE, type WorktreeMeta } from "./types.ts";
+import { CONTEXT_FILE, type Formation, type WorktreeMeta } from "./types.ts";
+
+export interface ContextFormationInput {
+  formation: Formation;
+  role: string;
+  members: FormationMemberInfo[];
+}
 
 export interface ContextInput {
   name: string;
@@ -14,6 +21,7 @@ export interface ContextInput {
   taskUrl: string | null;
   boardDir: string;
   projectRoot: string;
+  formation?: ContextFormationInput;
 }
 
 export interface WorktreeContext extends ContextInput {
@@ -40,6 +48,9 @@ export function renderContext(c: ContextInput): string {
   const note = m.note?.replaceAll("\r\n", " / ").replaceAll("\n", " / ");
   // 担当が未指定の Worktree からの追記は、投稿者名の指定が要る（FR-040）
   const author = m.assignee === undefined ? " --author <投稿者名>" : "";
+  const formationLines = c.formation
+    ? [...renderFormationContextSection(c.formation.formation, c.formation.role, c.formation.members), ""]
+    : [];
   const out: string[] = [
     `# Kumie 作業文脈: ${c.name}`,
     "",
@@ -55,6 +66,7 @@ export function renderContext(c: ContextInput): string {
     `- 状態: ${m.status ?? "（未設定）"}`,
     `- メモ: ${note ? note : "（なし）"}`,
     "",
+    ...formationLines,
     "## 見えている範囲",
     "",
     ...scope,

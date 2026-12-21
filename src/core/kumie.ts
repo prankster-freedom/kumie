@@ -4,7 +4,15 @@ import * as path from "node:path";
 import { Board } from "./board.ts";
 import { type DeleteOptions, checkDelete, deleteBranch, listBranches, listBranchesAsync, pullBranch } from "./branch.ts";
 import { type ContextInput, type WorktreeContext, renderContext, writeContextFile } from "./context.ts";
-import { KumieError } from "./error.ts";
+import { ErrorCode, KumieError } from "./error.ts";
+import {
+  type FormationMemberInfo,
+  getPatternDefinition,
+  renderFormationBoardTemplate,
+  slugifyFormationId,
+  validateFormationConfig,
+  validateFormationId,
+} from "./formation.ts";
 import { type GitHubRepo, parseGithubUrl, taskUrl } from "./github.ts";
 import { type App, type Launch, type OpenOptions, type Opener, openWith } from "./launch.ts";
 import { MetadataStore, validateMeta } from "./metadata.ts";
@@ -24,8 +32,13 @@ import {
 } from "./remote.ts";
 import { type ApplyOptions, applySparse, getTree, getTreeAsync } from "./sparse.ts";
 import {
+  type BoardSource,
   type BranchWork,
   CONTEXT_FILE,
+  type Formation,
+  type FormationRoleSpec,
+  type FormationSetupInput,
+  type FormationSummary,
   type PullResult,
   type RemoteBranch,
   type RemoteWork,
@@ -35,7 +48,7 @@ import {
   type WorktreeMeta,
 } from "./types.ts";
 import { autoDisabled, others, readUsage, readUsageAsync, writeUsage } from "./usage.ts";
-import { exists, isWithin, mapLimit, parseTime, realPath } from "./util.ts";
+import { exists, isoNow, isWithin, mapLimit, parseTime, realPath } from "./util.ts";
 import {
   type GitState,
   type RawWorktree,
@@ -243,6 +256,9 @@ export class Kumie {
       task: given.task,
       status: given.status ?? "active",
       note: given.note,
+      formationId: given.formationId,
+      role: given.role,
+      roleOrder: given.roleOrder,
     };
     validateMeta(meta);
     addWorktree(this.project, { name: opts.name, branch: opts.branch, base: opts.base, sparse: opts.sparse ?? [] });
@@ -283,6 +299,27 @@ export class Kumie {
   }
 
   private contextInput(wt: WorktreeInfo): ContextInput {
+    let formationCtx: ContextInput["formation"];
+    if (wt.meta.formationId) {
+      const f = this.meta.getFormation(wt.meta.formationId);
+      if (f) {
+        const metaFile = this.meta.read();
+        const raws = rawWorktrees(this.project);
+        const branchByName = new Map(raws.map((r) => [path.basename(r.path), r.branch]));
+        const members: FormationMemberInfo[] = Object.entries(metaFile.worktrees)
+          .filter(([, m]) => m.formationId === f.id)
+          .sort((a, b) => (a[1].roleOrder ?? 999) - (b[1].roleOrder ?? 999) || a[0].localeCompare(b[0]))
+          .map(([wName, m]) => ({
+            worktree: wName,
+            role: m.role ?? wName,
+            branch: branchByName.get(wName) ?? null,
+            assignee: m.assignee,
+            status: m.status,
+            note: m.note,
+          }));
+        formationCtx = { formation: f, role: wt.meta.role ?? wt.name, members };
+      }
+    }
     return {
       name: wt.name,
       path: wt.path,
@@ -292,6 +329,7 @@ export class Kumie {
       taskUrl: taskUrl(wt.meta.task, this.github()) ?? null,
       boardDir: this.project.boardDir,
       projectRoot: this.project.root,
+      ...(formationCtx ? { formation: formationCtx } : {}),
     };
   }
 
@@ -520,5 +558,197 @@ export class Kumie {
     const w = this.raw(name);
     if (w.missing) throw KumieError.notFound(`Worktree のフォルダがありません: ${w.path}`);
     return openWith(app, w.path, opener, opts);
+  }
+
+  /** FR-037: マルチエージェント構成の一覧 */
+  formations(): FormationSummary[] {
+    const metaFile = this.meta.read();
+    const formations = metaFile.formations ?? {};
+    const raws = rawWorktrees(this.project);
+    const rawByName = new Map(raws.map((r) => [path.basename(r.path), r]));
+    return Object.values(formations)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .map((formation) => {
+        const members = Object.entries(metaFile.worktrees)
+          .filter(([, m]) => m.formationId === formation.id)
+          .sort((a, b) => (a[1].roleOrder ?? 999) - (b[1].roleOrder ?? 999) || a[0].localeCompare(b[0]))
+          .map(([wtName, m], idx) => {
+            const raw = rawByName.get(wtName);
+            return {
+              worktree: wtName,
+              role: m.role ?? wtName,
+              roleOrder: m.roleOrder ?? idx,
+              branch: raw?.branch ?? null,
+              assignee: m.assignee,
+              status: m.status,
+              missing: !raw || raw.missing,
+            };
+          });
+        return { formation, members };
+      });
+  }
+
+  /** FR-037: 指定 ID のマルチエージェント構成 */
+  formation(id: string): FormationSummary {
+    const found = this.formations().find((f) => f.formation.id === id);
+    if (!found) throw KumieError.notFound(`構成が見つかりません: ${id}`);
+    return found;
+  }
+
+  /** FR-037: 6 パターンに沿って Worktree・メタデータ・文脈・ボードを一括セットアップする */
+  setupFormation(input: FormationSetupInput): {
+    formation: Formation;
+    worktrees: WorktreeInfo[];
+    boardFile: string;
+    boardCreated: boolean;
+    usagePending?: string[];
+    usageWarnings?: string[];
+  } {
+    const name = input.name.trim();
+    if (!name) throw KumieError.invalid("構成名を指定してください");
+    const def = getPatternDefinition(input.pattern);
+    const id = (input.id?.trim() || slugifyFormationId(name, def.id)).trim();
+    validateFormationId(id);
+    if (this.meta.getFormation(id)) {
+      throw new KumieError(ErrorCode.AlreadyExists, `同じ ID の構成が既にあります: ${id}`);
+    }
+    const config = validateFormationConfig(def.id, input.config);
+    const boardSource: BoardSource = input.boardSource ?? "local";
+    const boardFile = (input.boardFile?.trim() || `formation-${id}.md`).trim();
+
+    const roles: FormationRoleSpec[] =
+      input.roles && input.roles.length > 0
+        ? input.roles
+        : def.defaultRoles.map((r) => ({
+            role: r.role,
+            worktree: `wt-${id}-${r.role}`,
+            branch: `${id}/${r.role}`,
+            note: r.defaultNote,
+          }));
+
+    if (roles.length === 0) {
+      throw KumieError.invalid("少なくとも 1 つのロールを指定してください");
+    }
+    const seenWorktrees = new Set<string>();
+    for (const r of roles) {
+      if (!r.role.trim()) throw KumieError.invalid("ロール名が空です");
+      if (!r.worktree.trim()) throw KumieError.invalid(`ロール ${r.role} の Worktree 名が空です`);
+      if (seenWorktrees.has(r.worktree)) {
+        throw KumieError.invalid(`Worktree 名が重複しています: ${r.worktree}`);
+      }
+      seenWorktrees.add(r.worktree);
+      if (r.existingWorktree) {
+        this.raw(r.worktree);
+      }
+    }
+
+    const now = isoNow();
+    const formation: Formation = {
+      id,
+      name,
+      pattern: def.id,
+      ...(input.goal?.trim() ? { goal: input.goal.trim() } : {}),
+      boardFile,
+      boardSource,
+      config,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.meta.saveFormation(formation);
+
+    const worktrees: WorktreeInfo[] = [];
+    const usagePending: string[] = [];
+    const usageWarnings: string[] = [];
+
+    for (let i = 0; i < roles.length; i++) {
+      const r = roles[i]!;
+      const roleName = r.role.trim();
+      const wtName = r.worktree.trim();
+      if (r.existingWorktree) {
+        const patch: WorktreeMeta = {
+          formationId: id,
+          role: roleName,
+          roleOrder: i,
+          ...(r.assignee !== undefined ? { assignee: r.assignee } : {}),
+          ...(r.note !== undefined ? { note: r.note } : {}),
+        };
+        const wt = this.assign(wtName, patch);
+        worktrees.push(wt);
+      } else {
+        const opts: NewWorktree = {
+          name: wtName,
+          branch: r.branch?.trim() || undefined,
+          base: input.base?.trim() || undefined,
+          sparse: r.sparse ?? [],
+          meta: {
+            assignee: r.assignee !== undefined && r.assignee !== "" ? r.assignee : undefined,
+            note: r.note,
+            formationId: id,
+            role: roleName,
+            roleOrder: i,
+          },
+        };
+        if (input.deferUsage) {
+          const [wt, pending] = this.addUsagePending(opts);
+          worktrees.push(wt);
+          if (pending) usagePending.push(pending);
+        } else {
+          const [wt, warning] = this.addWithUsage(opts);
+          worktrees.push(wt);
+          if (warning) usageWarnings.push(warning);
+        }
+      }
+    }
+
+    // 全メンバーが揃った状態で各 Worktree の `.kumie-context.md` を再生成する
+    for (const wt of worktrees) {
+      this.writeContext(wt);
+    }
+
+    const memberInfos: FormationMemberInfo[] = worktrees.map((wt, i) => ({
+      worktree: wt.name,
+      role: roles[i]?.role.trim() || wt.meta.role || wt.name,
+      branch: wt.branch,
+      assignee: wt.meta.assignee,
+      status: wt.meta.status,
+      note: wt.meta.note,
+    }));
+    const template = renderFormationBoardTemplate(formation, memberInfos);
+    let boardCreated = false;
+    try {
+      if (boardSource === "remote") {
+        this.remoteBoard().post(boardFile, template, false);
+      } else {
+        this.board.post(boardFile, template, false);
+      }
+      boardCreated = true;
+    } catch (e) {
+      // 同名のボードファイルが既にある場合は上書きせず保持する（非破壊）
+      if (!(e instanceof KumieError && e.code === "ALREADY_EXISTS")) {
+        usageWarnings.push(`ボードテンプレートの作成をスキップしました: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+
+    return {
+      formation,
+      worktrees,
+      boardFile,
+      boardCreated,
+      ...(usagePending.length > 0 ? { usagePending } : {}),
+      ...(usageWarnings.length > 0 ? { usageWarnings } : {}),
+    };
+  }
+
+  /** FR-037: 構成を解除する（Worktree 本体とボードファイルは消さない） */
+  removeFormation(id: string): { removed: string; updatedWorktrees: string[] } {
+    const updatedWorktrees = this.meta.removeFormation(id);
+    for (const wtName of updatedWorktrees) {
+      try {
+        this.refreshContext(wtName);
+      } catch {
+        // 既にフォルダがない Worktree は無視する
+      }
+    }
+    return { removed: id, updatedWorktrees };
   }
 }
