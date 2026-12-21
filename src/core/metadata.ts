@@ -4,17 +4,19 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { KumieError, errno } from "./error.ts";
 import { DEFAULT_TIMEOUT_MS, withLock } from "./lock.ts";
-import { ASSIGNEES, ENVIRONMENTS, type MetadataFile, STATUSES, type WorktreeMeta, sortedRecord } from "./types.ts";
+import { ASSIGNEES, ENVIRONMENTS, type Formation, type MetadataFile, STATUSES, type WorktreeMeta, sortedRecord } from "./types.ts";
 import { isoNow, writeAtomic } from "./util.ts";
 
-const META_KEYS = ["assignee", "environment", "task", "status", "note"] as const;
+const META_STR_KEYS = ["assignee", "environment", "task", "status", "note", "formationId", "role"] as const;
 
 /** メタデータの属性の順（JSON の出力を Rust 版とそろえる） */
 export function orderedMeta(m: WorktreeMeta): WorktreeMeta {
   const out: WorktreeMeta = {};
-  for (const k of [...META_KEYS, "updatedAt"] as const) {
+  for (const k of META_STR_KEYS) {
     if (m[k] !== undefined && m[k] !== null) out[k] = m[k];
   }
+  if (typeof m.roleOrder === "number" && Number.isFinite(m.roleOrder)) out.roleOrder = m.roleOrder;
+  if (m.updatedAt !== undefined && m.updatedAt !== null) out.updatedAt = m.updatedAt;
   return out;
 }
 
@@ -42,7 +44,9 @@ export class MetadataStore {
       if (typeof v !== "object" || v === null || typeof v.version !== "number") return { version: 1, worktrees: {} };
       const worktrees: Record<string, WorktreeMeta> = {};
       for (const [k, m] of Object.entries(v.worktrees ?? {})) worktrees[k] = orderedMeta(m ?? {});
-      return { version: v.version, worktrees };
+      const formations =
+        v.formations && typeof v.formations === "object" && !Array.isArray(v.formations) ? { ...v.formations } : undefined;
+      return formations && Object.keys(formations).length > 0 ? { version: v.version, worktrees, formations } : { version: v.version, worktrees };
     } catch {
       return { version: 1, worktrees: {} };
     }
@@ -53,7 +57,10 @@ export class MetadataStore {
   }
 
   private write(data: MetadataFile): void {
-    const body = { version: data.version, worktrees: sortedRecord(data.worktrees) };
+    const hasFormations = data.formations && Object.keys(data.formations).length > 0;
+    const body: MetadataFile = hasFormations
+      ? { version: data.version, worktrees: sortedRecord(data.worktrees), formations: sortedRecord(data.formations!) }
+      : { version: data.version, worktrees: sortedRecord(data.worktrees) };
     writeAtomic(this.file, `${JSON.stringify(body, null, 2)}\n`);
   }
 
@@ -67,11 +74,22 @@ export class MetadataStore {
     return withLock(this.lockFile, DEFAULT_TIMEOUT_MS, () => {
       const data = this.read();
       const next: WorktreeMeta = fresh ? {} : { ...(data.worktrees[name] ?? {}) };
-      for (const k of META_KEYS) {
+      for (const k of META_STR_KEYS) {
         const v = patch[k];
         if (v === undefined || v === null) continue;
         if (v === "") delete next[k];
         else next[k] = v;
+      }
+      if (patch.roleOrder !== undefined) {
+        if (typeof patch.roleOrder === "number" && Number.isFinite(patch.roleOrder) && patch.roleOrder >= 0) {
+          next.roleOrder = Math.trunc(patch.roleOrder);
+        } else {
+          delete next.roleOrder;
+        }
+      }
+      if (!next.formationId) {
+        delete next.role;
+        delete next.roleOrder;
       }
       next.updatedAt = isoNow();
       const ordered = orderedMeta(next);
@@ -89,6 +107,55 @@ export class MetadataStore {
         delete data.worktrees[name];
         this.write(data);
       }
+    });
+  }
+
+  /** 保存済みのマルチエージェント構成一覧（FR-037） */
+  listFormations(): Record<string, Formation> {
+    return this.read().formations ?? {};
+  }
+
+  getFormation(id: string): Formation | undefined {
+    return this.listFormations()[id];
+  }
+
+  saveFormation(formation: Formation): Formation {
+    fs.mkdirSync(this.metaDir, { recursive: true });
+    return withLock(this.lockFile, DEFAULT_TIMEOUT_MS, () => {
+      const data = this.read();
+      const formations = { ...(data.formations ?? {}) };
+      formations[formation.id] = formation;
+      data.formations = formations;
+      this.write(data);
+      return formation;
+    });
+  }
+
+  /** 構成定義を削除し、所属していた Worktree の紐づけを外す。影響した Worktree 名を返す */
+  removeFormation(id: string): string[] {
+    fs.mkdirSync(this.metaDir, { recursive: true });
+    return withLock(this.lockFile, DEFAULT_TIMEOUT_MS, () => {
+      const data = this.read();
+      const formations = { ...(data.formations ?? {}) };
+      if (!(id in formations)) {
+        throw KumieError.notFound(`構成が見つかりません: ${id}`);
+      }
+      delete formations[id];
+      data.formations = formations;
+      const updated: string[] = [];
+      for (const [wtName, wtMeta] of Object.entries(data.worktrees)) {
+        if (wtMeta.formationId === id) {
+          const next: WorktreeMeta = { ...wtMeta };
+          delete next.formationId;
+          delete next.role;
+          delete next.roleOrder;
+          next.updatedAt = isoNow();
+          data.worktrees[wtName] = orderedMeta(next);
+          updated.push(wtName);
+        }
+      }
+      this.write(data);
+      return updated;
     });
   }
 }

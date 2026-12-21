@@ -32,6 +32,18 @@ const SPECS: Spec[] = [
   { long: "existing", takesValue: false },
   { long: "takeover", takesValue: false },
   { long: "with", short: "w", takesValue: true },
+  { long: "formation", takesValue: true },
+  { long: "role", takesValue: true },
+  { long: "name", takesValue: true },
+  { long: "id", takesValue: true },
+  { long: "goal", takesValue: true },
+  { long: "criteria", takesValue: true },
+  { long: "max-hops", takesValue: true },
+  { long: "fallback", takesValue: true },
+  { long: "topic", takesValue: true },
+  { long: "board", takesValue: true },
+  { long: "board-source", takesValue: true },
+  { long: "roles", takesValue: true },
 ];
 
 export class Args {

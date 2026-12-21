@@ -5,11 +5,12 @@
 import type { DeleteOptions } from "./branch.ts";
 import { dashboardFast, dashboardFastAsync, dashboardStamp, readDashboardCache, writeDashboardCache } from "./dashboard.ts";
 import { ErrorCode, KumieError, toKumieError } from "./error.ts";
+import { PATTERN_DEFINITIONS, SINGLE_AGENT_PRINCIPLE, isFormationPattern } from "./formation.ts";
 import { Kumie } from "./kumie.ts";
 import { type Opener, launchTarget, parseApp } from "./launch.ts";
 import { Project, initProject } from "./project.ts";
 import type { Registry } from "./registry.ts";
-import type { WorktreeMeta } from "./types.ts";
+import type { BoardSource, FormationConfig, FormationRoleSpec, FormationSetupInput, WorktreeMeta } from "./types.ts";
 
 /** IPC の実行環境（拡張の起動時に作る） */
 export interface IpcContext {
@@ -65,6 +66,10 @@ export const COMMANDS = [
   "usage.list",
   "usage.use",
   "usage.release",
+  "formations.patterns",
+  "formations.list",
+  "formations.setup",
+  "formations.remove",
   "worktrees.open",
 ] as const;
 
@@ -105,6 +110,13 @@ class Args {
     return x;
   }
 
+  optNum(key: string): number | undefined {
+    const x = this.v[key];
+    if (x === undefined || x === null) return undefined;
+    if (typeof x !== "number" || !Number.isFinite(x)) throw this.bad(key, "は数値にしてください");
+    return x;
+  }
+
   bool(key: string, fallback = false): boolean {
     const x = this.v[key];
     if (x === undefined || x === null) return fallback;
@@ -122,6 +134,10 @@ class Args {
     return x as string[];
   }
 
+  raw(key: string): unknown {
+    return this.v[key];
+  }
+
   meta(key: string, required: boolean): WorktreeMeta {
     const x = this.v[key];
     if (x === undefined || x === null) {
@@ -131,10 +147,12 @@ class Args {
     if (typeof x !== "object" || Array.isArray(x)) throw this.bad(key, "はオブジェクトにしてください");
     const m = new Args(x);
     const out: WorktreeMeta = {};
-    for (const k of ["assignee", "environment", "task", "status", "note"] as const) {
+    for (const k of ["assignee", "environment", "task", "status", "note", "formationId", "role"] as const) {
       const s = m.optStr(k);
       if (s !== undefined) out[k] = s;
     }
+    const order = m.optNum("roleOrder");
+    if (order !== undefined) out.roleOrder = order;
     return out;
   }
 }
@@ -260,6 +278,74 @@ export function dispatch(ctx: IpcContext, cmd: string, args: unknown): unknown {
       return open(ctx, a.id()).useBranch(a.str("branch"), { takeover: a.bool("takeover") });
     case "usage.release":
       return open(ctx, a.id()).releaseBranch(a.str("branch"));
+    case "formations.patterns":
+      return { principle: SINGLE_AGENT_PRINCIPLE, patterns: PATTERN_DEFINITIONS };
+    case "formations.list":
+      return open(ctx, a.id()).formations();
+    case "formations.setup": {
+      const k = open(ctx, a.id());
+      const pattern = a.str("pattern");
+      if (!isFormationPattern(pattern)) {
+        throw KumieError.invalid(`不明なパターンです: ${pattern}`);
+      }
+      const boardSourceRaw = a.optStr("boardSource");
+      let boardSource: BoardSource | undefined;
+      if (boardSourceRaw !== undefined) {
+        if (boardSourceRaw !== "local" && boardSourceRaw !== "remote") {
+          throw KumieError.invalid("引数が不正です: boardSource は local または remote にしてください");
+        }
+        boardSource = boardSourceRaw;
+      }
+      const configRaw = a.raw("config");
+      let config: FormationConfig | undefined;
+      if (configRaw !== undefined && configRaw !== null) {
+        if (typeof configRaw !== "object" || Array.isArray(configRaw)) {
+          throw KumieError.invalid("引数が不正です: config はオブジェクトにしてください");
+        }
+        const c = new Args(configRaw);
+        config = {
+          criteria: c.optStr("criteria"),
+          maxHops: c.optNum("maxHops"),
+          fallback: c.optStr("fallback"),
+          topic: c.optStr("topic"),
+          notes: c.optStr("notes"),
+        };
+      }
+      const rolesRaw = a.raw("roles");
+      let roles: FormationRoleSpec[] | undefined;
+      if (rolesRaw !== undefined && rolesRaw !== null) {
+        if (!Array.isArray(rolesRaw)) {
+          throw KumieError.invalid("引数が不正です: roles は配列にしてください");
+        }
+        roles = rolesRaw.map((item) => {
+          const r = new Args(item);
+          return {
+            role: r.str("role"),
+            worktree: r.str("worktree"),
+            branch: r.optStr("branch"),
+            existingWorktree: r.bool("existingWorktree", false),
+            assignee: r.optStr("assignee"),
+            sparse: r.strs("sparse", false),
+            note: r.optStr("note"),
+          };
+        });
+      }
+      const input: FormationSetupInput = {
+        id: a.optStr("id"),
+        name: a.str("name"),
+        pattern,
+        base: a.optStr("base"),
+        goal: a.optStr("goal"),
+        boardFile: a.optStr("boardFile"),
+        boardSource,
+        config,
+        roles,
+        deferUsage: a.bool("deferUsage", false),
+      };
+      return k.setupFormation(input);
+    }
+    case "formations.remove":
+      return open(ctx, a.id()).removeFormation(a.str("id"));
     case "worktrees.assign": {
       const k = open(ctx, a.id());
       return k.assign(a.str("name"), a.meta("meta", true));
@@ -344,6 +430,8 @@ export const READ_COMMANDS = new Set<string>([
   "worktrees.list",
   "branches.list",
   "usage.list",
+  "formations.patterns",
+  "formations.list",
   "branches",
   "tree",
   "remote",
