@@ -1,6 +1,19 @@
-import { ArrowLeft, GitBranch, LoaderCircle, Plus, RefreshCw, ScrollText, Trash2, X } from 'lucide-react';
+import { ArrowLeft, GitBranch, LoaderCircle, Network, Plus, RefreshCw, ScrollText, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { IpcError, NOT_FOUND_EVENT, api, type BranchWork, type NewWorktree, type OrphanBranch, type ProjectEntry, type ProjectInfo, type UsageList, type WorktreeInfo } from './api';
+import {
+  IpcError,
+  NOT_FOUND_EVENT,
+  api,
+  type BranchWork,
+  type FormationSetupInput,
+  type FormationSummary,
+  type NewWorktree,
+  type OrphanBranch,
+  type ProjectEntry,
+  type ProjectInfo,
+  type UsageList,
+  type WorktreeInfo,
+} from './api';
 import { BoardPanel } from './BoardPanel';
 import { BranchSection } from './BranchList';
 import { BranchTree } from './BranchTree';
@@ -10,6 +23,8 @@ import { Alert } from './components/ui/card';
 import { Checkbox } from './components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
 import { Input, NativeSelect } from './components/ui/input';
+import { FormationGroup } from './FormationGroup';
+import { FormationWizard } from './FormationWizard';
 import { Inspector, type Tab } from './Inspector';
 import { cn } from './lib/utils';
 import { getLogsSnapshot, logAction, subscribeLogs } from './log';
@@ -40,6 +55,7 @@ export function App() {
   const [version, setVersion] = useState('');
   const [info, setInfo] = useState<ProjectInfo | null>(null);
   const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([]);
+  const [formations, setFormations] = useState<FormationSummary[]>([]);
   const [branches, setBranches] = useState<BranchWork[]>([]);
   const [usage, setUsage] = useState<UsageList | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -49,6 +65,7 @@ export function App() {
   const [view, setView] = useState<'worktrees' | 'orphans'>('worktrees');
   const stage = useRef<HTMLDivElement>(null);
   const [wizard, setWizard] = useState<{ branch?: string } | null>(null);
+  const [formationWizardOpen, setFormationWizardOpen] = useState(false);
   const [remoteBoardHasFiles, setRemoteBoardHasFiles] = useState(false);
   const [localBoardHasFiles, setLocalBoardHasFiles] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -128,7 +145,14 @@ export function App() {
             err ??= e;
           },
         );
-        await Promise.all([wtTask, branchTask, usageTask]);
+        const formationTask = api.formations(target, opts).then(
+          (f) => {
+            if (projectRef.current !== target) return;
+            setFormations(f);
+          },
+          () => undefined,
+        );
+        await Promise.all([wtTask, branchTask, usageTask, formationTask]);
         if (projectRef.current !== target) return;
         setDetailLoadedProject(target);
         setLoadError(err ? (err as Error).message : '');
@@ -147,6 +171,7 @@ export function App() {
     let detailDone = false;
     setInfo(null);
     setWorktrees([]);
+    setFormations([]);
     setBranches([]);
     setUsage(null);
     setLoadError('');
@@ -338,6 +363,43 @@ export function App() {
     })();
   };
 
+  const startSetupFormation = (target: number, input: FormationSetupInput) => {
+    const jobId = nextJobId.current++;
+    setFormationWizardOpen(false);
+    setBgError('');
+    setPendingJobs((prev) => [...prev, { id: jobId, project: target, kind: 'create', name: `構成: ${input.name}` }]);
+    toast(`構成セットアップを開始しました: ${input.name}`);
+    void (async () => {
+      try {
+        const res = await api.setupFormation(target, input);
+        toast(`構成をセットアップしました: ${res.formation.name}（${res.worktrees.length} Worktree）`);
+        if (projectRef.current === target) {
+          void reload();
+        }
+        for (const b of res.usagePending ?? []) {
+          recordUsage(target, b, true);
+        }
+      } catch (e) {
+        const msg = `構成 ${input.name} をセットアップできません: ${(e as Error).message}`;
+        toast(msg);
+        if (projectRef.current === target) setBgError(msg);
+      } finally {
+        setPendingJobs((prev) => prev.filter((j) => j.id !== jobId));
+      }
+    })();
+  };
+
+  const handleRemoveFormation = async (id: string) => {
+    if (project === null) return;
+    try {
+      await api.removeFormation(project, id);
+      toast(`構成を解除しました: ${id}`);
+      await reload();
+    } catch (e) {
+      toast(`構成を解除できません: ${(e as Error).message}`);
+    }
+  };
+
   // 提案された担当を、利用者の操作で保存する（FR-035・FR-050）
   const assignSuggested = async (name: string, agent: string) => {
     if (project === null) return;
@@ -356,6 +418,11 @@ export function App() {
   const deferBoards = project !== null && fastReadyProject !== project;
   const refreshingDetails = project !== null && !loadingLocal && !loadingRemote && detailLoadedProject !== project;
   const shown = worktrees.filter((w) => (filter === 'all' ? true : filter === 'remote' ? w.meta.environment === 'remote' : w.meta.assignee === filter));
+  const formationIds = useMemo(() => new Set(formations.map((f) => f.formation.id)), [formations]);
+  const ungroupedShown = useMemo(
+    () => shown.filter((w) => !w.meta.formationId || !formationIds.has(w.meta.formationId)),
+    [shown, formationIds],
+  );
   const shownBranches = branches.filter((r) => filter === 'all' || filter === 'remote' || r.agent === filter);
   const current = worktrees.find((w) => w.name === selected) ?? null;
   const me = usage?.me ?? null;
@@ -386,6 +453,26 @@ export function App() {
     } catch (e) {
       toast(`フェッチできません: ${(e as Error).message}`);
     }
+  };
+
+  const renderWorktreeCardItem = (w: WorktreeInfo) => {
+    const isRemoving = removingNames.has(w.name);
+    return (
+      <div key={w.path} className="relative z-[2] flex min-w-0 flex-col" data-art-card="local" data-art-key={w.name}>
+        <WorktreeCard
+          wt={w}
+          active={w.name === selected}
+          removing={isRemoving}
+          onClick={() => {
+            setSelected(w.name);
+            setInspectorOpen(true);
+          }}
+          onOpen={(newWindow) => openInHost(w.name, newWindow)}
+          usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
+        />
+        {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
+      </div>
+    );
   };
 
   return (
@@ -463,6 +550,18 @@ export function App() {
                   )}
                   <Button
                     size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      logAction('パターン構成ウィザードを開く', `project=${project}`);
+                      setFormationWizardOpen(true);
+                    }}
+                    data-testid="setup-formation"
+                  >
+                    <Network />
+                    パターン構成
+                  </Button>
+                  <Button
+                    size="sm"
                     onClick={() => {
                       logAction('New Worktree を開く', `project=${project}`);
                       setWizard({});
@@ -500,28 +599,24 @@ export function App() {
                   <LoadingPlaceholder />
                 ) : (
                   <>
+                    {formations.map((f) => (
+                      <FormationGroup
+                        key={f.formation.id}
+                        summary={f}
+                        worktrees={shown}
+                        selectedWorktree={selected}
+                        onSelectWorktree={(name) => {
+                          setSelected(name);
+                          setInspectorOpen(true);
+                        }}
+                        onRemoveFormation={handleRemoveFormation}
+                        renderCard={renderWorktreeCardItem}
+                      />
+                    ))}
                     <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-testid="worktree-list">
-                      {shown.map((w) => {
-                        const isRemoving = removingNames.has(w.name);
-                        return (
-                          <div key={w.path} className="relative z-[2] flex min-w-0 flex-col" data-art-card="local" data-art-key={w.name}>
-                            <WorktreeCard
-                              wt={w}
-                              active={w.name === selected}
-                              removing={isRemoving}
-                              onClick={() => {
-                                setSelected(w.name);
-                                setInspectorOpen(true);
-                              }}
-                              onOpen={(newWindow) => openInHost(w.name, newWindow)}
-                              usage={<UsageBadge records={usageOf(w.branch)} me={me} local />}
-                            />
-                            {w.suggestedAssignee && <AssigneeSuggestion name={w.name} agent={w.suggestedAssignee} onAssign={assignSuggested} />}
-                          </div>
-                        );
-                      })}
+                      {ungroupedShown.map((w) => renderWorktreeCardItem(w))}
                     </div>
-                    {shown.length === 0 && <Placeholder>表示する Worktree はありません。「New Worktree」で作成します。</Placeholder>}
+                    {shown.length === 0 && formations.length === 0 && <Placeholder>表示する Worktree はありません。「New Worktree」または「パターン構成」で作成します。</Placeholder>}
                   </>
                 )}
                 {usage?.warnings?.map((w) => (
@@ -567,6 +662,15 @@ export function App() {
           initialBranch={wizard.branch}
           onClose={() => setWizard(null)}
           onSubmit={(payload) => startCreateWorktree(project, payload)}
+        />
+      )}
+      {formationWizardOpen && project !== null && (
+        <FormationWizard
+          project={project}
+          info={info}
+          existingWorktrees={worktrees}
+          onClose={() => setFormationWizardOpen(false)}
+          onSubmit={(input) => startSetupFormation(project, input)}
         />
       )}
       <LogDialog open={logOpen} onOpenChange={setLogOpen} toast={toast} />
@@ -649,6 +753,11 @@ function WorktreeCard({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {wt.meta.role && (
+          <Badge variant="accent" className="bg-primary/10 font-mono text-[11px] text-primary" data-testid={`card-role-${wt.name}`}>
+            {wt.meta.role}
+          </Badge>
+        )}
         <AgentBadge id={wt.meta.assignee} />
         {wt.meta.task && (
           <Badge variant="accent" className="font-mono">

@@ -18,7 +18,99 @@ export interface WorktreeMeta {
   task?: string;
   status?: string;
   note?: string;
+  formationId?: string;
+  role?: string;
+  roleOrder?: number;
   updatedAt?: string;
+}
+
+export type FormationPattern = 'orchestrator' | 'maker-checker' | 'map-reduce' | 'handoff' | 'shared-board' | 'debate';
+export type FormationCategory = 'leader' | 'autonomous';
+
+export interface FormationConfig {
+  criteria?: string;
+  maxHops?: number;
+  fallback?: string;
+  topic?: string;
+  notes?: string;
+}
+
+export interface Formation {
+  id: string;
+  name: string;
+  pattern: FormationPattern;
+  goal?: string;
+  boardFile: string;
+  boardSource: BoardSource;
+  config: FormationConfig;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FormationRoleTemplate {
+  role: string;
+  label: string;
+  kind: 'lead' | 'worker' | 'maker' | 'checker' | 'shard' | 'reducer' | 'step' | 'participant' | 'debater' | 'judge';
+  description: string;
+  defaultNote: string;
+}
+
+export interface PatternDefinition {
+  id: FormationPattern;
+  number: string;
+  name: string;
+  category: FormationCategory;
+  categoryLabel: string;
+  flow: string;
+  summary: string;
+  caution?: string;
+  useCase: string;
+  defaultRoles: FormationRoleTemplate[];
+}
+
+export interface FormationRoleSpec {
+  role: string;
+  worktree: string;
+  branch?: string;
+  existingWorktree?: boolean;
+  assignee?: string;
+  sparse?: string[];
+  note?: string;
+}
+
+export interface FormationSetupInput {
+  id?: string;
+  name: string;
+  pattern: FormationPattern;
+  base?: string;
+  goal?: string;
+  boardFile?: string;
+  boardSource?: BoardSource;
+  config?: FormationConfig;
+  roles?: FormationRoleSpec[];
+  deferUsage?: boolean;
+}
+
+export interface FormationSummary {
+  formation: Formation;
+  members: {
+    worktree: string;
+    role: string;
+    roleOrder: number;
+    branch: string | null;
+    assignee?: string;
+    status?: string;
+    missing: boolean;
+  }[];
+}
+
+export interface FormationSetupResult {
+  formation: Formation;
+  worktrees: WorktreeInfo[];
+  boardFile: string;
+  boardCreated: boolean;
+  usagePending?: string[];
+  usageWarnings?: string[];
 }
 
 export interface WorktreeInfo {
@@ -330,4 +422,10 @@ export const api = {
   orphans: (project: number) => call<OrphanBranch[]>('orphans.list', { project }),
   orphanFiles: (project: number, branch: string) => call<string[]>('orphans.files', { project, branch }),
   orphanShow: (project: number, branch: string, path: string) => call<{ text: string }>('orphans.show', { project, branch, path }),
+  formationsPatterns: () => call<{ principle: string; patterns: PatternDefinition[] }>('formations.patterns'),
+  formations: (project: number, opts?: { polling?: boolean }) => call<FormationSummary[]>('formations.list', { project }, opts),
+  setupFormation: (project: number, input: FormationSetupInput) =>
+    call<FormationSetupResult>('formations.setup', { project, ...input, deferUsage: true }),
+  removeFormation: (project: number, id: string) =>
+    call<{ removed: string; updatedWorktrees: string[] }>('formations.remove', { project, id }),
 };
