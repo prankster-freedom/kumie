@@ -158,6 +158,7 @@ flowchart LR
 
 #### 未リリース
 
+- doc: `AGENTS.md` 1.1 に、ユーザーへの応答・各種ドキュメント・PR・コミットメッセージは想定読者と目的に応じた必要十分な記載のみとする原則を加える
 - doc: `AGENTS.md` 2 章から UI・UX・デザイン（`dtp` の工程展開、`design-craft`・`color-image`・`visual-design-style-director`）および技術文書・図表（`markdown`・`mermaid`・`plantuml`・`control-system-documentation`・`structurizr`）の個別スキル列挙を外し、必要時のみ参照する領域別ガイド（`.claude/ui-ux.md`・`.claude/docs-diagrams.md`）へ分離する
 - doc: `modern-dev-style` 3 章に、変更のたびにトレーサビリティを辿って影響するテストを洗い出し、期待結果・判定基準が成り立つかを実装・テストの実行前に確かめる規則を加え、`test` スキルに影響分析の手順（洗い出し・分類）、影響するテストを先に部分実行してから全体の回帰テストを行う順序、長いテストの途中の失敗に即座に着手する規則を加える。`work-planning` 5 章に、長い処理の途中の失敗も検知して知らせを受け、検知時と見込み超過時に報告する規則と、監視の仕組み自体のエラーも異常として監視を止めて報告する規則を加える
 - doc: `release` スキルの Canary の版に「同じ刻みの中での再ビルド」の規則（同じ版のタグがあれば次の刻みまで待って版を付け直す。旧リリースを消してもタグは残す）を加え、ひな形 `canary-release.yml` に実装する
