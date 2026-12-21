@@ -3,12 +3,105 @@
 export const ASSIGNEES = ["human", "claude-code", "antigravity", "copilot", "cursor"] as const;
 export const STATUSES = ["active", "review", "blocked", "idle"] as const;
 export const ENVIRONMENTS = ["local", "remote"] as const;
+export const FORMATION_PATTERNS = ["orchestrator", "maker-checker", "map-reduce", "handoff", "shared-board", "debate"] as const;
+
+export type FormationPattern = (typeof FORMATION_PATTERNS)[number];
+export type FormationCategory = "leader" | "autonomous";
 
 export const CONTEXT_FILE = ".kumie-context.md";
 export const BOARD_DIR = ".shared-board";
 export const META_DIR = ".kumie";
 export const WORKTREES_DIR = "worktrees";
 export const BARE_DIR = ".bare";
+
+/** パターン固有の協調設定（FR-037） */
+export interface FormationConfig {
+  /** Maker-checker: チェッカーの合格基準（必須） */
+  criteria?: string;
+  /** Handoff: 最大ホップ数（既定 5） */
+  maxHops?: number;
+  /** Handoff: ホップ上限到達時のフォールバック先 */
+  fallback?: string;
+  /** Debate: 議論の論点 */
+  topic?: string;
+  /** 補足ルール */
+  notes?: string;
+}
+
+/** マルチエージェント構成の保存形式（FR-037、ARC-010） */
+export interface Formation {
+  id: string;
+  name: string;
+  pattern: FormationPattern;
+  goal?: string;
+  boardFile: string;
+  boardSource: BoardSource;
+  config: FormationConfig;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** パターン内のロールのひな形 */
+export interface FormationRoleTemplate {
+  role: string;
+  label: string;
+  kind: "lead" | "worker" | "maker" | "checker" | "shard" | "reducer" | "step" | "participant" | "debater" | "judge";
+  description: string;
+  defaultNote: string;
+}
+
+/** 6 パターンそれぞれの定義（FR-037） */
+export interface PatternDefinition {
+  id: FormationPattern;
+  number: string;
+  name: string;
+  category: FormationCategory;
+  categoryLabel: string;
+  flow: string;
+  summary: string;
+  caution?: string;
+  useCase: string;
+  defaultRoles: FormationRoleTemplate[];
+}
+
+/** セットアップ時のロール指定 */
+export interface FormationRoleSpec {
+  role: string;
+  worktree: string;
+  branch?: string;
+  existingWorktree?: boolean;
+  assignee?: string;
+  sparse?: string[];
+  note?: string;
+}
+
+/** 構成の一括セットアップ入力 */
+export interface FormationSetupInput {
+  id?: string;
+  name: string;
+  pattern: FormationPattern;
+  base?: string;
+  goal?: string;
+  boardFile?: string;
+  boardSource?: BoardSource;
+  config?: FormationConfig;
+  roles?: FormationRoleSpec[];
+  deferUsage?: boolean;
+}
+
+/** 構成一覧・詳細の 1 件（所属 Worktree の要約を含む） */
+export interface FormationSummary {
+  formation: Formation;
+  members: {
+    worktree: string;
+    role: string;
+    roleOrder: number;
+    branch: string | null;
+    assignee?: string;
+    status?: string;
+    missing: boolean;
+  }[];
+}
 
 /**
  * Worktree に紐づく運用メタデータ（FR-030、ARC-010）。
@@ -20,12 +113,16 @@ export interface WorktreeMeta {
   task?: string;
   status?: string;
   note?: string;
+  formationId?: string;
+  role?: string;
+  roleOrder?: number;
   updatedAt?: string;
 }
 
 export interface MetadataFile {
   version: number;
   worktrees: Record<string, WorktreeMeta>;
+  formations?: Record<string, Formation>;
 }
 
 /** Worktree 一覧の 1 件（FR-010） */

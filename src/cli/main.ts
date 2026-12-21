@@ -7,9 +7,12 @@ import {
   type BoardSource,
   type DeleteOptions,
   ErrorCode,
+  type FormationRoleSpec,
   Kumie,
   KumieError,
+  PATTERN_DEFINITIONS,
   Registry,
+  SINGLE_AGENT_PRINCIPLE,
   STATUSES,
   type WorktreeMeta,
   appLabel,
@@ -18,6 +21,7 @@ import {
   findAppExe,
   findProjectRoot,
   initProject,
+  isFormationPattern,
   launchTarget,
   parseApp,
   spawnProgram,
@@ -49,9 +53,16 @@ Worktree
   list                          Worktree の一覧と状態
   add <name> [--branch B] [--base REF] [--sparse d1,d2] [--assignee A] [--task T] [--note N]
   remove <name> [--force]       Worktree を削除する（未コミット変更があれば --force が必要）
-  assign <name> [--assignee A] [--env local|remote] [--task T] [--status S] [--note N]
+  assign <name> [--assignee A] [--env local|remote] [--task T] [--status S] [--note N] [--formation ID] [--role R]
   show <name>                   1 件の詳細
   open [name] --with vscode|antigravity|claude   Worktree を外部ツールで開く（claude は Claude デスクトップアプリ）
+
+マルチエージェント構成（6 パターン）
+  formation patterns            利用可能な 6 パターンの一覧を表示する
+  formation list                構成の一覧と所属 Worktree を表示する
+  formation show <id>           構成の詳細を表示する
+  formation setup <pattern> --name <名前> [--id ID] [--base REF] [--goal G] [--criteria C] [--max-hops N] [--fallback F] [--topic T] [--board FILE] [--board-source local|remote] [--roles JSON]
+  formation remove <id>         構成を解除する（Worktree・ボードは保持）
 
 ブランチ
   branch list                   Worktree に紐づいていないローカル・リモートのブランチ（進み・遅れ、使用中の記録）
@@ -105,7 +116,7 @@ function need(args: string[], i: number, what: string): string {
 
 function metaFrom(a: Args): WorktreeMeta {
   const m: WorktreeMeta = {};
-  const set = (k: keyof WorktreeMeta, opt: string): void => {
+  const set = (k: "assignee" | "environment" | "task" | "status" | "note" | "formationId" | "role", opt: string): void => {
     const v = a.get(opt);
     if (v !== undefined) m[k] = v;
   };
@@ -114,6 +125,8 @@ function metaFrom(a: Args): WorktreeMeta {
   set("task", "task");
   set("status", "status");
   set("note", "note");
+  set("formationId", "formation");
+  set("role", "role");
   return m;
 }
 
@@ -557,10 +570,118 @@ function run(a: Args): Out {
       return cmdBothBoards(a, args);
     case "orphan":
       return cmdOrphan(a, args);
+    case "formation":
+      return cmdFormation(a, args);
     case "ui":
       return cmdUi(a);
     default:
       throw KumieError.invalid(`不明なコマンド: ${cmd}（kumie --help）`);
+  }
+}
+
+function cmdFormation(a: Args, args: string[]): Out {
+  const sub = args[0] ?? "list";
+  switch (sub) {
+    case "patterns": {
+      const data = { principle: SINGLE_AGENT_PRINCIPLE, patterns: PATTERN_DEFINITIONS };
+      const rows = [["#", "PATTERN", "CATEGORY", "FLOW", "SUMMARY"], ...PATTERN_DEFINITIONS.map((p) => [p.number, p.id, p.categoryLabel, p.flow, p.summary])];
+      return out(data, `${SINGLE_AGENT_PRINCIPLE}\n\n${table(rows)}`);
+    }
+    case "list": {
+      const list = kumie(a).formations();
+      if (list.length === 0) return out(list, "マルチエージェント構成はまだありません。");
+      const rows = [
+        ["ID", "PATTERN", "NAME", "MEMBERS", "BOARD"],
+        ...list.map((f) => [
+          f.formation.id,
+          f.formation.pattern,
+          f.formation.name,
+          `${f.members.length} 件`,
+          `${f.formation.boardSource}:${f.formation.boardFile}`,
+        ]),
+      ];
+      return out(list, table(rows));
+    }
+    case "show": {
+      const id = need(args, 1, "構成 ID");
+      const f = kumie(a).formation(id);
+      const lines = [
+        `${f.formation.name} (${f.formation.id})`,
+        `パターン: ${f.formation.pattern}`,
+        ...(f.formation.goal ? [`目的: ${f.formation.goal}`] : []),
+        `ボード: ${f.formation.boardSource}:${f.formation.boardFile}`,
+        "",
+        table([
+          ["ROLE", "WORKTREE", "BRANCH", "ASSIGNEE", "STATUS"],
+          ...f.members.map((m) => [m.role, m.worktree, m.branch ?? "-", m.assignee ?? "未指定", m.status ?? "-"]),
+        ]),
+      ];
+      return out(f, lines.join("\n"));
+    }
+    case "setup": {
+      const pattern = need(args, 1, "パターン");
+      if (!isFormationPattern(pattern)) {
+        throw KumieError.invalid(`不明なパターンです: ${pattern}`);
+      }
+      const name = a.get("name")?.trim();
+      if (!name) throw KumieError.invalid("--name で構成名を指定してください");
+      const boardSourceRaw = a.get("board-source");
+      let boardSource: BoardSource | undefined;
+      if (boardSourceRaw !== undefined) {
+        if (boardSourceRaw !== "local" && boardSourceRaw !== "remote") {
+          throw KumieError.invalid("--board-source は local または remote にしてください");
+        }
+        boardSource = boardSourceRaw;
+      }
+      const maxHopsRaw = a.get("max-hops");
+      let maxHops: number | undefined;
+      if (maxHopsRaw !== undefined) {
+        const n = Number(maxHopsRaw);
+        if (!Number.isSafeInteger(n)) throw KumieError.invalid("--max-hops は整数にしてください");
+        maxHops = n;
+      }
+      const rolesRaw = a.get("roles");
+      let roles: FormationRoleSpec[] | undefined;
+      if (rolesRaw !== undefined) {
+        try {
+          const parsed = JSON.parse(rolesRaw);
+          if (!Array.isArray(parsed)) throw new Error("配列ではありません");
+          roles = parsed as FormationRoleSpec[];
+        } catch (e) {
+          throw KumieError.invalid(`--roles の JSON が不正です: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      const res = kumie(a).setupFormation({
+        id: a.get("id"),
+        name,
+        pattern,
+        base: a.get("base"),
+        goal: a.get("goal"),
+        boardFile: a.get("board"),
+        boardSource,
+        config: {
+          criteria: a.get("criteria"),
+          maxHops,
+          fallback: a.get("fallback"),
+          topic: a.get("topic"),
+          notes: a.get("note"),
+        },
+        roles,
+      });
+      const o = out(
+        res,
+        `構成を作成しました: ${res.formation.name} (${res.formation.id}, ${res.worktrees.length} Worktree, ボード: ${res.boardFile})`
+      );
+      if (res.usageWarnings) o.warnings.push(...res.usageWarnings);
+      return o;
+    }
+    case "remove": {
+      const id = need(args, 1, "構成 ID");
+      const res = kumie(a).removeFormation(id);
+      return out(res, `構成を解除しました: ${res.removed}（Worktree ${res.updatedWorktrees.length} 件の紐づけを解除）`);
+    }
+    default:
+      throw KumieError.invalid(`不明なサブコマンドです: formation ${sub}（patterns / list / show / setup / remove）`);
   }
 }
 

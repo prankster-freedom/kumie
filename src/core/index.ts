@@ -5,6 +5,7 @@ export * from "./branch.ts";
 export * from "./context.ts";
 export * from "./dashboard.ts";
 export * from "./error.ts";
+export * from "./formation.ts";
 export * from "./github.ts";
 export * from "./ipc.ts";
 export * from "./kumie.ts";
