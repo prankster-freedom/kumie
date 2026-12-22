@@ -351,7 +351,7 @@ export function FormationDiagram({ pattern, formation, nodes, compact = false, s
   return (
     <svg
       viewBox={`0 0 ${w} ${h}`}
-      className={compact ? 'h-[76px] w-full' : 'h-[118px] w-full max-w-[560px]'}
+      className={compact ? 'h-[64px] w-full' : 'h-[118px] w-full max-w-[560px]'}
       role="img"
       aria-label={`${pattern} パターン関係図`}
       data-testid={compact ? `mini-diagram-${pattern}` : `formation-diagram-${formation?.id ?? pattern}`}

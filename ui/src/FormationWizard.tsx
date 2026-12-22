@@ -240,8 +240,8 @@ export function FormationWizard({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[88vh] max-w-3xl flex-col overflow-hidden" data-testid="formation-wizard">
-        <DialogHeader>
+      <DialogContent className="max-h-[92vh] w-[calc(100vw-2rem)] max-w-[1080px] overflow-hidden" data-testid="formation-wizard">
+        <DialogHeader className="py-3">
           <DialogTitle className="flex items-center gap-2">
             <Network className="size-4 text-primary" />
             マルチエージェント構成セットアップ（Step {step} / 3）
@@ -251,7 +251,7 @@ export function FormationWizard({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3.5" data-testid="formation-wizard-body">
           {error && (
             <Alert variant="error" className="mb-3" data-testid="formation-wizard-error">
               {error}
@@ -259,8 +259,8 @@ export function FormationWizard({
           )}
 
           {step === 1 && (
-            <div className="space-y-4">
-              <div className="flex items-start gap-2 rounded-lg border border-cyan-200 bg-cyan-50/70 px-3 py-2 text-xs text-cyan-950">
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 rounded-lg border border-cyan-200 bg-cyan-50/70 px-3 py-1.5 text-xs text-cyan-950">
                 <Info className="mt-0.5 size-4 shrink-0 text-cyan-700" />
                 <span>
                   <strong>大前提:</strong> {principle}
@@ -268,7 +268,7 @@ export function FormationWizard({
               </div>
 
               <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">
+                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
                   1. 統括役あり（Someone in charge）
                 </h3>
                 <div className="grid gap-2.5 sm:grid-cols-3">
@@ -284,7 +284,7 @@ export function FormationWizard({
               </div>
 
               <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-cyan-800">
+                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-cyan-800">
                   2. 統括役なし（No single boss）
                 </h3>
                 <div className="grid gap-2.5 sm:grid-cols-3">
@@ -302,7 +302,7 @@ export function FormationWizard({
           )}
 
           {step === 2 && activeDef && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
                 <Badge variant="accent" className={activeDef.category === 'leader' ? 'bg-primary text-primary-foreground' : 'bg-cyan-700 text-white'}>
                   {activeDef.number}. {activeDef.name}
@@ -447,21 +447,21 @@ export function FormationWizard({
           )}
 
           {step === 3 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
                   各ロールの Worktree と担当を設定します。作成するとそれぞれの `.kumie-context.md` と初期ボードが自動生成されます。
                 </p>
-                <Button size="sm" variant="outline" onClick={addRole} data-testid="formation-add-role">
+                <Button size="sm" variant="outline" className="shrink-0" onClick={addRole} data-testid="formation-add-role">
                   <Plus className="size-3.5" />
                   ロールを追加
                 </Button>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="grid gap-2.5 md:grid-cols-2">
                 {roles.map((r, idx) => (
-                  <div key={r.key} className="rounded-lg border bg-card p-3" data-testid={`formation-role-row-${idx}`}>
-                    <div className="mb-2 flex items-center gap-2">
+                  <div key={r.key} className="rounded-lg border bg-card p-2.5" data-testid={`formation-role-row-${idx}`}>
+                    <div className="mb-1.5 flex items-center gap-2">
                       <Badge variant="accent" className="font-mono text-[11px]">
                         #{idx + 1}
                       </Badge>
@@ -469,9 +469,9 @@ export function FormationWizard({
                         value={r.role}
                         onChange={(e) => updateRole(r.key, { role: e.target.value })}
                         placeholder="ロール名（例: lead）"
-                        className="h-8 max-w-[160px] font-mono text-xs"
+                        className="h-8 max-w-[140px] font-mono text-xs"
                       />
-                      <label className="ml-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <label className="ml-1 flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
                         <input
                           type="checkbox"
                           checked={r.existingWorktree}
@@ -567,7 +567,7 @@ export function FormationWizard({
           )}
         </div>
 
-        <DialogFooter className="border-t pt-3">
+        <DialogFooter className="py-2.5">
           {step > 1 ? (
             <Button variant="outline" onClick={() => setStep((s) => (s === 3 ? 2 : 1))}>
               <ArrowLeft className="size-3.5" />
@@ -616,7 +616,7 @@ function PatternCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        'flex flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left transition hover:border-ring/60 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'flex flex-col gap-1 rounded-lg border bg-card p-2.5 text-left transition hover:border-ring/60 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         selected && 'border-primary bg-primary/5 ring-2 ring-primary/30',
       )}
       data-testid={`pattern-card-${def.id}`}
