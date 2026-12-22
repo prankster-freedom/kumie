@@ -706,19 +706,32 @@ describe('UI（E2E）', () => {
   });
 
   test('TC-UI-021 マルチエージェント構成パターンをセットアップ・可視化・解除できる', async () => {
+    const assertNoWizardScroll = async (stepLabel: string) => {
+      const { scrollHeight, clientHeight } = await page
+        .getByTestId('formation-wizard-body')
+        .evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+      assert.ok(
+        scrollHeight <= clientHeight,
+        `${stepLabel} で不要な縦スクロールが発生しています（scrollHeight=${scrollHeight}, clientHeight=${clientHeight}）`,
+      );
+    };
+
     await page.getByTestId('setup-formation').click();
     await page.getByTestId('formation-wizard').waitFor();
     for (const p of ['orchestrator', 'maker-checker', 'map-reduce', 'handoff', 'shared-board', 'debate']) {
       await page.getByTestId(`pattern-card-${p}`).waitFor();
     }
+    await assertNoWizardScroll('Step 1');
     await page.getByTestId('pattern-card-maker-checker').click();
     await page.getByTestId('formation-next-1').click();
+    await assertNoWizardScroll('Step 2');
     await page.getByTestId('formation-name').fill('品質ゲート');
     // 合格基準が空のときは進めずエラーが出る
     await page.getByTestId('formation-next-2').click();
     await page.getByTestId('formation-wizard-error').waitFor();
     await page.getByTestId('formation-criteria').fill('全テスト合格');
     await page.getByTestId('formation-next-2').click();
+    await assertNoWizardScroll('Step 3');
     await page.getByTestId('formation-submit').click();
     await page.getByTestId('formation-wizard').waitFor({ state: 'detached' });
 
