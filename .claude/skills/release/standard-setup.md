@@ -18,17 +18,18 @@
 - Canary のタグを版付きにするのは、Immutable Releases が有効な環境では削除したリリースのタグ名を再利用できず、固定タグ `<単位名>-canary` の作り直しが失敗するため（Immutable Releases の有無によらず同じ方式で動く）。
 - ストア（VS Code Marketplace・Open VSX 等）へは、正式版と Canary を別のアプリ（拡張 ID `<単位名>` と `<単位名>-canary`）として出す。VS Code 拡張の Canary 包装・Trusted Publishing（OIDC）・ストア再公開・初回準備の標準は [vscode-publishing.md](vscode-publishing.md) に従う。
 - **Immutable releases は、版が 1.0.0 に達してから適用する**（初期開発の間は、Release の作り直しや配布ファイルの差し替えができる状態を保つため）。
+- **過去系列（N-2）のパッチリリース**: メンテナンスブランチ（`maintenance/vX.Y`）から発行する過去系列のパッチリリースは、GitHub Release で「Latest」を最新系列から奪わない（`gh release create --latest=false`）。また、`canary-release.yml` や本番 Web デプロイ（`deploy.yml`）を古い系列で上書きしない（[maintenance-policy.md](maintenance-policy.md)）。
 
 ## 3. ワークフロー
 
-| ファイル             | 役割                                                                                        |
-| :------------------- | :------------------------------------------------------------------------------------------ |
-| `ci.yml`             | PR の検証（必須チェック）                                                                   |
+| ファイル                | 役割                      |
+| :---------------------- | :------------------------ |
+| `ci.yml`                | PR の検証（必須チェック） |
 | `canary-auto-merge.yml` | 所有者の `canary` → `main` 昇格 PR（非 Draft）のみを CI 通過後に fast-forward で統合する（[ひな形](../branch-strategy/canary-auto-merge.yml)） |
-| `self-approve.yml`   | `/self-approve` で PR を fast-forward する（[ひな形](../branch-strategy/self-approve.yml)） |
-| `release.yml`        | `main` の版に対応するタグがなければ、正式版の配布物を 1 回のビルドで作り、タグ・Release を作る（[ひな形](release.yml)） |
-| `canary-release.yml` | `canary` への push と正式版の公開の後に、Canary の配布物を 1 回のビルドで作り、版付きタグのプレリリースを作って古い Canary を削除する（[ひな形](canary-release.yml)） |
-| `deploy.yml`         | Web 版を持つリポジトリのみ。上の 2 つが置いた Web 版のアーティファクトを組み合わせて公開する（自分ではビルドしない） |
+| `self-approve.yml`      | `/self-approve` で PR を fast-forward する（[ひな形](../branch-strategy/self-approve.yml)） |
+| `release.yml`           | `main`（および N-2 メンテナンス運用時は `maintenance/v*`）の版に対応するタグがなければ、正式版の配布物を 1 回のビルドで作り、タグ・Release を作る（[ひな形](release.yml)） |
+| `canary-release.yml`    | `canary` への push と正式版の公開の後に、Canary の配布物を 1 回のビルドで作り、版付きタグのプレリリースを作って古い Canary を削除する（[ひな形](canary-release.yml)） |
+| `deploy.yml`            | Web 版を持つリポジトリのみ。上の 2 つが置いた Web 版のアーティファクトを組み合わせて公開する（自分ではビルドしない） |
 
 ## 4. ビルド・デプロイ・リリースの流れ
 
